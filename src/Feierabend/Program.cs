@@ -15,6 +15,15 @@ internal static class Program
     public static string DataFolder { get; } = Environment.GetEnvironmentVariable("FEIERABEND_DATA") is { Length: > 0 } folder
         ? folder : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Feierabend");
 
+    /// <summary>FEIERABEND_NOW lets the app start at another time, for tests and screenshots.</summary>
+    public static TimeProvider Clock { get; } = DateTime.TryParse(Environment.GetEnvironmentVariable("FEIERABEND_NOW"), System.Globalization.CultureInfo.InvariantCulture, out var start)
+        ? new ShiftedClock(start - DateTime.Now) : TimeProvider.System;
+
+    private sealed class ShiftedClock(TimeSpan by) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => base.GetUtcNow() + by;
+    }
+
     [STAThread]
     public static int Main(string[] args)
     {

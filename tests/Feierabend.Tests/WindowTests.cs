@@ -111,6 +111,22 @@ public sealed class WindowTests
         w.CaptureRenderedFrame()!.Save(Path.Combine(folder, name + ".png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
     }
 
+    /// <summary>Writes the example week for the test on the desktop (.github/scripts/desktop-test.ps1) when that asks for it.</summary>
+    [Fact]
+    public void Example_for_the_desktop_test()
+    {
+        if (Environment.GetEnvironmentVariable("FEIERABEND_EXAMPLE") is not { Length: > 0 } folder)
+            return;
+        using var t = Example();
+        t.Tracker.SaveProject(t.Tracker.Find(3) with { CostCentres = [new(new(2000, 1, 1), "2300")] });
+        t.Tracker.SaveProject(t.Tracker.Find(0) with { CostCentres = [new(new(2000, 1, 1), "1000")] });
+        t.Store.SaveSetting("api", "1");
+        t.Store.SaveSetting("api-key", "desktop-test");
+        t.Store.Dispose();
+        Directory.CreateDirectory(folder);
+        File.Copy(t.File, Path.Combine(folder, "feierabend.db"), true);
+    }
+
     [Fact]
     public Task Today_shows_when_it_is_time_to_go() => On(t =>
     {

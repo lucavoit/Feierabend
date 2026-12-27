@@ -8,13 +8,16 @@ using System.Text.Json;
 namespace Feierabend.Core;
 
 /// <summary>
-/// The export interface for other programs (docs/EXPORT.md): JSON over HTTP on 127.0.0.1 only, with a key.
-/// Requests from web pages are refused. <paramref name="onAppThread"/> runs the work where the tracker lives.
+/// The export interface for other programs (docs/EXPORT.md): the reading part of the Toggl Track API v9 on
+/// 127.0.0.1 only, with a key in place of the API token. Requests from web pages are refused. <paramref name="onAppThread"/> runs the work where the tracker lives.
 /// </summary>
 public sealed class ApiServer(Tracker tracker, Exporter exporter, Store store, Func<Func<(int, string)>, Task<(int, string)>> onAppThread) : IDisposable
 {
     public const int DefaultPort = 8767;
-    private const int MaxHeader = 16 * 1024, MaxBody = 256 * 1024, MaxDays = 400;
+    private const int MaxHeader = 16 * 1024, MaxBody = 256 * 1024;
+    /// <summary>Goes where a program has https://api.track.toggl.com/api/v9.</summary>
+    public const string BasePath = "/api/v9";
+    private readonly TogglFormat _format = new(tracker, exporter);
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
     private readonly SemaphoreSlim _connections = new(8);
     private TcpListener? _listener;
@@ -208,56 +211,99 @@ public sealed class ApiServer(Tracker tracker, Exporter exporter, Store store, F
 
     private (int, string) Answer(Request r)
     {
-        var given = r.Headers.GetValueOrDefault("Authorization", "");
-        if (!given.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) || !CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(given[7..].Trim()), Encoding.UTF8.GetBytes(Key)))
-            return Error(401, "Send the key from the settings of Feierabend as: Authorization: Bearer <key>");
-        return (r.Method, r.Path) switch
+        // Like Toggl: the key is the user name, the password is the word "api_token".
+        var expected = "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes(Key + ":api_token"));
+        if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(r.Headers.GetValueOrDefault("Authorization", "")), Encoding.UTF8.GetBytes(expected)))
+            return Error(403, "Incorrect username and/or password. Use the key from the settings of Feierabend as user name and api_token as password.");
+        if (!r.Path.StartsWith(BasePath + "/", StringComparison.Ordinal))
+            return Error(404, $"Addresses start with {BasePath}.");
+        var path = r.Path[BasePath.Length..];
+        if (path == "/me/days/sent")
+            return r.Method == "POST" ? PostSent(r) : Error(405, "Use POST.");
+        if (r.Method != "GET")
+            return Error(405, "Feierabend can only be read this way. Change your times in the app.");
+        return path switch
         {
-            ("GET", "/v1/days") => GetDays(r),
-            ("GET", "/v1/projects") => Ok(new { version = Exporter.FormatVersion, projects = tracker.Projects.Select(p => new { p.Name, CostCentre = p.CostCentreOn(tracker.Today), p.Archived }) }),
-            ("POST", "/v1/exports") => PostExports(r),
-            (_, "/v1/days" or "/v1/projects" or "/v1/exports") => Error(405, $"{r.Method} is not possible here."),
-            _ => Error(404, "There is /v1/days, /v1/projects and /v1/exports."),
+            "/me" => Ok(_format.Me()),
+            "/me/time_entries" => GetEntries(r),
+            "/me/time_entries/current" => Ok(_format.Current()),
+            "/me/projects" => Ok(_format.Projects(r.Query.GetValueOrDefault("include_archived") == "true")),
+            "/me/workspaces" or "/workspaces" => Ok(_format.Workspaces()),
+            "/workspaces/1/projects" => Ok(_format.Projects(true)),
+            "/me/days" => GetDays(r),
+            _ => Error(404, "Feierabend doesn't have this address. See docs/EXPORT.md for the ones it has."),
         };
+    }
+
+    /// <summary>Without a period: the last nine days. As in Toggl, the end date itself is not included.</summary>
+    private (int, string) GetEntries(Request r)
+    {
+        if (r.Query.ContainsKey("since"))
+            return Error(400, "\"since\" is not supported. Use start_date and end_date.");
+        DateTime from = tracker.Today.AddDays(-9).ToDateTime(TimeOnly.MinValue), before = DateTime.MaxValue;
+        foreach (var name in new[] { "start_date", "end_date", "before" })
+        {
+            if (!r.Query.TryGetValue(name, out var text))
+                continue;
+            if (Moment(text) is not { } moment)
+                return Error(400, $"{name} has to look like 2027-01-31 or 2027-01-31T00:00:00Z.");
+            if (name == "start_date")
+                from = moment;
+            else
+                before = moment;
+            if (name == "before" && !r.Query.ContainsKey("start_date"))
+                from = moment.AddDays(-9);
+        }
+        if (before <= from)
+            return Error(400, "end_date must be greater than start_date");
+        return Ok(_format.Entries(from, before));
     }
 
     private (int, string) GetDays(Request r)
     {
-        if (!TryDate(r.Query.GetValueOrDefault("from"), out var from) || !TryDate(r.Query.GetValueOrDefault("to"), out var to))
-            return Error(400, "Give the period as /v1/days?from=2027-01-01&to=2027-01-31.");
-        if (to < from || to.DayNumber - from.DayNumber > MaxDays)
-            return Error(400, $"\"to\" has to be after \"from\", and at most {MaxDays} days later.");
-        return (200, Exporter.ToJson(exporter.Days(from, to)));
+        if (Moment(r.Query.GetValueOrDefault("start_date")) is not { } from || Moment(r.Query.GetValueOrDefault("end_date")) is not { } before)
+            return Error(400, "Give a period, such as start_date=2027-01-01&end_date=2027-02-01. The end date itself is not included.");
+        if (before <= from || (before - from).TotalDays > 400)
+            return Error(400, "end_date must be greater than start_date, by at most 400 days");
+        return Ok(_format.Days(DateOnly.FromDateTime(from), DateOnly.FromDateTime(before)));
+    }
+
+    /// <summary>A date, or a moment with its offset, in local time.</summary>
+    private DateTime? Moment(string? text)
+    {
+        if (DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+            return date.ToDateTime(TimeOnly.MinValue);
+        // A "+" that wasn't escaped arrives here as it is, since it is not a form.
+        return text?.Contains('T') == true && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var moment) ? TimeZoneInfo.ConvertTime(moment, tracker.Zone).DateTime : null;
     }
 
     private sealed record SentDay(string? Date, string? Revision);
-    private sealed record SentDays(IReadOnlyList<SentDay>? Days);
 
-    private (int, string) PostExports(Request r)
+    private (int, string) PostSent(Request r)
     {
-        SentDays? sent;
+        IReadOnlyList<SentDay?>? days;
         try
         {
-            sent = JsonSerializer.Deserialize<SentDays>(r.Body, Exporter.Json);
+            days = JsonSerializer.Deserialize<IReadOnlyList<SentDay?>>(r.Body, TogglFormat.Json);
         }
         catch (JsonException)
         {
-            sent = null;
+            days = null;
         }
-        if (sent?.Days is not { Count: > 0 } days)
-            return Error(400, "Send {\"days\": [{\"date\": \"2027-01-11\", \"revision\": \"…\"}]}, with the revision from /v1/days.");
+        if (days is not { Count: > 0 })
+            return Error(400, "Send a list such as [{\"date\": \"2027-01-11\", \"revision\": \"…\"}], with the revision from /me/days.");
         var known = new List<(DateOnly, string)>();
         foreach (var d in days)
         {
-            if (!TryDate(d?.Date, out var date) || exporter.Days(date, date) is not [var day])
+            if (!DateOnly.TryParseExact(d?.Date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) || exporter.Days(date, date) is not [var day])
                 return Error(400, $"{d?.Date ?? "A day without a date"} is not a finished day.");
             known.Add((date, string.IsNullOrEmpty(d!.Revision) ? day.Revision : d.Revision));
         }
         exporter.MarkSent(known);
-        return Ok(new { marked = known.Count });
+        return Ok(new { Marked = known.Count });
     }
 
-    private static bool TryDate(string? text, out DateOnly date) => DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out date);
-    private static (int, string) Ok(object body) => (200, JsonSerializer.Serialize(body, Exporter.Json));
-    private static (int, string) Error(int status, string message) => (status, JsonSerializer.Serialize(new { error = message }, Exporter.Json));
+    private static (int, string) Ok(object? body) => (200, JsonSerializer.Serialize(body, TogglFormat.Json));
+    /// <summary>Toggl's errors are a plain JSON text, too.</summary>
+    private static (int, string) Error(int status, string message) => (status, JsonSerializer.Serialize(message, TogglFormat.Json));
 }

@@ -54,14 +54,14 @@ internal sealed class ExportView : UserControl
             return;
         }
 
-        var missing = days.SelectMany(d => d.Entries).Where(e => e.CostCentre is null).Select(e => e.Project).Distinct().ToList();
+        var missing = days.SelectMany(d => d.Entries).Where(e => e.CostCentre is null).Select(e => e.Project.Name).Distinct().ToList();
         if (missing.Count > 0)
             body.Children.Add(Note($"No cost centre yet: {string.Join(", ", missing)}. Add it under Projects."));
         var open = Enumerable.Range(0, to.DayNumber - from.DayNumber + 1).Select(from.AddDays).Where(d => d < tracker.Today && tracker[d].IsOpen).ToList();
         if (open.Count > 0)
             body.Children.Add(Note($"Without a clock-out and not included: {string.Join(", ", open.Select(d => Date(d, "ddd d MMM")))}."));
 
-        var totals = days.SelectMany(d => d.Entries).GroupBy(e => (e.CostCentre, Name: e.CostCentre is null ? e.Project : "")).Select(g => (g.Key, Names: string.Join(", ", g.Select(e => e.Project).Distinct()), Minutes: g.Sum(e => e.Minutes))).OrderByDescending(g => g.Minutes).ToList();
+        var totals = days.SelectMany(d => d.Entries).GroupBy(e => (e.CostCentre, Name: e.CostCentre is null ? e.Project.Name : "")).Select(g => (g.Key, Names: string.Join(", ", g.Select(e => e.Project.Name).Distinct()), Minutes: g.Sum(e => e.Minutes))).OrderByDescending(g => g.Minutes).ToList();
         var table = new Grid { ColumnDefinitions = new("Auto,*,Auto,Auto"), ColumnSpacing = 18 };
         void Line(Control?[] cells, bool rule)
         {
@@ -91,7 +91,7 @@ internal sealed class ExportView : UserControl
         }
         foreach (var d in days)
         {
-            var parts = d.Entries.GroupBy(e => e.CostCentre ?? e.Project).Select(g => $"{g.Key} {Duration(g.Sum(e => e.Minutes))}");
+            var parts = d.Entries.GroupBy(e => e.CostCentre ?? e.Project.Name).Select(g => $"{g.Key} {Duration(g.Sum(e => e.Minutes))}");
             var (word, color) = d.Status switch { SentStatus.Sent => ("Sent", "Dim"), SentStatus.Changed => ("Changed since", "Hot"), _ => ("Not sent", "Ink") };
             var status = Look.Label(word, 15, d.Status == SentStatus.Changed ? FontWeight.Bold : FontWeight.Normal, color);
             status.Name = $"Status_{d.Date.Day}";
@@ -112,7 +112,7 @@ internal sealed class ExportView : UserControl
         var name = $"feierabend-{Date(from, "yyyy-MM-dd")}-{Date(to, "yyyy-MM-dd")}";
         body.Children.Add(Look.Side(
             Look.Button("SaveCsv", "Save for Excel", () => Save(name + ".csv", "Table", Exporter.ToCsv(days, CultureInfo.CurrentCulture), true), true),
-            Look.Button("SaveJson", "Save as JSON", () => Save(name + ".json", "JSON", Exporter.ToJson(days), false)),
+            Look.Button("SaveJson", "Save as JSON", () => Save(name + ".json", "JSON", new TogglFormat(tracker, exporter).DaysAsJson(from, to.AddDays(1)), false)),
             mark));
         body.Children.Add(sum);
         body.Children.Add(Look.Label("Other programs can also read these days directly. Switch that on in the settings.", 14, color: "Dim"));

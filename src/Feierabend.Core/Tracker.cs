@@ -31,6 +31,7 @@ public sealed class Tracker
     public Goals Goals { get; private set; }
     public bool RemindOfBreak { get; private set; }
 
+    public TimeZoneInfo Zone => _time.LocalTimeZone;
     public DateTime Clock => _time.GetLocalNow().DateTime;
     public DateOnly Today => DateOnly.FromDateTime(Clock);
     public int Now => (int)Clock.TimeOfDay.TotalMinutes;

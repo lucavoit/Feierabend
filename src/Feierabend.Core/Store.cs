@@ -43,15 +43,9 @@ public sealed class Store : IDisposable
     public Day LoadDay(DateOnly date)
     {
         var day = new Day(date);
-        using (var r = Read("SELECT came, gone FROM day WHERE date = $d", ("$d", Text(date))))
-        {
-            if (!r.Read())
-                return day;
-            (day.Came, day.Left) = (r.GetInt32(0), Number(r, 1));
-        }
-        using var blocks = Read("SELECT project, start, stop FROM block WHERE date = $d ORDER BY start", ("$d", Text(date)));
-        while (blocks.Read())
-            day.Blocks.Add(new(blocks.GetInt32(0), blocks.GetInt32(1), Number(blocks, 2)));
+        foreach (var (came, left) in Rows("SELECT came, gone FROM day WHERE date = $d", r => (r.GetInt32(0), Number(r, 1)), ("$d", Text(date))))
+            (day.Came, day.Left) = (came, left);
+        day.Blocks.AddRange(Rows("SELECT project, start, stop FROM block WHERE date = $d ORDER BY start", r => new Block(r.GetInt32(0), r.GetInt32(1), Number(r, 2)), ("$d", Text(date))));
         return day;
     }
 
@@ -77,18 +71,9 @@ public sealed class Store : IDisposable
 
     public IReadOnlyList<Project> LoadProjects()
     {
-        var centres = new List<(int Project, CostCentre Centre)>();
-        using (var r = Read("SELECT project, valid_from, code FROM cost_centre ORDER BY valid_from"))
-            while (r.Read())
-                centres.Add((r.GetInt32(0), new(Date(r.GetString(1)), r.GetString(2))));
-        var result = new List<Project>();
-        using var p = Read("SELECT id, name, color, archived FROM project ORDER BY id <> 0, name COLLATE NOCASE");
-        while (p.Read())
-        {
-            var id = p.GetInt32(0);
-            result.Add(new(id, p.GetString(1), p.GetString(2), p.GetBoolean(3), [.. centres.Where(c => c.Project == id).Select(c => c.Centre)]));
-        }
-        return result;
+        var centres = Rows("SELECT project, valid_from, code FROM cost_centre ORDER BY valid_from", r => (Project: r.GetInt32(0), Centre: new CostCentre(Date(r.GetString(1)), r.GetString(2))));
+        return Rows("SELECT id, name, color, archived FROM project ORDER BY id <> 0, name COLLATE NOCASE",
+            r => new Project(r.GetInt32(0), r.GetString(1), r.GetString(2), r.GetBoolean(3), [.. centres.Where(c => c.Project == r.GetInt32(0)).Select(c => c.Centre)]));
     }
 
     public int AddProject(string name, string color) =>
@@ -159,5 +144,13 @@ public sealed class Store : IDisposable
         return command.ExecuteScalar();
     }
 
-    private SqliteDataReader Read(string sql, params (string, object)[] values) => Command(sql, values).ExecuteReader();
+    private List<T> Rows<T>(string sql, Func<SqliteDataReader, T> row, params (string, object)[] values)
+    {
+        using var command = Command(sql, values);
+        using var reader = command.ExecuteReader();
+        var result = new List<T>();
+        while (reader.Read())
+            result.Add(row(reader));
+        return result;
+    }
 }

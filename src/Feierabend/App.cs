@@ -40,7 +40,7 @@ internal sealed class App : Application
     private void Start(IClassicDesktopStyleApplicationLifetime desktop)
     {
         _store = new(Path.Combine(Program.DataFolder, "feierabend.db"));
-        _tracker = new(_store);
+        _tracker = new(_store, Program.Clock);
         _exporter = new(_tracker, _store);
         _api = new(_tracker, _exporter, _store, async work => await Dispatcher.UIThread.InvokeAsync(work));
         if (_api.Enabled)

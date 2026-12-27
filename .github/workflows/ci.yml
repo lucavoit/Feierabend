@@ -34,7 +34,7 @@ jobs:
       - run: dotnet test --solution Feierabend.slnx -c Release
 
   app:
-    # One exe to try out. Nothing else has to be installed.
+    # One exe to try out. Before that, a script uses it like a person would, and takes pictures.
     name: App for Windows
     runs-on: windows-latest
     steps:
@@ -43,18 +43,20 @@ jobs:
         with:
           global-json-file: global.json
       - run: dotnet publish src/Feierabend -c Release -r win-x64 -o publish
-      - name: Start it once
-        shell: pwsh
+      - name: Write an example week
         env:
-          FEIERABEND_DATA: ${{ runner.temp }}\feierabend
-        run: |
-          $app = Start-Process publish/Feierabend.exe -PassThru
-          Start-Sleep 10
-          $log = "$env:FEIERABEND_DATA/error.log"
-          if (Test-Path $log) { Get-Content $log }
-          if ($app.HasExited) { throw "Feierabend stopped with exit code $($app.ExitCode)" }
-          if (-not (Test-Path "$env:FEIERABEND_DATA/feierabend.db")) { throw "No data file" }
-          Stop-Process $app
+          FEIERABEND_EXAMPLE: ${{ runner.temp }}\example
+        run: dotnet run --project tests/Feierabend.Tests -c Release -- -method "*Example_for_the_desktop_test"
+      - name: Use it on the desktop
+        shell: pwsh
+        timeout-minutes: 8
+        run: .github/scripts/desktop-test.ps1 -Exe "$PWD/publish/Feierabend.exe" -Data "$env:RUNNER_TEMP/example" -Shots "$PWD/screenshots"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: Screenshots
+          path: screenshots
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v7
         with:
           name: Feierabend

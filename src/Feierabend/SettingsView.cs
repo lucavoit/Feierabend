@@ -44,7 +44,7 @@ internal sealed class SettingsView : UserControl
             new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { contract, Look.Label($"hours, that is {Duration(goals.Contract)} a day") } },
             Title("My own goals"), Look.Label("They decide when it is time for Feierabend. Type 8:30 or 8.5.", 14, color: "Dim"),
             own, Look.Label(week, weight: FontWeight.SemiBold),
-            Title("Export interface"), Look.Label("Lets other programs on this computer read your finished days, such as a helper that enters them somewhere else.", 14, color: "Dim"), Interface(api),
+            Title("Export interface"), Look.Label("Lets other programs on this computer read your times, such as a helper that enters them somewhere else. It works like the API of Toggl.", 14, color: "Dim"), Interface(api),
             Title("Move over from Toggl"), import,
             Title("Everything else"), remind, autostart,
             Look.Label("Austrian public holidays have no goal.", color: "Dim"),
@@ -65,7 +65,7 @@ internal sealed class SettingsView : UserControl
             return body;
         if (api.Problem is { } problem)
             body.Children.Add(Look.Label(problem, 14, FontWeight.SemiBold, "Hot"));
-        var address = new TextBox { Name = "ApiAddress", Text = $"http://127.0.0.1:{(api.Port == 0 ? ApiServer.DefaultPort : api.Port)}/v1/days", IsReadOnly = true, Width = 320, HorizontalAlignment = HorizontalAlignment.Left }.Say("Address");
+        var address = new TextBox { Name = "ApiAddress", Text = $"http://127.0.0.1:{(api.Port == 0 ? ApiServer.DefaultPort : api.Port)}{ApiServer.BasePath}", IsReadOnly = true, Width = 320, HorizontalAlignment = HorizontalAlignment.Left }.Say("Address");
         var key = new TextBox { Name = "ApiKey", Text = api.Key, IsReadOnly = true, PasswordChar = '•', Width = 320 }.Say("Key");
         Button copy = null!;
         copy = Look.Button("CopyKey", "Copy key", async () =>

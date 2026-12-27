@@ -1,0 +1,167 @@
+# Uses the finished Feierabend.exe on a real Windows desktop: window, mouse, tray icon, mini timer, restart.
+# Saves pictures of the running app in light and dark mode. Runs in CI; it takes over the mouse.
+param([Parameter(Mandatory)] [string] $Exe, [Parameter(Mandatory)] [string] $Data, [Parameter(Mandatory)] [string] $Shots)
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing, System.Windows.Forms
+Add-Type @'
+using System; using System.Runtime.InteropServices;
+public static class Native {
+  public struct Rect { public int Left, Top, Right, Bottom; }
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int a, out Rect r, int size);
+}
+'@
+[void][Native]::SetProcessDPIAware()
+$auto = [System.Windows.Automation.AutomationElement]
+$root = $auto::RootElement
+$scope = [System.Windows.Automation.TreeScope]
+$env:FEIERABEND_DATA = $Data
+New-Item -ItemType Directory -Force $Shots | Out-Null
+
+function Until([string] $what, [scriptblock] $test, [int] $seconds = 20) {
+    $end = (Get-Date).AddSeconds($seconds)
+    do {
+        $found = try { & $test } catch { $null }
+        if ($found) { return $found }
+        Start-Sleep -Milliseconds 250
+    } while ((Get-Date) -lt $end)
+    Picture-Screen 'failed'
+    throw "Not seen: $what"
+}
+function Check([string] $what, $ok) {
+    if (-not $ok) { Picture-Screen 'failed'; throw "Failed: $what" }
+    Write-Host "ok  $what"
+}
+function By($property, $value) { [System.Windows.Automation.PropertyCondition]::new($property, $value) }
+function Window([string] $title) { $root.FindFirst($scope::Children, (By $auto::NameProperty $title)) }
+function Part($window, [string] $id) { Until $id { $window.FindFirst($scope::Descendants, (By $auto::AutomationIdProperty $id)) } }
+function Press($window, [string] $id) { (Part $window $id).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep -Milliseconds 500 }
+function Mouse([double] $x, [double] $y) { [void][Native]::SetCursorPos([int]$x, [int]$y); Start-Sleep -Milliseconds 60 }
+function Click([double] $x, [double] $y) { Mouse $x $y; [Native]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60; [Native]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 500 }
+function Center($element) { $r = $element.Current.BoundingRectangle; ($r.X + $r.Width / 2), ($r.Y + $r.Height / 2) }
+function Save([int] $x, [int] $y, [int] $w, [int] $h, [string] $name) {
+    $image = [System.Drawing.Bitmap]::new($w, $h)
+    $graphics = [System.Drawing.Graphics]::FromImage($image)
+    $graphics.CopyFromScreen($x, $y, 0, 0, $image.Size)
+    $image.Save((Join-Path $Shots "$name.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+    $graphics.Dispose(); $image.Dispose()
+}
+function Picture-Screen([string] $name) { $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; Save $b.X $b.Y $b.Width $b.Height $name }
+function Picture($window, [string] $name) {
+    $h = [IntPtr]$window.Current.NativeWindowHandle
+    [void][Native]::SetForegroundWindow($h)
+    Start-Sleep -Milliseconds 700
+    $r = [Native+Rect]::new()
+    [void][Native]::DwmGetWindowAttribute($h, 9, [ref]$r, 16)
+    Save $r.Left $r.Top ($r.Right - $r.Left) ($r.Bottom - $r.Top) $name
+}
+$login = @{ Authorization = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes('desktop-test:api_token')) }
+function Api([string] $path) { Invoke-RestMethod "http://127.0.0.1:8767/api/v9$path" -Headers $login }
+function Day([string] $date) { Api "/me/days?start_date=$date&end_date=$(([datetime]$date).AddDays(1).ToString('yyyy-MM-dd'))" }
+function Start-App([string[]] $arguments = @()) {
+    if ($arguments) { Start-Process $Exe -ArgumentList $arguments -PassThru } else { Start-Process $Exe -PassThru }
+}
+
+# The tray icon may be behind the arrow for hidden icons.
+function Find-Tray {
+    $name = [System.Windows.Automation.PropertyCondition]::TrueCondition
+    foreach ($attempt in 1..2) {
+        foreach ($bar in $root.FindAll($scope::Children, $name)) {
+            if ($bar.Current.ClassName -notin 'Shell_TrayWnd', 'TopLevelWindowForOverflowXamlIsland', 'NotifyIconOverflowWindow') { continue }
+            foreach ($e in $bar.FindAll($scope::Descendants, (By $auto::ControlTypeProperty ([System.Windows.Automation.ControlType]::Button)))) {
+                if ($e.Current.Name -match 'Feierabend' -and $e.Current.ClassName -notmatch 'TaskListButton') { return $e }
+            }
+        }
+        $bar = $root.FindFirst($scope::Children, (By $auto::ClassNameProperty 'Shell_TrayWnd'))
+        $arrow = $bar.FindAll($scope::Descendants, (By $auto::ControlTypeProperty ([System.Windows.Automation.ControlType]::Button))) | Where-Object { $_.Current.Name -match 'Hidden' -or $_.Current.AutomationId -eq 'SystemTrayIcon' } | Select-Object -First 1
+        if ($arrow) { Click @(Center $arrow)[0] @(Center $arrow)[1]; Start-Sleep 1 }
+    }
+}
+
+try { Set-DisplayResolution -Width 1920 -Height 1080 -Force; Start-Sleep 2 } catch { Write-Host "Resolution: $_" }
+Write-Host "Screen $([System.Windows.Forms.Screen]::PrimaryScreen.Bounds)"
+$theme = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
+New-Item $theme -Force | Out-Null
+
+foreach ($mode in 'light', 'dark') {
+    Set-ItemProperty $theme AppsUseLightTheme ([int]($mode -eq 'light')) -Type DWord
+    Set-ItemProperty $theme SystemUsesLightTheme ([int]($mode -eq 'light')) -Type DWord
+    $env:FEIERABEND_NOW = '2027-01-14T14:20:12'
+    $app = Start-App
+    $w = Until 'the window' { Window 'Feierabend' } 40
+    foreach ($page in 'Today', 'Week', 'Projects', 'Export', 'Settings') {
+        Press $w "Nav$page"
+        Mouse 2 2
+        Picture $w "$($page.ToLower())-$mode"
+    }
+    Check "$mode window shows all pages" (-not $app.HasExited)
+
+    if ($mode -eq 'light') {
+        # Draw an entry on Monday from 17:00 to 18:30 with the real mouse. The calendar shows 6:00 to 21:00.
+        Check 'the interface answers' ((Api '/me/projects').Count -eq 4)
+        $before = (Day '2027-01-11').duration
+        Press $w 'NavWeek'
+        [void][Native]::SetForegroundWindow([IntPtr]$w.Current.NativeWindowHandle)
+        $c = (Part $w 'Calendar').Current.BoundingRectangle
+        $hour = ($c.Height - 60) / 15
+        $x = $c.X + 100
+        Mouse $x ($c.Y + 52 + 11 * $hour)
+        [Native]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+        foreach ($i in 1..9) { Mouse $x ($c.Y + 52 + (11 + $i / 6) * $hour) }
+        Picture-Screen 'drawing'
+        [Native]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep 1
+        Picture $w 'entry-light'
+        Check 'an entry can be drawn with the mouse' ((Day '2027-01-11').duration - $before -eq 5400)
+        Check 'the gap before it is a break' ((Day '2027-01-11').breaks.Count -eq 2)
+        [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+        Start-Sleep -Milliseconds 500
+        [System.Windows.Forms.SendKeys]::SendWait('^z')
+        Start-Sleep 1
+        Check 'Ctrl+Z takes it back' ((Day '2027-01-11').duration -eq $before)
+    }
+
+    # Tray icon and mini timer
+    $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
+    [void](Until 'the window closed' { -not (Window 'Feierabend') })
+    Check 'closing the window keeps the app running' (-not $app.HasExited)
+    $icon = Until 'the tray icon' { Find-Tray } 30
+    Write-Host "Tray icon: $($icon.Current.Name)"
+    $p = Center $icon
+    Click $p[0] $p[1]
+    $mini = Until 'the mini timer' { Window 'Feierabend timer' }
+    Mouse 2 2
+    Start-Sleep 1
+    Picture-Screen "desktop-$mode"
+    Picture $mini "mini-$mode"
+    $area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+    $box = $mini.Current.BoundingRectangle
+    Check "the mini timer is in the corner at the tray ($box in $area)" ([Math]::Abs($box.Right - $area.Right) -le 2 -and [Math]::Abs($box.Bottom - $area.Bottom) -le 2)
+    if ($mode -eq 'light') {
+        Press $mini 'Mini_2'
+        Check 'the mini timer switches the project' ((Api '/me/time_entries/current').project_name -eq 'Customer portal')
+        Press $mini 'MiniBreak'
+        Check 'the mini timer starts a break' ($null -eq (Api '/me/time_entries/current'))
+        Press $mini 'MiniMain'
+        Click ($area.Width / 2) ($area.Height / 3)
+        [void](Until 'the mini timer closed after a click elsewhere' { -not (Window 'Feierabend timer') })
+        Check 'the mini timer closes on its own' $true
+
+        $second = Start-App
+        Check 'a second start ends' ($second.WaitForExit(15000))
+        [void](Until 'the window again' { Window 'Feierabend' })
+        Check 'and opens the window of the first' (-not $app.HasExited)
+        $app.Kill(); $app.WaitForExit()
+        $env:FEIERABEND_NOW = '2027-01-14T14:40:00'
+        $app = Start-App @('--tray')
+        $running = Until 'the interface after a restart' { Api '/me/time_entries/current' } 40
+        Check 'the running project survives a crash' ($running.project_name -eq 'Customer portal')
+        Check 'starting with Windows opens no window' (-not (Window 'Feierabend'))
+    }
+    $app.Kill(); $app.WaitForExit()
+    Start-Sleep 1
+}
+Check 'no errors were logged' (-not (Test-Path (Join-Path $Data 'error.log')))

@@ -33,9 +33,8 @@ public sealed class ExportTests : IDisposable
     public void Only_finished_days_with_their_cost_centres()
     {
         var day = Assert.Single(_e.Days(Yesterday.AddDays(-30), Today.AddDays(30)));
-        Assert.Equal(("08:00", "17:00", 510), (day.In, day.Out, day.Minutes));
-        Assert.Equal([new("A; \"quoted\"", "4711", 193), new("B", null, 153), new("General", null, 164)], day.Entries);
-        Assert.Equal([new ExportBreak("12:00", "12:30")], day.Breaks);
+        Assert.Equal(510, day.Minutes);
+        Assert.Equal([("A; \"quoted\"", "4711", 193), ("B", null, 153), ("General", null, 164)], day.Entries.Select(e => (e.Project.Name, e.CostCentre, e.Minutes)));
     }
 
     [Theory]
@@ -79,38 +78,81 @@ public sealed class ExportTests : IDisposable
         Assert.Contains("2027-01-13,B,,2.55,153\r\n", Exporter.ToCsv(days, CultureInfo.GetCultureInfo("en-US")));
     }
 
+    private static AuthenticationHeaderValue Basic(string key) => new("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(key + ":api_token")));
+
     private async Task<(HttpClient Client, ApiServer Server)> Serve()
     {
         var gate = new SemaphoreSlim(1);
         var server = new ApiServer(_t.Tracker, _e, _t.Store, async f => { await gate.WaitAsync(); try { return f(); } finally { gate.Release(); } });
         server.Start(0);
-        var client = new HttpClient { BaseAddress = new($"http://127.0.0.1:{server.Port}") };
-        client.DefaultRequestHeaders.Authorization = new("Bearer", server.Key);
+        var client = new HttpClient { BaseAddress = new($"http://127.0.0.1:{server.Port}/api/v9/") };
+        client.DefaultRequestHeaders.Authorization = Basic(server.Key);
         await Task.Yield();
         return (client, server);
     }
 
     [Fact]
-    public async Task A_helper_reads_days_and_reports_back()
+    public async Task A_program_for_Toggl_reads_entries_and_projects()
     {
         var (client, server) = await Serve();
         using var _ = server;
-        var json = await client.GetFromJsonAsync<JsonElement>("/v1/days?from=2027-01-01&to=2027-01-31");
-        var day = json.GetProperty("days")[0];
-        Assert.Equal("2027-01-13", day.GetProperty("date").GetString());
-        Assert.Equal("new", day.GetProperty("status").GetString());
-        Assert.Equal("4711", day.GetProperty("entries")[0].GetProperty("costCentre").GetString());
+        var me = await client.GetFromJsonAsync<JsonElement>("me");
+        var workspace = me.GetProperty("default_workspace_id").GetInt32();
+        var projects = await client.GetFromJsonAsync<JsonElement>($"workspaces/{workspace}/projects");
+        var names = projects.EnumerateArray().ToDictionary(p => p.GetProperty("id").GetInt32(), p => p.GetProperty("name").GetString());
+        Assert.DoesNotContain(0, names.Keys);
 
-        var body = new { days = new[] { new { date = "2027-01-13", revision = day.GetProperty("revision").GetString() } } };
-        var answer = await client.PostAsJsonAsync("/v1/exports", body); // chunked
+        var entries = (await client.GetFromJsonAsync<JsonElement>("me/time_entries?start_date=2027-01-13&end_date=2027-01-14")).EnumerateArray().ToList();
+        Assert.Equal(510 * 60, entries.Sum(e => e.GetProperty("duration").GetInt32())); // breaks are not entries
+        Assert.Equal(["General", "B", "General", "A; \"quoted\"", "General"], entries.Select(e => names[e.GetProperty("project_id").GetInt32()]));
+        var a = entries[3];
+        Assert.Equal(("2027-01-13T08:10:00+00:00", "2027-01-13T11:23:00+00:00", 193 * 60, "4711"),
+            (a.GetProperty("start").GetString(), a.GetProperty("stop").GetString(), a.GetProperty("duration").GetInt32(), a.GetProperty("cost_centre").GetString()));
+        Assert.Equal(entries.Count, entries.Select(e => e.GetProperty("id").GetInt64()).Distinct().Count());
+
+        _t.At("09:00");
+        var current = await client.GetFromJsonAsync<JsonElement>("me/time_entries/current");
+        Assert.Equal((-1, JsonValueKind.Null), (current.GetProperty("duration").GetInt32(), current.GetProperty("stop").ValueKind));
+        Assert.Equal(6, (await client.GetFromJsonAsync<JsonElement>("me/time_entries")).GetArrayLength());
+        Assert.Equal(1, (await client.GetFromJsonAsync<JsonElement>("me/time_entries?start_date=2027-01-13T12:00:00%2B01:00&end_date=2027-01-13T12:00:00Z")).GetArrayLength());
+        _t.Tracker.StartBreak();
+        Assert.Equal("null", await client.GetStringAsync("me/time_entries/current"));
+    }
+
+    [Fact]
+    public async Task The_client_of_the_import_can_read_Feierabend()
+    {
+        // The same requests a Toggl program makes, read with the same code that reads Toggl.
+        var (client, server) = await Serve();
+        using var _ = server;
+        var entries = await client.GetFromJsonAsync<JsonElement>("me/time_entries?start_date=2027-01-13&end_date=2027-01-14");
+        var read = entries.EnumerateArray().Select(e => new TogglEntry(e.GetProperty("project_name").GetString(), e.GetProperty("start").GetDateTimeOffset().UtcDateTime, e.GetProperty("stop").GetDateTimeOffset().UtcDateTime)).ToList();
+        using var other = new TestTracker();
+        var import = new TogglImport(other.Tracker, new(), TimeZoneInfo.Utc);
+        Assert.Equal(1, import.Apply(import.Plan(read), ["#C2452A"]));
+        Assert.Equal(_t.Show(Yesterday), other.Show(Yesterday));
+    }
+
+    [Fact]
+    public async Task Days_have_their_breaks_and_are_reported_as_sent()
+    {
+        _e.SetRounding(15);
+        var (client, server) = await Serve();
+        using var _ = server;
+        var days = await client.GetFromJsonAsync<JsonElement>("me/days?start_date=2027-01-01&end_date=2027-02-01");
+        var day = Assert.Single(days.EnumerateArray());
+        Assert.Equal(("2027-01-13", "new", 510 * 60), (day.GetProperty("date").GetString(), day.GetProperty("status").GetString(), day.GetProperty("duration").GetInt32()));
+        var pause = Assert.Single(day.GetProperty("breaks").EnumerateArray());
+        Assert.Equal(("2027-01-13T12:00:00+00:00", 1800), (pause.GetProperty("start").GetString(), pause.GetProperty("duration").GetInt32()));
+        Assert.Equal(5, day.GetProperty("time_entries").GetArrayLength());
+        Assert.Equal([195, 150, 165], day.GetProperty("totals").EnumerateArray().Select(t => t.GetProperty("duration").GetInt32() / 60));
+
+        var answer = await client.PostAsJsonAsync("me/days/sent", new[] { new { date = "2027-01-13", revision = day.GetProperty("revision").GetString() } }); // chunked
         Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
         Assert.Equal(SentStatus.Sent, _e.Days(Yesterday, Yesterday)[0].Status);
-        answer = await client.PostAsync("/v1/exports", new StringContent("{\"days\":[{\"date\":\"2027-01-13\"}]}", Encoding.UTF8, "application/json")); // with a length
+        answer = await client.PostAsync("me/days/sent", new StringContent("[{\"date\":\"2027-01-13\"}]", Encoding.UTF8, "application/json")); // with a length
         Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
-
-        var projects = await client.GetFromJsonAsync<JsonElement>("/v1/projects");
-        Assert.Equal(3, projects.GetProperty("projects").GetArrayLength());
-        await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => client.GetStringAsync("/v1/days?from=2027-01-01&to=2027-01-31")));
+        await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => client.GetStringAsync("me/days?start_date=2027-01-01&end_date=2027-02-01")));
     }
 
     [Fact]
@@ -119,23 +161,27 @@ public sealed class ExportTests : IDisposable
         var (client, server) = await Serve();
         using var _ = server;
         async Task<HttpStatusCode> Get(string path) => (await client.GetAsync(path)).StatusCode;
-        Assert.Equal(HttpStatusCode.BadRequest, await Get("/v1/days"));
-        Assert.Equal(HttpStatusCode.BadRequest, await Get("/v1/days?from=2027-01-31&to=2027-01-01"));
-        Assert.Equal(HttpStatusCode.BadRequest, await Get("/v1/days?from=2020-01-01&to=2027-01-01"));
+        Assert.Equal(HttpStatusCode.BadRequest, await Get("me/days"));
+        Assert.Equal(HttpStatusCode.BadRequest, await Get("me/days?start_date=2027-01-31&end_date=2027-01-01"));
+        Assert.Equal(HttpStatusCode.BadRequest, await Get("me/time_entries?start_date=yesterday"));
+        Assert.Equal(HttpStatusCode.BadRequest, await Get("me/time_entries?since=1"));
         Assert.Equal(HttpStatusCode.NotFound, await Get("/"));
-        Assert.Equal(HttpStatusCode.MethodNotAllowed, await Get("/v1/exports"));
-        foreach (var bad in new[] { "", "[]", "{\"days\":[null]}", "{\"days\":[{\"date\":\"2027-01-14\"}]}" }) // today isn't finished
-            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync("/v1/exports", new StringContent(bad))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, await Get("me/clients"));
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, await Get("me/days/sent"));
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await client.PostAsync("workspaces/1/time_entries", new StringContent("{}"))).StatusCode);
+        foreach (var bad in new[] { "", "{}", "[null]", "[{\"date\":\"2027-01-14\"}]" }) // today isn't finished
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync("me/days/sent", new StringContent(bad))).StatusCode);
         client.DefaultRequestHeaders.Add("Origin", "https://example.com");
-        Assert.Equal(HttpStatusCode.Forbidden, await Get("/v1/projects"));
+        Assert.Equal(HttpStatusCode.Forbidden, await Get("me"));
         client.DefaultRequestHeaders.Remove("Origin");
         client.DefaultRequestHeaders.Host = "example.com";
-        Assert.Equal(HttpStatusCode.Forbidden, await Get("/v1/projects"));
+        Assert.Equal(HttpStatusCode.Forbidden, await Get("me"));
         client.DefaultRequestHeaders.Host = null;
-        client.DefaultRequestHeaders.Authorization = new("Bearer", "wrong");
-        Assert.Equal(HttpStatusCode.Unauthorized, await Get("/v1/projects"));
+        Assert.Equal(HttpStatusCode.OK, await Get("me"));
+        client.DefaultRequestHeaders.Authorization = Basic("wrong");
+        Assert.Equal(HttpStatusCode.Forbidden, await Get("me"));
         client.DefaultRequestHeaders.Authorization = null;
-        Assert.Equal(HttpStatusCode.Unauthorized, await Get("/v1/projects"));
+        Assert.Equal(HttpStatusCode.Forbidden, await Get("me"));
     }
 
     /// <summary>Answers like Toggl's documentation describes it, two pages of entries.</summary>
