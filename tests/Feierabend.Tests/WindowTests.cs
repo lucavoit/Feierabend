@@ -573,7 +573,7 @@ public sealed class WindowTests
         t.Tracker.SetAbsence(day, day, new(AbsenceKind.Vacation, false));
         Application.Current!.RequestedThemeVariant = ThemeVariant.Light;
         var off = Open(t, "WhatIf");
-        Assert.False(t.Tracker.HalfDaysOff);
+        Assert.Empty(t.Tracker.HalfDays);
         Shot(off, "whatif-day-off");
         off.Close();
     });
