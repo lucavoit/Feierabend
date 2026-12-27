@@ -16,7 +16,17 @@ Download `Feierabend-…-x64.msi` from the [releases](https://github.com/lucavoi
 open it. Windows warns about it because the installer isn't signed: click *More info*, then *Run anyway*.
 To update, install the newer version on top. Your times stay as they are, also when you uninstall.
 
-If you want the timer to be there every morning, turn on *Start with Windows* in the settings.
+## The first start
+
+Three short questions set Feierabend up:
+
+1. **How much do you work?** Your workdays, your standard hours, and your own goal for each day if you
+   want to leave earlier or later than that.
+2. **Where do you stand today?** Your hour balance and the vacation days you have left.
+3. **What do you work on?** Your projects and their cost centres, typed in or copied from Toggl.
+
+Nothing is saved until the end. You can skip it, change every answer in the settings, and go through it
+again under **Settings, App**.
 
 ## How to use it
 
@@ -38,8 +48,8 @@ The pin in the small timer keeps it open on top of other windows.
 ## Balance and days off
 
 Your hour balance and your free vacation days are visible on every page, and the balance moves while
-you work. Enter your starting numbers once in the settings: the day counting starts, your balance and
-the vacation days you had left. Your standard hours decide the balance, your own goals decide when it
+you work. The numbers you start with are asked for at the first start and can be changed in the settings:
+the day counting starts, your balance and the vacation days you had left. Your standard hours decide the balance, your own goals decide when it
 is time for Feierabend.
 
 The balance page shows each month as a calendar. Click a day to mark it as vacation, sick or time off,

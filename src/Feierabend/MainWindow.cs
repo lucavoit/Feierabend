@@ -36,6 +36,8 @@ internal sealed class MainWindow : Window
     private readonly ContentControl _page = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
     private readonly StackPanel _toast = new() { Orientation = Orientation.Horizontal, Spacing = 14 };
     private readonly Border _toastBox;
+    /// <summary>Everything but the first start, which takes its place.</summary>
+    private readonly Grid _app;
     private readonly DispatcherTimer _toastTimer = new() { Interval = TimeSpan.FromSeconds(6) };
     private Calendar? _calendar;
     private Scenario? _scenario;
@@ -58,7 +60,8 @@ internal sealed class MainWindow : Window
         var side = new Border { Width = 190, Child = new ScrollViewer { Content = Look.Stack(0, _vital, _nav) } }.Paint(Border.BackgroundProperty, "Nav");
         var main = new Panel { Children = { _scroll, _toastBox } };
         Grid.SetColumn(main, 1);
-        Content = new Grid { ColumnDefinitions = new("Auto,*"), Children = { side, main } };
+        _app = new() { ColumnDefinitions = new("Auto,*"), Children = { side, main } };
+        Content = _app;
 
         _toastTimer.Tick += (_, _) => { _toastTimer.Stop(); _toastBox.IsVisible = false; };
         tracker.Changed += OnChanged;
@@ -67,13 +70,23 @@ internal sealed class MainWindow : Window
         Opened += (_, _) => FitScreen();
         KeyDown += (_, e) =>
         {
-            if (e.Key != Key.Z || e.KeyModifiers != KeyModifiers.Control || e.Source is TextBox)
+            if (e.Key != Key.Z || e.KeyModifiers != KeyModifiers.Control || e.Source is TextBox || Content != _app)
                 return;
             e.Handled = true;
             (_current == "WhatIf" && _scenario is { } s ? s.Tracker : _tracker).Undo();
         };
         Go("Today");
+        if (tracker.NeedsSetup)
+            SetUp();
     }
+
+    /// <summary>The first start. It can be repeated from the settings.</summary>
+    internal void SetUp() => Content = new SetupView(_tracker, () =>
+    {
+        Content = _app;
+        _toastBox.IsVisible = false;
+        Go("Today");
+    });
 
     /// <summary>A small screen with large text has less room than the window wants.</summary>
     private void FitScreen()
@@ -151,7 +164,7 @@ internal sealed class MainWindow : Window
             "WhatIf" => WhatIf(),
             "Projects" => new ProjectsView(_tracker),
             "Export" => new ExportView(_tracker, _exporter, _period, p => { _period = p; Build(); }),
-            _ => new SettingsView(_tracker, _api, _deck, _section, s => { _section = s; _scroll.Offset = default; Build(); }),
+            _ => new SettingsView(_tracker, _api, _deck, SetUp, _section, s => { _section = s; _scroll.Offset = default; Build(); }),
         };
         if (focused is not null)
             this.Restore(focused);
