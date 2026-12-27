@@ -45,7 +45,10 @@ internal static class BlockEditor
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
         if (tracker.CanDelete(date, s))
             buttons.Children.Add(DeleteButton(() => { flyout.Hide(); tracker.Delete(date, s); }));
-        buttons.Children.Add(Look.Button("EditDone", "Done", () => { if (Save(null)) flyout.Hide(); }, true));
+        var done = Look.Button("EditDone", "Done", () => { if (Save(null)) flyout.Hide(); });
+        Look.Fill(done, Look.Night, Look.White);
+        done.Resources["ButtonBackgroundPointerOver"] = Look.Paint("#1B4152");
+        buttons.Children.Add(done);
         Show(flyout, at, Look.Stack(10, times, error, list, buttons), () => { if (Save(null)) flyout.Hide(); });
     }
 
@@ -59,11 +62,15 @@ internal static class BlockEditor
         void Show()
         {
             var ink = armed ? Look.White : Look.Paint("#C93F20");
-            var text = Look.Label(armed ? "Sure? Click again" : "Delete", 15, FontWeight.SemiBold);
+            var text = Look.Label(armed ? "Sure? Click again" : "Delete", 14, FontWeight.SemiBold);
             text.Foreground = ink;
             button!.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { Look.Line(armed ? Check : Bin, ink), text } };
-            Look.Fill(button, armed ? Look.Paint("#C93F20") : Look.Paint("#FCE4DE"), ink);
-            button.Resources["ButtonBackgroundPointerOver"] = armed ? Look.Paint("#A8341A") : Look.Paint("#F8CFC4");
+            Look.Fill(button, armed ? Look.Paint("#C93F20") : Brushes.Transparent, ink);
+            button.Resources["ButtonBackgroundPointerOver"] = armed ? Look.Paint("#A8341A") : Look.Paint("#1AC93F20");
+            button.BorderThickness = new(1);
+            button.BorderBrush = Look.Paint("#C93F20");
+            foreach (var state in new[] { "", "PointerOver", "Pressed" })
+                button.Resources["ButtonBorderBrush" + state] = button.BorderBrush;
         }
         button = Look.Button("EditDelete", "", () =>
         {
@@ -80,6 +87,7 @@ internal static class BlockEditor
         timer.Tick += (_, _) => { timer.Stop(); armed = false; button.Tag = null; Show(); };
         button.LostFocus += (_, _) => { if (armed) { timer.Stop(); armed = false; button.Tag = null; Show(); } };
         button.DetachedFromVisualTree += (_, _) => timer.Stop();
+        (button.MinHeight, button.Padding, button.FontSize) = (32, new(10, 3), 14);
         button.Say("Delete this entry");
         Show();
         return button;
