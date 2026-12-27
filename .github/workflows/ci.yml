@@ -62,3 +62,38 @@ jobs:
           name: Feierabend
           path: publish/Feierabend.exe
           if-no-files-found: error
+
+  installer:
+    # Installs, updates and removes it like a person would.
+    name: Installer
+    runs-on: windows-latest
+    env:
+      BUILD: dotnet build installer/Feierabend.Installer -c Release -p:InstallKitBuildOnBuild=true
+      MSI: installer/Feierabend.Installer/bin/installer/Release/Feierabend.msi
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Build two versions
+        shell: bash
+        run: |
+          $BUILD -p:Version=0.1.0 && mv "$MSI" old.msi
+          $BUILD -p:Version=0.1.1 && mv "$MSI" new.msi
+      - name: Install, update, uninstall
+        shell: pwsh
+        timeout-minutes: 8
+        run: .github/scripts/installer-test.ps1 -Old "$PWD/old.msi" -New "$PWD/new.msi"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: Installer logs
+          path: msi-*.log
+          if-no-files-found: ignore
+      - run: mv old.msi Feierabend.msi
+        shell: bash
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Installer
+          path: Feierabend.msi
+          if-no-files-found: error

@@ -1,0 +1,10 @@
+<Project Sdk="InstallKit.Sdk/1.0.0">
+  <!--
+    On Windows: dotnet build installer/Feierabend.Installer -c Release -p:Version=0.1.0 -p:InstallKitBuildOnBuild=true
+    writes bin/installer/Release/Feierabend.msi
+  -->
+  <ItemGroup>
+    <InstallerPayload Include="..\..\src\Feierabend\Feierabend.csproj"
+                      PublishProperties="RuntimeIdentifier=win-x64;SelfContained=true;PublishSingleFile=true" />
+  </ItemGroup>
+</Project>

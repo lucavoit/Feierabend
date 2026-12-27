@@ -1,0 +1,86 @@
+name: Release
+run-name: Release ${{ inputs.version || github.ref_name }}
+
+# Tests, builds the MSI and publishes it as a GitHub release. Start it from the Actions page
+# (Run workflow, on main, with the version), or push a tag like v0.2.0.
+# The release notes are built from the pull requests merged since the previous release (title
+# and first paragraph of each), by .github/scripts/release_notes.py.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, e.g. 0.2.0
+        required: true
+        type: string
+  push:
+    tags: ["v*.*.*"]
+
+concurrency: release
+
+permissions:
+  contents: write
+  pull-requests: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  DOTNET_NOLOGO: 1
+  AVALONIA_TELEMETRY_OPTOUT: 1
+
+jobs:
+  release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - name: Version
+        shell: bash
+        working-directory: .
+        env:
+          INPUT: ${{ inputs.version }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "::error::Release from main, not from $GITHUB_REF_NAME."; exit 1
+          fi
+          version="${INPUT:-$GITHUB_REF_NAME}"
+          version="${version#v}"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::'$version' is not a version like 0.2.0."; exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Test
+        run: dotnet test --solution Feierabend.slnx -c Release
+      - name: Build MSI
+        run: dotnet build installer/Feierabend.Installer -c Release -p:Version=${{ env.VERSION }} -p:InstallKitBuildOnBuild=true
+      - name: Collect MSI
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp installer/Feierabend.Installer/bin/installer/Release/*.msi "dist/Feierabend-${VERSION}-x64.msi"
+          (cd dist && sha256sum *.msi > SHA256SUMS.txt)
+      - name: Release notes
+        shell: bash
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prev=$(git tag --list 'v*.*.*' --sort=-v:refname | grep -vx "v$VERSION" | head -n 1 || true)
+          python3 .github/scripts/release_notes.py "$VERSION" "$prev" > "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
+      - name: Publish release
+        shell: bash
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" dist/* \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Feierabend $VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            $([[ "$VERSION" == 0.* ]] && echo --prerelease)
