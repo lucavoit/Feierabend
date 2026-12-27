@@ -358,6 +358,8 @@ public sealed class WindowTests
         Assert.Equal(21, t.Tracker.Vacation.Available); // Epiphany is free anyway
         Click(Find<Button>(w, "Day_22"));
         Click(Find<Button>(w, "PickVacation"));
+        Assert.DoesNotContain(w.GetVisualDescendants(), c => c is CheckBox { Name: "PickHalf" }); // not every employer has half days
+        t.Tracker.SetHalfDaysOff(true);
         Find<CheckBox>(w, "PickHalf").IsChecked = true;
         Assert.Equal("20.5", ((TextBlock)Find<StackPanel>(w, "Vacation_available").Children[0]).Text); // before it is set, the page already says what it will be
         Assert.Equal(21, t.Tracker.Vacation.Available);
@@ -596,6 +598,11 @@ public sealed class WindowTests
         Assert.Equal("15 holidays and 25 days of vacation a year", Answer());
         Assert.Equal(462, t.Tracker.ContractOn(new(2027, 1, 6)));
         Shot(w, "settings-daysoff");
+        Find<ComboBox>(w, "Holiday_christmas-eve").BringIntoView();
+        Shot(w, "settings-daysoff-end");
+        Find<CheckBox>(w, "HalfDaysOff").IsChecked = true;
+        _ = Answer();
+        Assert.True(t.Tracker.HalfDaysOff);
 
         Section(w, "Balance");
         Shot(w, "settings-balance");

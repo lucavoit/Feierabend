@@ -315,7 +315,7 @@ internal sealed class BalanceView : UserControl
             return row;
         }
         panel.Children.Add(Look.Stack(0, Choice("PickVacation", "Vacation", AbsenceKind.Vacation), Choice("PickSick", "Sick", AbsenceKind.Sick), Choice("PickTimeOff", "Time off for overtime", AbsenceKind.TimeOff), Choice("PickNone", "No day off", null)));
-        if (_pickedKind is not null)
+        if (_pickedKind is not null && _tracker.HalfDaysOff)
         {
             var half = new CheckBox { Name = "PickHalf", Content = "Only half days", IsChecked = _pickedHalf };
             half.IsCheckedChanged += (_, _) => { _pickedHalf = half.IsChecked == true; _show(_month); };
@@ -346,7 +346,7 @@ internal sealed class BalanceView : UserControl
         var kind = new ComboBox { Name = "AbsenceKind", ItemsSource = Kinds, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch }.Say("Kind");
         var (from, to) = (Picker("AbsenceFrom", first), Picker("AbsenceTo", first));
         from.SelectedDateChanged += (_, _) => { if (to.SelectedDate < from.SelectedDate) to.SelectedDate = from.SelectedDate; };
-        var half = new CheckBox { Name = "AbsenceHalf", Content = "Only half days" };
+        var half = new CheckBox { Name = "AbsenceHalf", Content = "Only half days", IsVisible = tracker.HalfDaysOff };
         var error = Look.Label("", 14, FontWeight.SemiBold, "Hot");
         error.IsVisible = false;
         var save = Look.Button("AbsenceSave", "Add", () =>

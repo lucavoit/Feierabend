@@ -163,7 +163,10 @@ public sealed class BalanceTests : IDisposable
         var (eve, friday) = (new DateOnly(2027, 12, 24), new DateOnly(2027, 12, 17));
         T.SetStart(new(Monday, 0, 25));
         T.SetGoals(T.Goals.WithHoliday("christmas-eve", true, true));
+        Assert.False(T.HalfDaysOff);
+        T.SetHalfDaysOff(true);
         _t.Restart();
+        Assert.True(T.HalfDaysOff);
         Assert.Equal((true, true, 240, 480), (T.Goals.IsWorkday(eve), T.Goals.IsHalfHoliday(eve), T.ContractOn(eve), T.ContractOn(friday)));
         Assert.Equal(1, T.SetAbsence(eve, eve, new(AbsenceKind.Vacation, false)));
         Assert.Equal((24.5m, 0), (T.Vacation.Available, T.ContractOn(eve)));

@@ -176,12 +176,13 @@ internal sealed class SettingsView : UserControl
         List<Control> parts =
         [
             Title("Vacation"), Setting("Vacation days per year", perYear), Setting("New days are added at the start of", month),
-            Title("24 and 31 December, Good Friday"), Hint("Not free by law, but many employers give them. With half a day free, only half of your hours count on that day."), Days(h => h.Kind == HolidayKind.Often),
+            Check("HalfDaysOff", "Vacation, sick days and time off can be half days", _tracker.HalfDaysOff, _tracker.SetHalfDaysOff),
             Title("Public holidays in Austria"), Hint("Free by law for everyone. Take the tick away from a day you work. A change counts for past days, too, so it can move your balance."), Days(h => h.Kind == HolidayKind.Public),
             Title("Your state"), Hint("The day of your state is not free by law, but some employers give it. Tick it if yours does."), Setting("State", choice),
         ];
         if (state is not null)
             parts.Add(Days(h => state.Days.Contains(h.Id)));
+        parts.AddRange([Title("24 and 31 December, Good Friday"), Hint("Not free by law, but many employers give them. With half a day free, only half of your hours count on that day."), Days(h => h.Kind == HolidayKind.Often)]);
         return ($"{Words.Count(goals.Free.Count, "holiday")} and {Words.Days(_tracker.VacationPerYear)} of vacation a year", [.. parts]);
     }
 
