@@ -67,8 +67,11 @@ jobs:
           (cd dist && sha256sum *.msi > SHA256SUMS.txt)
       - name: Install and uninstall it
         shell: pwsh
-        timeout-minutes: 8
-        run: .github/scripts/installer-test.ps1 -New (Get-Item dist/*.msi).FullName
+        timeout-minutes: 6
+        run: |
+          $msi = (Get-Item dist/*.msi).FullName
+          .github/scripts/installer-test.ps1 install $msi
+          .github/scripts/installer-test.ps1 uninstall $msi
       - name: Release notes
         shell: bash
         env:
