@@ -55,7 +55,7 @@ public sealed class DeckTests : IDisposable
         Assert.Equal("Over goal|+1:00", Shows("today", Show("feierabend")));
         Assert.Equal("Balance|+1:18", Shows("balance"));
         Press("clock");
-        Assert.Equal(("Clock in", "Worked today|9:00"), (Shows("clock"), Shows("today", Show("feierabend"))));
+        Assert.Equal(("Feierabend!", "Worked today|9:00"), (Shows("clock"), Shows("today", Show("feierabend"))));
         DeckKeys.Pick(_t.Tracker, "projects", _a.ToString());
         Assert.Equal(_a, _t.Tracker.Running);
     }

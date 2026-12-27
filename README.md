@@ -49,6 +49,11 @@ switch them off.
 4. **Set your goals** in the settings, one per weekday if you like. The app then shows when it is time
    for Feierabend, including the break you still have to take.
 
+When you clock out, a small sunset shows what you worked and what it did to your balance. It appears next
+to the taskbar, also when you clock out from the tray or a deck. Reaching your goal, getting your balance
+back into the plus, the first clock-in and a finished break get a short note. You can make all of it
+calmer, livelier or switch it off.
+
 Forgot something? Open the week and draw it in: drag on a free spot to add time, drag a block to move
 it, drag its edge to change its length, and click it to edit it. `Ctrl+Z` takes back the last change.
 
@@ -73,7 +78,7 @@ Most rules can be changed in the settings:
   public holidays of Austria are ticked at first. Choose your state to see its own day, and tick it if
   your employer gives it, just like Good Friday, Christmas Eve or New Year's Eve.
 - **Calendar:** the hours a day shows, what drawing snaps to, and when you usually start and take a break.
-- **App:** light or dark, and starting with Windows.
+- **App:** light or dark, starting with Windows, and how lively the small rewards are.
 
 The holidays come with the app, and those around Easter are calculated. Nothing is looked up online.
 

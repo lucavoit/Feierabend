@@ -38,6 +38,8 @@ internal sealed class MainWindow : Window
     private readonly Border _toastBox;
     /// <summary>Everything but the first start, which takes its place.</summary>
     private readonly Grid _app;
+    /// <summary>What is below the title bar: the app or the first start.</summary>
+    private readonly ContentControl _body = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
     private readonly DispatcherTimer _toastTimer = new() { Interval = TimeSpan.FromSeconds(6) };
     private Calendar? _calendar;
     private Scenario? _scenario;
@@ -53,7 +55,6 @@ internal sealed class MainWindow : Window
         Title = "Feierabend";
         (Width, Height, MinWidth, MinHeight) = (1160, 860, 860, 520);
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        this.Paint(BackgroundProperty, "Bg");
 
         _toastBox = new() { Child = _toast, IsVisible = false, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new(0, 0, 0, 20), Padding = new(18, 6, 8, 6), CornerRadius = new(12), Background = Look.Night };
         _scroll = new() { Content = _page };
@@ -61,7 +62,9 @@ internal sealed class MainWindow : Window
         var main = new Panel { Children = { _scroll, _toastBox } };
         Grid.SetColumn(main, 1);
         _app = new() { ColumnDefinitions = new("Auto,*"), Children = { side, main } };
-        Content = _app;
+        this.Paint(BackgroundProperty, "Bg");
+        _body.Content = _app;
+        TitleBar.Add(this, _body);
 
         _toastTimer.Tick += (_, _) => { _toastTimer.Stop(); _toastBox.IsVisible = false; };
         tracker.Changed += OnChanged;
@@ -70,7 +73,7 @@ internal sealed class MainWindow : Window
         Opened += (_, _) => FitScreen();
         KeyDown += (_, e) =>
         {
-            if (e.Key != Key.Z || e.KeyModifiers != KeyModifiers.Control || e.Source is TextBox || Content != _app)
+            if (e.Key != Key.Z || e.KeyModifiers != KeyModifiers.Control || e.Source is TextBox || _body.Content != _app)
                 return;
             e.Handled = true;
             (_current == "WhatIf" && _scenario is { } s ? s.Tracker : _tracker).Undo();
@@ -81,9 +84,9 @@ internal sealed class MainWindow : Window
     }
 
     /// <summary>The first start. It can be repeated from the settings.</summary>
-    internal void SetUp() => Content = new SetupView(_tracker, () =>
+    internal void SetUp() => _body.Content = new SetupView(_tracker, () =>
     {
-        Content = _app;
+        _body.Content = _app;
         _toastBox.IsVisible = false;
         Go("Today");
     });
@@ -268,6 +271,7 @@ internal sealed class MainWindow : Window
             _ => new Control[] { Action("ClockIn", "Clock in", _tracker.ClockIn, true) },
         });
         texts.Children.Add(buttons);
+        texts.Children.Add(StatusPill());
         (texts.Width, texts.HorizontalAlignment, texts.Margin) = (380, HorizontalAlignment.Left, new(28, 22, 0, 44));
         var top = new Panel { MinHeight = 300, Children = { new Landscape(_tracker), texts } };
 
@@ -290,6 +294,26 @@ internal sealed class MainWindow : Window
         return page;
     }
 
+    /// <summary>One line that says what is going on right now, so nobody has to read the buttons to find out.</summary>
+    private Border StatusPill()
+    {
+        var (dot, text) = _tracker.Status switch
+        {
+            Status.Working => ("#6FD3A0", $"Working on {(_tracker.Running == Project.General ? "General" : _tracker.Find(_tracker.Running!.Value).Name)} since {Clock(_tracker.RunningSince!.Value)}"),
+            Status.OnBreak => ("#FFC65C", $"On a break since {Clock(_tracker.RunningSince!.Value)}"),
+            Status.Done => ("#FFC65C", "Clocked out, enjoy your evening"),
+            _ => ("#A5BAC2", "Not clocked in"),
+        };
+        var label = Look.Label(text, 14, FontWeight.SemiBold, "White");
+        label.TextTrimming = TextTrimming.CharacterEllipsis;
+        label.TextWrapping = TextWrapping.NoWrap;
+        return new Border
+        {
+            Name = "StatusPill", Background = Look.Paint("#33000000"), CornerRadius = new(99), Padding = new(10, 5), HorizontalAlignment = HorizontalAlignment.Left, Margin = new(0, 10, 0, 0),
+            Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { new Border { Width = 10, Height = 10, CornerRadius = new(5), Background = Look.Paint(dot), VerticalAlignment = VerticalAlignment.Center }, label } },
+        };
+    }
+
     private Button Tile(Project p, int minutes)
     {
         var on = _tracker.Running == p.Id;
@@ -298,6 +322,8 @@ internal sealed class MainWindow : Window
         var name = Look.Label(p.Id == Project.General ? "General, no project" : p.Name, 15, on ? FontWeight.Bold : FontWeight.Medium, ink);
         (name.TextWrapping, name.TextTrimming) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
         var texts = Look.Stack(1, Look.Heading(Duration(minutes), 24, ink), name);
+        if (on)
+            texts.Children.Insert(0, Look.Label("RUNNING NOW", 11, FontWeight.Bold, "White"));
         texts.VerticalAlignment = VerticalAlignment.Bottom;
         var icon = Look.Icon(on ? "M0,8H4V20H0ZM7,0H11V20H7ZM14,5H18V20H14Z" : Look.PlayIcon, on ? 17 : 13, on ? Look.White : new Avalonia.Media.Immutable.ImmutableSolidColorBrush(ActualThemeVariant == Avalonia.Styling.ThemeVariant.Dark ? Color.FromRgb(Light(color.R), Light(color.G), Light(color.B)) : color));
         (icon.HorizontalAlignment, icon.VerticalAlignment) = (HorizontalAlignment.Right, VerticalAlignment.Top);
@@ -307,6 +333,12 @@ internal sealed class MainWindow : Window
         IBrush Tint(byte alpha) => new Avalonia.Media.Immutable.ImmutableSolidColorBrush(new Color(on ? (byte)255 : alpha, color.R, color.G, color.B));
         Look.Fill(tile, Tint(0x2C), Look.White);
         tile.Resources["ButtonBackgroundPointerOver"] = Tint(0x48);
+        if (on)
+        {
+            (tile.BorderThickness, tile.BorderBrush) = (new(3), Look.Paint("#FFC65C"));
+            foreach (var state in new[] { "", "PointerOver", "Pressed" })
+                tile.Resources["ButtonBorderBrush" + state] = tile.BorderBrush;
+        }
         return tile;
 
         static byte Light(byte c) => (byte)(c + (255 - c) * .5);

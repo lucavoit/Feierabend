@@ -47,6 +47,8 @@ internal static class Look
     public static readonly IBrush Sun = Paint("#F59E0B");
     public static readonly IBrush White = Paint("#FFFFFF");
     public static readonly IBrush Night = Paint("#0C2B37");
+    /// <summary>A main button that must not look like a warning. Stands out on light and dark.</summary>
+    public static readonly IBrush Petrol = Paint("#1F5F76"), PetrolOver = Paint("#2A7490");
     public static readonly IBrush Used = Paint("#8BA0A8"), Available = Paint("#35A57F");
 
     public static IBrush Paint(string color) => new ImmutableSolidColorBrush(Color.Parse(color));
@@ -78,6 +80,7 @@ internal static class Look
         app.Resources["ContentControlThemeFontFamily"] = Text; // popups are not inside a window
         app.Resources["ControlCornerRadius"] = new CornerRadius(8);
         app.Resources["OverlayCornerRadius"] = new CornerRadius(12);
+        TitleBar.Style(app);
 
         app.Styles.Add(new Style(x => x.Is<Window>()) { Setters = { new Setter(Window.FontFamilyProperty, Text), new Setter(Window.FontSizeProperty, 15d) } });
         app.Styles.Add(new Style(x => x.OfType<TextBox>()) { Setters = { new Setter(Layoutable.MinHeightProperty, 38d), new Setter(TextBox.VerticalContentAlignmentProperty, VerticalAlignment.Center) } });
