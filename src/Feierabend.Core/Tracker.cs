@@ -26,6 +26,7 @@ public sealed partial class Tracker
         _time = time ?? TimeProvider.System;
         Projects = store.LoadProjects();
         Goals = LoadGoals();
+        Preferences = LoadPreferences();
         RemindOfBreak = store.Setting("remind") != "0";
         TaskbarOn = store.Setting("taskbar-on") != "0";
         TaskbarLayout = Enum.TryParse<TaskbarLayout>(store.Setting("taskbar"), out var bar) ? bar : TaskbarLayout.Full;
@@ -34,6 +35,7 @@ public sealed partial class Tracker
         _absences = store.LoadAbsences();
         Corrections = store.LoadCorrections();
         VacationPerYear = LoadVacation();
+        VacationMonth = int.TryParse(store.Setting("vacation-month"), CultureInfo.InvariantCulture, out var month) ? month : 1;
         _start = LoadStart();
     }
 
@@ -249,7 +251,7 @@ public sealed partial class Tracker
     public bool CanDelete(DateOnly date, Segment s) =>
         !s.Running && (s.Project != Project.General || s.From == this[date].Came || s.To == this[date].Left);
 
-    /// <summary>Adds the missing minutes, at noon when that is within the day.</summary>
+    /// <summary>Adds the missing minutes at the usual time for a break.</summary>
     public void AddMissingBreak(DateOnly date)
     {
         var day = this[date];
@@ -257,7 +259,7 @@ public sealed partial class Tracker
         if (missing == 0 || day.Came is not { } came)
             return;
         var end = day.Left ?? NowOn(date);
-        var from = came < 12 * 60 && end >= 12 * 60 + missing ? 12 * 60 : (came + end) / 2;
+        var from = Preferences.BreakStart(came, end, missing);
         Change("Break added", date, d => d.Put(Project.Break, from, from + missing));
     }
 
@@ -380,8 +382,12 @@ public sealed partial class Tracker
     public void SetGoals(Goals goals)
     {
         _store.SaveSetting("contract", goals.Contract.ToString(CultureInfo.InvariantCulture));
-        _store.SaveSetting("contract-before", string.Join(' ', goals.Before.Select(b => string.Create(CultureInfo.InvariantCulture, $"{b.Until:yyyy-MM-dd}={b.Minutes}"))));
+        _store.SaveSetting("contract-before", string.Join(' ', goals.Before.Select(b => string.Create(CultureInfo.InvariantCulture, $"{b.Until:yyyy-MM-dd}={b.Minutes}={(int)b.Days}"))));
         _store.SaveSetting("own", string.Join(' ', goals.Own));
+        _store.SaveSetting("weekdays", ((int)goals.Days).ToString(CultureInfo.InvariantCulture));
+        _store.SaveSetting("holidays", string.Join(' ', goals.Free.Order(StringComparer.Ordinal)));
+        _store.SaveSetting("state", goals.State ?? "");
+        _store.SaveSetting("break", string.Create(CultureInfo.InvariantCulture, $"{goals.BreakAfter} {goals.Break}"));
         Goals = goals;
         Raise(null);
     }
@@ -413,10 +419,16 @@ public sealed partial class Tracker
     {
         var contract = int.TryParse(_store.Setting("contract"), CultureInfo.InvariantCulture, out var c) ? c : Goals.Default.Contract;
         var own = (_store.Setting("own") ?? "").Split(' ').Select(s => int.TryParse(s, CultureInfo.InvariantCulture, out var m) ? m : -1).ToArray();
-        return new(contract, own.Length == 5 && own.All(m => m >= 0) ? own : Goals.Default.Own)
+        var pause = _store.Setting("break")?.Split(' ').Select(n => int.Parse(n, CultureInfo.InvariantCulture)).ToArray();
+        return new(contract, own.Length is >= 5 and <= 7 && own.All(m => m >= 0) ? own : Goals.Default.Own)
         {
             Before = [.. (_store.Setting("contract-before") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(b => b.Split('='))
-                .Select(b => new EarlierContract(DateOnly.ParseExact(b[0], "yyyy-MM-dd", CultureInfo.InvariantCulture), int.Parse(b[1], CultureInfo.InvariantCulture)))],
+                .Select(b => new EarlierContract(DateOnly.ParseExact(b[0], "yyyy-MM-dd", CultureInfo.InvariantCulture), int.Parse(b[1], CultureInfo.InvariantCulture), b.Length > 2 ? (Weekdays)int.Parse(b[2], CultureInfo.InvariantCulture) : Weekdays.MondayToFriday))],
+            Days = int.TryParse(_store.Setting("weekdays"), CultureInfo.InvariantCulture, out var days) ? (Weekdays)days : Weekdays.MondayToFriday,
+            Free = _store.Setting("holidays") is { } free ? free.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet() : Holidays.ByLaw,
+            State = _store.Setting("state") is { Length: > 0 } state ? state : null,
+            BreakAfter = pause?[0] ?? Goals.Default.BreakAfter,
+            Break = pause?[1] ?? Goals.Default.Break,
         };
     }
 }

@@ -11,6 +11,14 @@ public static class TimeText
     /// <summary>495 → "8:15"</summary>
     public static string Duration(int minutes) => $"{Math.Abs(minutes) / 60}:{Math.Abs(minutes) % 60:00}";
 
+    /// <summary>495 → "8 h 15 min", for sentences</summary>
+    public static string Long(int minutes) => (Math.Abs(minutes) / 60, Math.Abs(minutes) % 60) switch
+    {
+        (0, var m) => $"{m} min",
+        (var h, 0) => $"{h} h",
+        var (h, m) => $"{h} h {m} min",
+    };
+
     /// <summary>15 → "+0:15", -15 → "−0:15"</summary>
     public static string Signed(int minutes) => (minutes < 0 ? "−" : "+") + Duration(minutes);
 

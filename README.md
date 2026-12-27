@@ -43,14 +43,26 @@ the vacation days you had left. Your standard hours decide the balance, your own
 is time for Feierabend.
 
 The balance page shows each month as a calendar. Click a day to mark it as vacation, sick or time off,
-or add several days at once. Austrian public holidays are free. When overtime is paid out, use
-*Correct balance*.
+or add several days at once. When overtime is paid out, use *Correct balance*.
+
+## Settings
+
+Most rules can be changed in the settings:
+
+- **Work hours:** your standard hours, your workdays, your goal for each day, and the break you need.
+- **Days off:** vacation days per year, the month they are added in, and which holidays are free. The 13
+  public holidays of Austria are ticked at first. Choose your state to see its own day, and tick it if
+  your employer gives it, just like Good Friday, Christmas Eve or New Year's Eve.
+- **Calendar:** the hours a day shows, what drawing snaps to, and when you usually start and take a break.
+- **App:** light or dark, and starting with Windows.
+
+The holidays come with the app, and those around Easter are calculated. Nothing is looked up online.
 
 ## Try out a week
 
 *What if* is a copy of your week that you can draw in, also on days that are still to come. Next to it
 you see how much work is left this week and this month, and where your balance would end up. The break
-you need after 6 hours is added for you. Your real times stay as they are, and the copy is gone when
+you need on a long day is added for you. Your real times stay as they are, and the copy is gone when
 you close the app.
 
 ## Get your hours out

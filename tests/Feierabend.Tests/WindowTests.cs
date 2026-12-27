@@ -86,6 +86,12 @@ public sealed class WindowTests
         return w;
     }
 
+    private static void Section(Window w, string name)
+    {
+        Click(Find<Button>(w, "Section_" + name));
+        Assert.EndsWith("open", Avalonia.Automation.AutomationProperties.GetName(Find<Button>(w, "Section_" + name)));
+    }
+
     private static void Drag(Window w, Point from, Point to)
     {
         w.MouseMove(from);
@@ -309,6 +315,7 @@ public sealed class WindowTests
             Assert.Equal(("+5:37", "25 days"), (Find<TextBlock>(w, "VitalBalance").Text, Find<TextBlock>(w, "VitalVacation").Text));
         }
         w.Go("Settings");
+        Section(w, "Balance");
         t.At("14:21");
         w.Tick();
         Assert.Equal("+5:38", Find<TextBlock>(w, "VitalBalance").Text); // it moves while working
@@ -396,6 +403,7 @@ public sealed class WindowTests
     public Task Timers_have_layouts_and_new_standard_hours_ask_from_when() => On(t =>
     {
         var w = Open(t, "Settings");
+        Section(w, "Timer");
         Click(Find<Button>(w, "Taskbar_Small"));
         Click(Find<Button>(w, "Mini_Medium"));
         Find<CheckBox>(w, "TaskbarOn").IsChecked = false;
@@ -413,6 +421,7 @@ public sealed class WindowTests
             mini.Hide();
         }
         Assert.True(heights[0] < heights[1] && heights[1] < heights[2]);
+        Section(w, "Hours");
 
         Find<TextBox>(w, "Contract").Focus();
         Find<TextBox>(w, "Contract").Text = "6";
@@ -422,6 +431,78 @@ public sealed class WindowTests
         Shot(w, "settings-top");
         Click(Find<Button>(w, "ContractFromDay"));
         Assert.Equal((462, 360), (t.Tracker.ContractOn(Monday), t.Tracker.ContractOn(Today)));
+        w.Close();
+    });
+
+    [Fact]
+    public Task Holidays_workdays_and_breaks_are_settings() => On(t =>
+    {
+        t.Tracker.SetStart(new(new(2027, 1, 4), 0, 25));
+        var w = Open(t, "Settings");
+        string Answer() => Find<TextBlock>(w, "SettingsAnswer").Text!;
+        Assert.Equal("38 h 30 min a week, on 5 days", Answer());
+        Find<CheckBox>(w, "Workday4").IsChecked = false;
+        Find<CheckBox>(w, "Workday5").IsChecked = true;
+        Settle();
+        Shot(w, "settings-hours");
+        Assert.Equal(Weekdays.MondayToFriday, t.Tracker.Goals.Days); // it asks first
+        Find<CheckBox>(w, "Workday5").IsChecked = false;
+        Click(Find<Button>(w, "ContractFromDay"));
+        Assert.Equal("30 h 48 min a week, on 4 days", Answer());
+        Assert.Equal((462, 0), (t.Tracker.ContractOn(new(2027, 1, 8)), t.Tracker.ContractOn(Today.AddDays(1))));
+        Find<TextBox>(w, "BreakAfter").Text = "9";
+        Find<TextBox>(w, "BreakMinutes").Focus();
+        Find<TextBox>(w, "BreakAfter").Focus();
+        Find<TextBox>(w, "BreakMinutes").Focus();
+        Settle();
+        Assert.False(t.Tracker.LacksBreak(Monday.AddDays(1)));
+
+        Section(w, "DaysOff");
+        Assert.Equal("13 holidays and 25 days of vacation a year", Answer());
+        Find<ComboBox>(w, "State").SelectedIndex = 2;
+        Assert.False(Find<CheckBox>(w, "Holiday_plebiscite").IsChecked);
+        Find<CheckBox>(w, "Holiday_plebiscite").IsChecked = true;
+        Find<CheckBox>(w, "Holiday_epiphany").IsChecked = false;
+        Find<CheckBox>(w, "Holiday_christmas-eve").IsChecked = true;
+        Assert.Equal("14 holidays and 25 days of vacation a year", Answer());
+        Assert.Equal(462, t.Tracker.ContractOn(new(2027, 1, 6)));
+        Shot(w, "settings-daysoff");
+
+        Section(w, "Balance");
+        Shot(w, "settings-balance");
+        Section(w, "Timer");
+        Shot(w, "settings-timer");
+        Section(w, "App");
+        Find<ComboBox>(w, "Theme").SelectedIndex = 2;
+        Shot(w, "settings-app");
+        Section(w, "Calendar");
+        Find<TextBox>(w, "ShowFrom").Focus();
+        Find<TextBox>(w, "ShowFrom").Text = "7";
+        Find<TextBox>(w, "ShowTo").Focus();
+        Find<TextBox>(w, "ShowTo").Text = "9"; // less than four hours
+        Find<TextBox>(w, "UsualStart").Focus();
+        Find<ComboBox>(w, "Step").SelectedIndex = 0;
+        Shot(w, "settings-calendar");
+        Assert.Equal(new Preferences { Theme = Theme.Dark, ShowFrom = 420, Step = 5 }, new Tracker(t.Store).Preferences);
+        w.Close();
+    });
+
+    [Fact]
+    public Task Every_page_says_what_matters_in_one_sentence() => On(t =>
+    {
+        t.Tracker.SetStart(new(Monday, 390, 25));
+        var w = Open(t, "Week");
+        string Text(string name) => Find<TextBlock>(w, name).Text!;
+        Assert.Equal("29 h 55 min worked, 8 h 35 min to go", Text("WeekAnswer"));
+        w.Go("WhatIf");
+        Assert.StartsWith("You would end this week 5 h ", Text("PlanAnswer"));
+        w.Go("Projects");
+        Assert.Equal("4 projects, 2 without a cost centre", Text("ProjectsAnswer"));
+        w.Go("Export");
+        Assert.StartsWith("3 days still to send, ", Text("ExportAnswer"));
+        Shot(w, "export-open");
+        Click(Find<Button>(w, "MarkSent"));
+        Assert.Equal("Everything here is sent", Text("ExportAnswer"));
         w.Close();
     });
 
@@ -443,6 +524,7 @@ public sealed class WindowTests
         Assert.Throws<InvalidOperationException>(() => Find<Button>(w, "MarkSent"));
 
         w.Go("Settings");
+        Section(w, "Programs");
         Find<CheckBox>(w, "Api").IsChecked = true;
         var key = Find<TextBox>(w, "ApiKey").Text;
         Click(Find<Button>(w, "NewKey"));
