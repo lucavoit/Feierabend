@@ -16,7 +16,7 @@ public sealed class Store : IDisposable
         _db.Open();
         Run("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
         var version = Convert.ToInt32(Scalar("PRAGMA user_version"), CultureInfo.InvariantCulture);
-        if (version > 1)
+        if (version > 2)
             throw new InvalidOperationException("This data was written by a newer version of Feierabend. Please update the app.");
         if (version < 1)
             Run("""
@@ -29,6 +29,13 @@ public sealed class Store : IDisposable
                 CREATE TABLE setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);
                 INSERT INTO project (id, name, color) VALUES (0, 'General', '#8A7A8C');
                 PRAGMA user_version = 1;
+                COMMIT;
+                """);
+        if (version < 2)
+            Run("""
+                BEGIN;
+                CREATE TABLE sent (date TEXT PRIMARY KEY, revision TEXT NOT NULL);
+                PRAGMA user_version = 2;
                 COMMIT;
                 """);
     }
@@ -94,6 +101,17 @@ public sealed class Store : IDisposable
         Run("DELETE FROM cost_centre WHERE project = $i", ("$i", p.Id));
         foreach (var c in p.CostCentres)
             Run("INSERT INTO cost_centre (project, valid_from, code) VALUES ($i, $f, $c)", ("$i", p.Id), ("$f", Text(c.From)), ("$c", c.Code));
+        change.Commit();
+    }
+
+    /// <summary>What was handed to the company system last, per day.</summary>
+    public string? SentRevision(DateOnly date) => Scalar("SELECT revision FROM sent WHERE date = $d", ("$d", Text(date))) as string;
+
+    public void SaveSent(IEnumerable<(DateOnly Date, string Revision)> days)
+    {
+        using var change = _db.BeginTransaction();
+        foreach (var (date, revision) in days)
+            Run("INSERT INTO sent (date, revision) VALUES ($d, $r) ON CONFLICT (date) DO UPDATE SET revision = $r", ("$d", Text(date)), ("$r", revision));
         change.Commit();
     }
 

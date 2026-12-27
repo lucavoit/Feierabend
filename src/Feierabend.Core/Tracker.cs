@@ -307,6 +307,21 @@ public sealed class Tracker
         Changed?.Invoke(null);
     }
 
+    /// <summary>Fills empty days, for example from an import, as one change. Days that already have times are left alone.</summary>
+    public int AddDays(string label, IReadOnlyCollection<Day> days)
+    {
+        var fresh = days.Where(d => !d.IsEmpty && d.Date < Today && this[d.Date].IsEmpty).ToList();
+        if (fresh.Count == 0)
+            return 0;
+        var before = fresh.Select(d => this[d.Date].Clone()).ToArray();
+        foreach (var day in fresh)
+            _days[day.Date] = day.Clone();
+        Keep(label, before);
+        return fresh.Count;
+    }
+
+    internal void Announce() => Changed?.Invoke(null);
+
     // Projects and settings
 
     public int AddProject(string name, string color, string? costCentre)

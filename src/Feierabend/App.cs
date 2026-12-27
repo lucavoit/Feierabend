@@ -14,6 +14,8 @@ internal sealed class App : Application
     private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromSeconds(1) };
     private Store _store = null!;
     private Tracker _tracker = null!;
+    private Exporter _exporter = null!;
+    private ApiServer _api = null!;
     private MiniTimer _mini = null!;
     private MainWindow? _window;
     private TrayIcon _tray = null!;
@@ -39,6 +41,10 @@ internal sealed class App : Application
     {
         _store = new(Path.Combine(Program.DataFolder, "feierabend.db"));
         _tracker = new(_store);
+        _exporter = new(_tracker, _store);
+        _api = new(_tracker, _exporter, _store, async work => await Dispatcher.UIThread.InvokeAsync(work));
+        if (_api.Enabled)
+            _api.Start();
         _mini = new(_tracker, ShowWindow);
         _iconOn = new(AssetLoader.Open(new("avares://Feierabend/Assets/tray-on.png")));
         _iconOff = new(AssetLoader.Open(new("avares://Feierabend/Assets/tray-off.png")));
@@ -54,7 +60,7 @@ internal sealed class App : Application
         _tick.Start();
         Refresh();
         _ = Program.ListenForSecondStart(ShowWindow);
-        desktop.Exit += (_, _) => _store.Dispose();
+        desktop.Exit += (_, _) => { _api.Dispose(); _store.Dispose(); };
         if (desktop.Args?.Contains(Program.TrayOnly) != true)
             ShowWindow();
     }
@@ -70,7 +76,7 @@ internal sealed class App : Application
     {
         if (_window is null)
         {
-            _window = new(_tracker) { Icon = _iconOn };
+            _window = new(_tracker, _exporter, _api) { Icon = _iconOn };
             _window.Closed += (_, _) => _window = null;
         }
         _window.Show();

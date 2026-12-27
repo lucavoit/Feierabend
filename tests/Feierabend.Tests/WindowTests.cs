@@ -78,7 +78,8 @@ public sealed class WindowTests
 
     private static MainWindow Open(TestTracker t, string page)
     {
-        var w = new MainWindow(t.Tracker);
+        var exporter = new Exporter(t.Tracker, t.Store);
+        var w = new MainWindow(t.Tracker, exporter, new ApiServer(t.Tracker, exporter, t.Store, f => Task.FromResult(f())));
         w.Show();
         w.Go(page);
         Settle();
@@ -235,6 +236,56 @@ public sealed class WindowTests
         Settle();
         Assert.Equal(300, t.Tracker.Goals.Own[4]);
         Assert.Equal(462, t.Tracker.Goals.Contract);
+        w.Close();
+    });
+
+    [Fact]
+    public Task Days_are_handed_over_from_the_export_page() => On(t =>
+    {
+        var w = Open(t, "Export");
+        Assert.Equal("Not sent", Find<TextBlock>(w, "Status_11").Text);
+        Click(Find<Button>(w, "MarkSent"));
+        Assert.Equal("Sent", Find<TextBlock>(w, "Status_11").Text);
+        Assert.Null(t.Tracker.Draw(Monday, 0, 1010, 1040));
+        Assert.Equal("Changed since", Find<TextBlock>(w, "Status_11").Text);
+        Shot(w, "export");
+        Find<ComboBox>(w, "ExportRounding").SelectedIndex = 2;
+        Assert.Equal("Changed since", Find<TextBlock>(w, "Status_12").Text); // 8:25 became 8:30
+        Find<ComboBox>(w, "ExportKind").SelectedIndex = 1;
+        Assert.Equal("Changed since", Find<TextBlock>(w, "Status_12").Text);
+        Click(Find<Button>(w, "ExportPrevious"));
+        Assert.Throws<InvalidOperationException>(() => Find<Button>(w, "MarkSent"));
+
+        w.Go("Settings");
+        Find<CheckBox>(w, "Api").IsChecked = true;
+        var key = Find<TextBox>(w, "ApiKey").Text;
+        Click(Find<Button>(w, "NewKey"));
+        Assert.NotEqual(key, Find<TextBox>(w, "ApiKey").Text);
+        Shot(w, "settings");
+        Find<CheckBox>(w, "Api").IsChecked = false;
+        w.Close();
+    });
+
+    private sealed class NoToggl : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.Forbidden) { Content = new StringContent("") });
+    }
+
+    [Fact]
+    public Task A_wrong_Toggl_token_is_explained() => On(t =>
+    {
+        var w = new ImportWindow(t.Tracker, new NoToggl());
+        w.Show();
+        Find<TextBox>(w, "TogglToken").Text = "wrong";
+        Click(Find<Button>(w, "TogglLook"));
+        for (var i = 0; i < 50 && Find<TextBlock>(w, "TogglStatus").Text!.StartsWith("Asking", StringComparison.Ordinal); i++)
+        {
+            Thread.Sleep(20);
+            Settle();
+        }
+        Assert.Equal("Toggl doesn't accept this token.", Find<TextBlock>(w, "TogglStatus").Text);
+        Shot(w, "import");
         w.Close();
     });
 

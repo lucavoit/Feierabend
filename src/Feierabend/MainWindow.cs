@@ -13,8 +13,10 @@ namespace Feierabend;
 
 internal sealed class MainWindow : Window
 {
-    private static readonly string[] Pages = ["Today", "Week", "Projects", "Settings"];
+    private static readonly string[] Pages = ["Today", "Week", "Projects", "Export", "Settings"];
     private readonly Tracker _tracker;
+    private readonly Exporter _exporter;
+    private readonly ApiServer _api;
     private readonly StackPanel _nav = new() { Spacing = 4, Margin = new(12, 16) };
     private readonly ContentControl _page = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
     private readonly StackPanel _toast = new() { Orientation = Orientation.Horizontal, Spacing = 14 };
@@ -23,11 +25,12 @@ internal sealed class MainWindow : Window
     private Calendar? _calendar;
     private string _current = "Today";
     private int _week;
+    private ExportPeriod _period = new(false, 0);
     private DateOnly _shown;
 
-    public MainWindow(Tracker tracker)
+    public MainWindow(Tracker tracker, Exporter exporter, ApiServer api)
     {
-        _tracker = tracker;
+        (_tracker, _exporter, _api) = (tracker, exporter, api);
         Title = "Feierabend";
         (Width, Height, MinWidth, MinHeight) = (1120, 780, 760, 520);
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -60,6 +63,8 @@ internal sealed class MainWindow : Window
             _toastBox.IsVisible = false;
         Build();
     }
+
+    public void Tell(string text) => Toast(text, false);
 
     private void Toast(string text, bool undo)
     {
@@ -106,7 +111,8 @@ internal sealed class MainWindow : Window
             "Today" => Today(),
             "Week" => Week(),
             "Projects" => new ProjectsView(_tracker),
-            _ => new SettingsView(_tracker),
+            "Export" => new ExportView(_tracker, _exporter, _period, p => { _period = p; Build(); }),
+            _ => new SettingsView(_tracker, _api),
         };
         if (focused is not null)
             this.Restore(focused);

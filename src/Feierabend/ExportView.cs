@@ -1,0 +1,142 @@
+using System.Globalization;
+using System.Text;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Platform.Storage;
+using Feierabend.Core;
+using static Feierabend.Core.TimeText;
+
+namespace Feierabend;
+
+/// <summary>A week or a month, counted back from the current one.</summary>
+internal sealed record ExportPeriod(bool Month, int Back)
+{
+    public (DateOnly From, DateOnly To) Dates(DateOnly today)
+    {
+        if (Month)
+        {
+            var first = new DateOnly(today.Year, today.Month, 1).AddMonths(-Back);
+            return (first, first.AddMonths(1).AddDays(-1));
+        }
+        var monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7) - Back * 7);
+        return (monday, monday.AddDays(6));
+    }
+}
+
+/// <summary>Hours per cost centre and day, ready to hand over.</summary>
+internal sealed class ExportView : UserControl
+{
+    private static readonly int[] Steps = [0, 5, 15, 30];
+
+    public ExportView(Tracker tracker, Exporter exporter, ExportPeriod period, Action<ExportPeriod> show)
+    {
+        var (from, to) = period.Dates(tracker.Today);
+        var days = exporter.Days(from, to);
+        string Date(DateOnly d, string format) => d.ToString(format, CultureInfo.InvariantCulture);
+
+        var title = Look.Heading(period.Month ? Date(from, "MMMM yyyy") : $"{Date(from, "d MMM")} to {Date(to, "d MMM")}", 24);
+        title.VerticalAlignment = VerticalAlignment.Center;
+        var next = Look.Button("ExportNext", "›", () => show(period with { Back = period.Back - 1 })).Say("Later");
+        next.IsEnabled = period.Back > 0;
+        var kind = new ComboBox { Name = "ExportKind", ItemsSource = new[] { "Week", "Month" }, SelectedIndex = period.Month ? 1 : 0, MinHeight = 38 }.Say("Period");
+        kind.SelectionChanged += (_, _) => show(new(kind.SelectedIndex == 1, 0));
+        var rounding = new ComboBox { Name = "ExportRounding", ItemsSource = new[] { "Exact minutes", "Rounded to 5 minutes", "Rounded to 15 minutes", "Rounded to 30 minutes" }, SelectedIndex = Math.Max(0, Array.IndexOf(Steps, exporter.Rounding)), MinHeight = 38 }.Say("Rounding");
+        rounding.SelectionChanged += (_, _) => exporter.SetRounding(Steps[rounding.SelectedIndex]);
+        var body = Look.Stack(14, Look.Side(title, Look.Button("ExportPrevious", "‹", () => show(period with { Back = period.Back + 1 })).Say("Earlier"), next, kind, rounding));
+        body.Margin = new(28, 22);
+        Content = new ScrollViewer { Content = new Grid { ColumnDefinitions = { new(GridLength.Star) { MaxWidth = 860 } }, Children = { body } } };
+
+        if (days.Count == 0)
+        {
+            body.Children.Add(Look.Label("No finished days here yet.", color: "Dim"));
+            return;
+        }
+
+        var missing = days.SelectMany(d => d.Entries).Where(e => e.CostCentre is null).Select(e => e.Project).Distinct().ToList();
+        if (missing.Count > 0)
+            body.Children.Add(Note($"No cost centre yet: {string.Join(", ", missing)}. Add it under Projects."));
+        var open = Enumerable.Range(0, to.DayNumber - from.DayNumber + 1).Select(from.AddDays).Where(d => d < tracker.Today && tracker[d].IsOpen).ToList();
+        if (open.Count > 0)
+            body.Children.Add(Note($"Without a clock-out and not included: {string.Join(", ", open.Select(d => Date(d, "ddd d MMM")))}."));
+
+        var totals = days.SelectMany(d => d.Entries).GroupBy(e => (e.CostCentre, Name: e.CostCentre is null ? e.Project : "")).Select(g => (g.Key, Names: string.Join(", ", g.Select(e => e.Project).Distinct()), Minutes: g.Sum(e => e.Minutes))).OrderByDescending(g => g.Minutes).ToList();
+        var table = new Grid { ColumnDefinitions = new("Auto,*,Auto,Auto"), ColumnSpacing = 18 };
+        void Line(Control?[] cells, bool rule)
+        {
+            var row = table.RowDefinitions.Count;
+            table.RowDefinitions.Add(new(GridLength.Auto));
+            if (rule)
+            {
+                var line = new Border { BorderThickness = new(0, 1, 0, 0) }.Paint(Border.BorderBrushProperty, "Line");
+                Grid.SetRow(line, row);
+                Grid.SetColumnSpan(line, 4);
+                table.Children.Add(line);
+            }
+            for (var i = 0; i < cells.Length; i++)
+                if (cells[i] is { } cell)
+                {
+                    cell.Margin = new(0, 9);
+                    Grid.SetRow(cell, row);
+                    Grid.SetColumn(cell, i);
+                    table.Children.Add(cell);
+                }
+        }
+        TextBlock Hours(int minutes, FontWeight weight)
+        {
+            var text = Look.Label(Duration(minutes), 15, weight);
+            text.TextAlignment = TextAlignment.Right;
+            return text;
+        }
+        foreach (var d in days)
+        {
+            var parts = d.Entries.GroupBy(e => e.CostCentre ?? e.Project).Select(g => $"{g.Key} {Duration(g.Sum(e => e.Minutes))}");
+            var (word, color) = d.Status switch { SentStatus.Sent => ("Sent", "Dim"), SentStatus.Changed => ("Changed since", "Hot"), _ => ("Not sent", "Ink") };
+            var status = Look.Label(word, 15, d.Status == SentStatus.Changed ? FontWeight.Bold : FontWeight.Normal, color);
+            status.Name = $"Status_{d.Date.Day}";
+            Line([Look.Label(Date(d.Date, "ddd d MMM"), weight: FontWeight.SemiBold), Look.Label(string.Join("   ", parts), 14, color: "Dim"), Hours(d.Minutes, FontWeight.SemiBold), status], table.RowDefinitions.Count > 0);
+        }
+        Line([Look.Label("Total", weight: FontWeight.Bold), null, Hours(days.Sum(d => d.Minutes), FontWeight.Bold)], true);
+        body.Children.Add(table);
+
+        var sum = Look.Stack(6, Look.Label("Per cost centre", weight: FontWeight.Bold));
+        foreach (var t in totals)
+            sum.Children.Add(Look.Line(Look.Label(t.Key.CostCentre is { } code ? $"{code}  ({t.Names})" : t.Names), Hours(t.Minutes, FontWeight.Normal)));
+        sum.Width = 420;
+        sum.HorizontalAlignment = HorizontalAlignment.Left;
+
+        var pending = days.Where(d => d.Status != SentStatus.Sent).ToList();
+        var mark = Look.Button("MarkSent", "Mark as sent", () => exporter.MarkSent(pending.Select(d => (d.Date, d.Revision))));
+        mark.IsEnabled = pending.Count > 0;
+        var name = $"feierabend-{Date(from, "yyyy-MM-dd")}-{Date(to, "yyyy-MM-dd")}";
+        body.Children.Add(Look.Side(
+            Look.Button("SaveCsv", "Save for Excel", () => Save(name + ".csv", "Table", Exporter.ToCsv(days, CultureInfo.CurrentCulture), true), true),
+            Look.Button("SaveJson", "Save as JSON", () => Save(name + ".json", "JSON", Exporter.ToJson(days), false)),
+            mark));
+        body.Children.Add(sum);
+        body.Children.Add(Look.Label("Other programs can also read these days directly. Switch that on in the settings.", 14, color: "Dim"));
+    }
+
+    private static Border Note(string text) => new Border { Padding = new(14, 10), CornerRadius = new(10), Child = Look.Label(text) }.Paint(Border.BackgroundProperty, "Soft");
+
+    private async void Save(string name, string kind, string text, bool forExcel)
+    {
+        if (TopLevel.GetTopLevel(this) is not { } top)
+            return;
+        var file = await top.StorageProvider.SaveFilePickerAsync(new() { SuggestedFileName = name, FileTypeChoices = [new(kind) { Patterns = ["*" + Path.GetExtension(name)] }] });
+        if (file is null)
+            return;
+        try
+        {
+            await using var stream = await file.OpenWriteAsync();
+            stream.SetLength(0);
+            await using var writer = new StreamWriter(stream, new UTF8Encoding(forExcel)); // Excel needs the mark at the start to read umlauts
+            await writer.WriteAsync(text);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            (top as MainWindow)?.Tell("The file can't be saved. Is it open in another program?");
+        }
+    }
+}

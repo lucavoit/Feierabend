@@ -10,8 +10,8 @@
 A small work time tracker for Windows. *Feierabend* is the German word for the moment work is over
 for the day.
 
-> **Status: first test version.** Tracking works. The hour balance and the export are still being
-> built, and there is no installer yet.
+> **Status: first test version.** Tracking works. The hour balance is still being built, and
+> there is no installer yet.
 
 ## How to use it
 
@@ -28,6 +28,18 @@ Forgot something? Open the week and draw it in: drag on a free spot to add time,
 it, drag its edge to change its length, and click it to edit it. `Ctrl+Z` takes back the last change.
 
 The pin in the small timer keeps it open on top of other windows.
+
+## Get your hours out
+
+The export page shows your finished days per cost centre. Save them for Excel or as JSON, and mark
+them as sent. If you change a day afterwards, the page tells you.
+
+Other programs on your computer can read the same days directly: see [docs/EXPORT.md](docs/EXPORT.md).
+
+## Coming from Toggl
+
+**Settings, Import from Toggl** copies your projects and entries. Days that already have times in
+Feierabend are left alone.
 
 ## Your data
 
