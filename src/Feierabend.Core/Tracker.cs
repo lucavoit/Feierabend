@@ -28,7 +28,7 @@ public sealed partial class Tracker
         Goals = LoadGoals();
         Preferences = LoadPreferences();
         RemindOfBreak = store.Setting("remind") != "0";
-        HalfDaysOff = store.Setting("half-days-off") == "1";
+        HalfDays = (store.Setting("half-days-off") ?? "").Split(' ').Where(k => Enum.TryParse<AbsenceKind>(k, out _) && !char.IsDigit(k[0])).Select(Enum.Parse<AbsenceKind>).ToHashSet();
         TaskbarOn = store.Setting("taskbar-on") != "0";
         TaskbarLayout = Enum.TryParse<TaskbarLayout>(store.Setting("taskbar"), out var bar) ? bar : TaskbarLayout.Full;
         MiniOn = store.Setting("mini-on") != "0";
@@ -47,8 +47,8 @@ public sealed partial class Tracker
     public IEnumerable<Project> ActiveProjects => Projects.Where(p => !p.Archived);
     public Goals Goals { get; private set; }
     public bool RemindOfBreak { get; private set; }
-    /// <summary>Whether half a day of vacation, sick leave or time off is offered. Half days that are set already stay.</summary>
-    public bool HalfDaysOff { get; private set; }
+    /// <summary>The kinds of days off that can be half a day. Half days that are set already stay.</summary>
+    public IReadOnlySet<AbsenceKind> HalfDays { get; private set; }
     public bool TaskbarOn { get; private set; }
     public TaskbarLayout TaskbarLayout { get; private set; }
     public bool MiniOn { get; private set; }
@@ -395,10 +395,10 @@ public sealed partial class Tracker
         Raise(null);
     }
 
-    public void SetHalfDaysOff(bool on)
+    public void SetHalfDays(AbsenceKind kind, bool on)
     {
-        _store.SaveSetting("half-days-off", on ? "1" : "0");
-        HalfDaysOff = on;
+        HalfDays = (on ? HalfDays.Append(kind) : HalfDays.Where(k => k != kind)).ToHashSet();
+        _store.SaveSetting("half-days-off", string.Join(' ', HalfDays.Order()));
         Raise(null);
     }
 

@@ -359,8 +359,11 @@ public sealed class WindowTests
         Click(Find<Button>(w, "Day_22"));
         Click(Find<Button>(w, "PickVacation"));
         Assert.DoesNotContain(w.GetVisualDescendants(), c => c is CheckBox { Name: "PickHalf" }); // not every employer has half days
-        t.Tracker.SetHalfDaysOff(true);
+        t.Tracker.SetHalfDays(AbsenceKind.Vacation, true);
         Find<CheckBox>(w, "PickHalf").IsChecked = true;
+        Click(Find<Button>(w, "PickSick"));
+        Assert.DoesNotContain(w.GetVisualDescendants(), c => c is CheckBox { Name: "PickHalf" }); // sick days are still whole days
+        Click(Find<Button>(w, "PickVacation"));
         Assert.Equal("20.5", ((TextBlock)Find<StackPanel>(w, "Vacation_available").Children[0]).Text); // before it is set, the page already says what it will be
         Assert.Equal(21, t.Tracker.Vacation.Available);
         Click(Find<Button>(w, "PickApply"));
@@ -597,12 +600,14 @@ public sealed class WindowTests
         Assert.Equal(("christmas-eve", true), (string.Join(' ', t.Tracker.Goals.Half), t.Tracker.Goals.Free.Contains("new-years-eve")));
         Assert.Equal("15 holidays and 25 days of vacation a year", Answer());
         Assert.Equal(462, t.Tracker.ContractOn(new(2027, 1, 6)));
+        Find<CheckBox>(w, "HalfDaysVacation").IsChecked = true;
+        Find<CheckBox>(w, "HalfDaysTimeOff").IsChecked = true;
+        Find<CheckBox>(w, "HalfDaysVacation").IsChecked = false;
+        _ = Answer();
+        Assert.Equal([AbsenceKind.TimeOff], t.Tracker.HalfDays);
         Shot(w, "settings-daysoff");
         Find<ComboBox>(w, "Holiday_christmas-eve").BringIntoView();
         Shot(w, "settings-daysoff-end");
-        Find<CheckBox>(w, "HalfDaysOff").IsChecked = true;
-        _ = Answer();
-        Assert.True(t.Tracker.HalfDaysOff);
 
         Section(w, "Balance");
         Shot(w, "settings-balance");

@@ -176,7 +176,13 @@ internal sealed class SettingsView : UserControl
         List<Control> parts =
         [
             Title("Vacation"), Setting("Vacation days per year", perYear), Setting("New days are added at the start of", month),
-            Check("HalfDaysOff", "Vacation, sick days and time off can be half days", _tracker.HalfDaysOff, _tracker.SetHalfDaysOff),
+            Title("Half days off"), Hint("Tick what your employer lets you take as half a day."),
+            Look.Side(new[] { ("Vacation", AbsenceKind.Vacation), ("Sick days", AbsenceKind.Sick), ("Time off for overtime", AbsenceKind.TimeOff) }.Select(k =>
+            {
+                var box = Check("HalfDays" + k.Item2, k.Item1, _tracker.HalfDays.Contains(k.Item2), on => _tracker.SetHalfDays(k.Item2, on));
+                box.Margin = new(0, 0, 24, 0);
+                return (Control)box;
+            })),
             Title("Public holidays in Austria"), Hint("Free by law for everyone. Take the tick away from a day you work. A change counts for past days, too, so it can move your balance."), Days(h => h.Kind == HolidayKind.Public),
             Title("Your state"), Hint("The day of your state is not free by law, but some employers give it. Tick it if yours does."), Setting("State", choice),
         ];

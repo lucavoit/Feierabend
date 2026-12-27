@@ -124,7 +124,7 @@ internal sealed class BalanceView : UserControl
             aside.Children.Add(Look.Stack(2, Look.Label($"{month.ToString("MMMM", CultureInfo.InvariantCulture)}{(last >= today ? " until yesterday" : "")}", 14, color: "Dim"), Look.Heading(Signed(sum), 26, sum < 0 ? "Hot" : "Good")));
         }
         var year = tracker.VacationYear(month);
-        var absenceNow = _pickedKind is { } picked ? new Absence(picked, _pickedHalf) : (Absence?)null;
+        var absenceNow = _pickedKind is { } picked ? new Absence(picked, _pickedHalf && tracker.HalfDays.Contains(picked)) : (Absence?)null;
         var preview = Picking ? tracker.Preview(Picked, absenceNow, year) : default;
         if (Picking)
             aside.Children.Add(PickPanel(preview, absenceNow));
@@ -315,7 +315,7 @@ internal sealed class BalanceView : UserControl
             return row;
         }
         panel.Children.Add(Look.Stack(0, Choice("PickVacation", "Vacation", AbsenceKind.Vacation), Choice("PickSick", "Sick", AbsenceKind.Sick), Choice("PickTimeOff", "Time off for overtime", AbsenceKind.TimeOff), Choice("PickNone", "No day off", null)));
-        if (_pickedKind is not null && _tracker.HalfDaysOff)
+        if (_pickedKind is { } chosen && _tracker.HalfDays.Contains(chosen))
         {
             var half = new CheckBox { Name = "PickHalf", Content = "Only half days", IsChecked = _pickedHalf };
             half.IsCheckedChanged += (_, _) => { _pickedHalf = half.IsChecked == true; _show(_month); };
@@ -346,14 +346,15 @@ internal sealed class BalanceView : UserControl
         var kind = new ComboBox { Name = "AbsenceKind", ItemsSource = Kinds, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch }.Say("Kind");
         var (from, to) = (Picker("AbsenceFrom", first), Picker("AbsenceTo", first));
         from.SelectedDateChanged += (_, _) => { if (to.SelectedDate < from.SelectedDate) to.SelectedDate = from.SelectedDate; };
-        var half = new CheckBox { Name = "AbsenceHalf", Content = "Only half days", IsVisible = tracker.HalfDaysOff };
+        var half = new CheckBox { Name = "AbsenceHalf", Content = "Only half days", IsVisible = tracker.HalfDays.Contains(AbsenceKind.Vacation) };
+        kind.SelectionChanged += (_, _) => half.IsVisible = tracker.HalfDays.Contains((AbsenceKind)kind.SelectedIndex);
         var error = Look.Label("", 14, FontWeight.SemiBold, "Hot");
         error.IsVisible = false;
         var save = Look.Button("AbsenceSave", "Add", () =>
         {
             if (from.SelectedDate is not { } a || to.SelectedDate is not { } b || b < a || (b - a).TotalDays > 366)
                 error.Text = "Check the two dates.";
-            else if (tracker.SetAbsence(DateOnly.FromDateTime(a), DateOnly.FromDateTime(b), new((AbsenceKind)kind.SelectedIndex, half.IsChecked == true)) == 0)
+            else if (tracker.SetAbsence(DateOnly.FromDateTime(a), DateOnly.FromDateTime(b), new((AbsenceKind)kind.SelectedIndex, half.IsVisible && half.IsChecked == true)) == 0)
                 error.Text = "There is no workday to change in there.";
             else
                 flyout.Hide();
