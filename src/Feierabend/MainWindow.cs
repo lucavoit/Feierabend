@@ -238,7 +238,7 @@ internal sealed class MainWindow : Window
         headline.Name = "Headline";
         var today = _tracker.Today;
         var worked = _tracker.Worked(today);
-        var texts = Look.Stack(4, StatusPill(), Look.Label(today.ToString("dddd, d MMMM yyyy", CultureInfo.InvariantCulture), color: "White"), headline, Look.Label(Words.Progress(_tracker), 16, color: "White"));
+        var texts = Look.Stack(4, Look.Label(today.ToString("dddd, d MMMM yyyy", CultureInfo.InvariantCulture), color: "White"), headline, Look.Label(Words.Progress(_tracker), 16, color: "White"));
         texts.Children.AddRange(Words.Notes(_tracker).Select(n => Look.Label(n, 14, color: "White")));
         if (_tracker.OwnOn(today) + _tracker.ContractOn(today) > 0)
             texts.Children.Add(new GoalBar(worked, _tracker.ContractOn(today), _tracker.OwnOn(today), true, goal => _tracker.Status switch
@@ -266,6 +266,7 @@ internal sealed class MainWindow : Window
             _ => new Control[] { Action("ClockIn", "Clock in", _tracker.ClockIn, true) },
         });
         texts.Children.Add(buttons);
+        texts.Children.Add(StatusPill());
         (texts.Width, texts.HorizontalAlignment, texts.Margin) = (380, HorizontalAlignment.Left, new(28, 22, 0, 44));
         var top = new Panel { MinHeight = 300, Children = { new Landscape(_tracker), texts } };
 
@@ -303,7 +304,7 @@ internal sealed class MainWindow : Window
         label.TextWrapping = TextWrapping.NoWrap;
         return new Border
         {
-            Name = "StatusPill", Background = Look.Paint("#33000000"), CornerRadius = new(99), Padding = new(10, 5), HorizontalAlignment = HorizontalAlignment.Left, Margin = new(0, 0, 0, 6),
+            Name = "StatusPill", Background = Look.Paint("#33000000"), CornerRadius = new(99), Padding = new(10, 5), HorizontalAlignment = HorizontalAlignment.Left, Margin = new(0, 10, 0, 0),
             Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { new Border { Width = 10, Height = 10, CornerRadius = new(5), Background = Look.Paint(dot), VerticalAlignment = VerticalAlignment.Center }, label } },
         };
     }
