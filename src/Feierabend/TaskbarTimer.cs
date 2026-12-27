@@ -85,9 +85,10 @@ internal sealed class TaskbarTimer : Window
         (button.VerticalContentAlignment, button.ClipToBounds) = (VerticalAlignment.Stretch, true);
         Avalonia.Automation.AutomationProperties.SetName(button, Words.Tray(_tracker));
         var light = ActualThemeVariant == ThemeVariant.Light;
-        foreach (var (state, alpha) in new[] { ("", light ? 0x90 : 0x18), ("PointerOver", light ? 0xD0 : 0x30), ("Pressed", light ? 0x70 : 0x10) })
-            button.Resources["ButtonBackground" + state] = Look.Paint($"#{alpha:X2}FFFFFF");
-        button.Background = Look.Paint($"#{(light ? 0x90 : 0x18):X2}FFFFFF");
+        // Nearly solid, so the text is readable on every taskbar, also a see-through one.
+        foreach (var (state, color) in light ? new[] { ("", "#D8FFFFFF"), ("PointerOver", "#FFFFFF"), ("Pressed", "#B0FFFFFF") } : [("", "#E6213742"), ("PointerOver", "#2D4957"), ("Pressed", "#E6182A33")])
+            button.Resources["ButtonBackground" + state] = Look.Paint(color);
+        button.Background = (IBrush)button.Resources["ButtonBackground"]!;
         button.BorderThickness = new(0);
         ShowElapsed();
     }

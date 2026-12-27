@@ -14,6 +14,7 @@ public static class Native {
   [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(Point p);
   [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint kind);
   public struct Point { public int X, Y; }
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, string l, uint flags, uint ms, out IntPtr result);
   public static IntPtr At(int x, int y) { return GetAncestor(WindowFromPoint(new Point { X = x, Y = y }), 2); }
   [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int a, out Rect r, int size);
 }
@@ -71,6 +72,16 @@ function Save([int] $x, [int] $y, [int] $w, [int] $h, [string] $name) {
     $graphics.Dispose(); $image.Dispose()
 }
 function Picture-Screen([string] $name) { $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; Save $b.X $b.Y $b.Width $b.Height $name }
+# The share of pixels in a part of the screen that stand out clearly from the most common brightness.
+function Contrast($r) {
+    $image = [System.Drawing.Bitmap]::new([int]$r.Width, [int]$r.Height)
+    $graphics = [System.Drawing.Graphics]::FromImage($image)
+    $graphics.CopyFromScreen([int]$r.X, [int]$r.Y, 0, 0, $image.Size)
+    $light = foreach ($y in 4..($image.Height - 6)) { foreach ($x in 16..($image.Width - 6)) { [int]($image.GetPixel($x, $y).GetBrightness() * 20) } }
+    $graphics.Dispose(); $image.Dispose()
+    $most = [int]($light | Group-Object -NoElement | Sort-Object Count -Descending | Select-Object -First 1).Name
+    [Math]::Round(100 * @($light | Where-Object { [Math]::Abs($_ - $most) -ge 9 }).Count / $light.Count, 1)
+}
 function Picture($window, [string] $name) {
     $h = [IntPtr]$window.Current.NativeWindowHandle
     [void][Native]::SetForegroundWindow($h)
@@ -112,6 +123,10 @@ Start-Sleep 1
 foreach ($mode in 'light', 'dark') {
     Set-ItemProperty $theme AppsUseLightTheme ([int]($mode -eq 'light')) -Type DWord
     Set-ItemProperty $theme SystemUsesLightTheme ([int]($mode -eq 'light')) -Type DWord
+    # Tells the taskbar, as the Windows settings do
+    $ignored = [IntPtr]::Zero
+    [void][Native]::SendMessageTimeout([IntPtr]0xffff, 0x1A, [IntPtr]::Zero, 'ImmersiveColorSet', 2, 3000, [ref]$ignored)
+    Start-Sleep 2
     $env:FEIERABEND_NOW = if ($mode -eq 'light') { '2027-01-14T14:20:12' } else { '2027-01-14T14:52:30' }
     $app = Start-App
     $w = Until 'the window' { Window 'Feierabend' } 40
@@ -157,6 +172,10 @@ foreach ($mode in 'light', 'dark') {
     $middle = Center $bar
     function On-Top { [Native]::At([int]$middle[0], [int]$middle[1]) -eq $handle }
     Check 'nothing covers it' (On-Top)
+    Mouse 2 2
+    Start-Sleep 1
+    $contrast = Contrast $at
+    Check "its text stands out ($contrast % of the pixels)" ($contrast -gt 4)
     $first = Texts $bar
     Start-Sleep 2
     Check "it counts ($first)" ((Texts $bar) -ne $first)
