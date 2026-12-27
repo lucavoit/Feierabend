@@ -115,7 +115,7 @@ foreach ($mode in 'light', 'dark') {
     $env:FEIERABEND_NOW = if ($mode -eq 'light') { '2027-01-14T14:20:12' } else { '2027-01-14T14:52:30' }
     $app = Start-App
     $w = Until 'the window' { Window 'Feierabend' } 40
-    foreach ($page in 'Today', 'Week', 'Projects', 'Export', 'Settings') {
+    foreach ($page in 'Today', 'Week', 'Balance', 'Projects', 'Export', 'Settings') {
         Press $w "Nav$page"
         Mouse 2 2
         Picture $w "$($page.ToLower())-$mode"
@@ -180,6 +180,34 @@ foreach ($mode in 'light', 'dark') {
         $form.Close(); [System.Windows.Forms.Application]::DoEvents()
         $bar = Until 'the timer in the taskbar again' { Window 'Feierabend in the taskbar' }
         Check 'and comes back' $true
+    }
+
+    if ($mode -eq 'light') {
+        # The layouts from the settings, on the real taskbar
+        function Switch-Check([string] $id) { (Part $w $id).GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle(); Start-Sleep 1 }
+        Press $w 'NavSettings'
+        $widths = foreach ($layout in 'Small', 'Time', 'Full', 'Balance') {
+            Press $w "Taskbar_$layout"
+            Start-Sleep 1
+            $at = (Window 'Feierabend in the taskbar').Current.BoundingRectangle
+            Check "$layout stays next to the tray icons ($at)" ([Math]::Abs($at.Right - $free.Left) -le 2)
+            Save ($at.X - 20) $shell.Current.BoundingRectangle.Y 700 $shell.Current.BoundingRectangle.Height "taskbar-$($layout.ToLower())"
+            $at.Width
+        }
+        Check "each layout is wider than the one before ($widths)" ($widths[0] -lt $widths[1] -and $widths[1] -lt $widths[2] -and $widths[2] -lt $widths[3])
+        Switch-Check 'TaskbarOn'
+        Check 'it can be switched off' (-not (Window 'Feierabend in the taskbar'))
+        Switch-Check 'TaskbarOn'
+        Switch-Check 'MiniOn'
+        $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
+        [void](Until 'the window closed' { -not (Window 'Feierabend') })
+        $middle = Center (Until 'the timer in the taskbar' { Window 'Feierabend in the taskbar' })
+        Click $middle[0] $middle[1]
+        $w = Until 'the window' { Window 'Feierabend' }
+        Check 'without the mini timer a click opens the window' (-not (Window 'Feierabend timer'))
+        Press $w 'NavSettings'
+        Switch-Check 'MiniOn'
+        Press $w 'Taskbar_Full'
     }
 
     # Tray icon and mini timer

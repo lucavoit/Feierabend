@@ -16,7 +16,7 @@ public sealed class Store : IDisposable
         _db.Open();
         Run("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
         var version = Convert.ToInt32(Scalar("PRAGMA user_version"), CultureInfo.InvariantCulture);
-        if (version > 2)
+        if (version > 3)
             throw new InvalidOperationException("This data was written by a newer version of Feierabend. Please update the app.");
         if (version < 1)
             Run("""
@@ -27,7 +27,7 @@ public sealed class Store : IDisposable
                 -- project -1 is a break
                 CREATE TABLE block (date TEXT NOT NULL REFERENCES day(date) ON DELETE CASCADE, project INTEGER NOT NULL, start INTEGER NOT NULL, stop INTEGER, PRIMARY KEY (date, start));
                 CREATE TABLE setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-                INSERT INTO project (id, name, color) VALUES (0, 'General', '#8A7A8C');
+                INSERT INTO project (id, name, color) VALUES (0, 'General', '#62747C');
                 PRAGMA user_version = 1;
                 COMMIT;
                 """);
@@ -36,6 +36,15 @@ public sealed class Store : IDisposable
                 BEGIN;
                 CREATE TABLE sent (date TEXT PRIMARY KEY, revision TEXT NOT NULL);
                 PRAGMA user_version = 2;
+                COMMIT;
+                """);
+        if (version < 3)
+            Run("""
+                BEGIN;
+                CREATE TABLE absence (date TEXT PRIMARY KEY, kind TEXT NOT NULL, half INTEGER NOT NULL);
+                CREATE TABLE correction (id INTEGER PRIMARY KEY, date TEXT NOT NULL, minutes INTEGER NOT NULL, note TEXT NOT NULL);
+                UPDATE project SET color = '#62747C' WHERE id = 0;
+                PRAGMA user_version = 3;
                 COMMIT;
                 """);
     }
@@ -48,6 +57,43 @@ public sealed class Store : IDisposable
         day.Blocks.AddRange(Rows("SELECT project, start, stop FROM block WHERE date = $d ORDER BY start", r => new Block(r.GetInt32(0), r.GetInt32(1), Number(r, 2)), ("$d", Text(date))));
         return day;
     }
+
+    /// <summary>All saved days of a period at once. Days without times are left out.</summary>
+    public IReadOnlyList<Day> LoadDays(DateOnly from, DateOnly to)
+    {
+        var period = new[] { ("$a", (object)Text(from)), ("$b", Text(to)) };
+        var days = Rows("SELECT date, came, gone FROM day WHERE date BETWEEN $a AND $b", r => new Day(Date(r.GetString(0))) { Came = r.GetInt32(1), Left = Number(r, 2) }, period).ToDictionary(d => d.Date);
+        foreach (var (date, block) in Rows("SELECT date, project, start, stop FROM block WHERE date BETWEEN $a AND $b ORDER BY date, start", r => (Date(r.GetString(0)), new Block(r.GetInt32(1), r.GetInt32(2), Number(r, 3))), period))
+            days[date].Blocks.Add(block);
+        return [.. days.Values];
+    }
+
+    public DateOnly? FirstDay() => Scalar("SELECT min(date) FROM day") is string s ? Date(s) : null;
+
+    public Dictionary<DateOnly, Absence> LoadAbsences() =>
+        Rows("SELECT date, kind, half FROM absence", r => (Date: Date(r.GetString(0)), Absence: new Absence(Enum.Parse<AbsenceKind>(r.GetString(1)), r.GetBoolean(2)))).ToDictionary(a => a.Date, a => a.Absence);
+
+    public void SaveAbsences(IEnumerable<(DateOnly Date, Absence? Absence)> days)
+    {
+        using var change = _db.BeginTransaction();
+        foreach (var (date, absence) in days)
+        {
+            Run("DELETE FROM absence WHERE date = $d", ("$d", Text(date)));
+            if (absence is { } a)
+                Run("INSERT INTO absence (date, kind, half) VALUES ($d, $k, $h)", ("$d", Text(date)), ("$k", a.Kind.ToString()), ("$h", a.Half));
+        }
+        change.Commit();
+    }
+
+    public IReadOnlyList<Correction> LoadCorrections() =>
+        Rows("SELECT id, date, minutes, note FROM correction ORDER BY date, id", r => new Correction(r.GetInt32(0), Date(r.GetString(1)), r.GetInt32(2), r.GetString(3)));
+
+    /// <summary>An id of 0 gets a new one.</summary>
+    public int AddCorrection(Correction c) =>
+        Convert.ToInt32(Scalar("INSERT INTO correction (id, date, minutes, note) VALUES ($i, $d, $m, $n) RETURNING id",
+            ("$i", c.Id == 0 ? DBNull.Value : c.Id), ("$d", Text(c.Date)), ("$m", c.Minutes), ("$n", c.Note)), CultureInfo.InvariantCulture);
+
+    public void RemoveCorrection(int id) => Run("DELETE FROM correction WHERE id = $i", ("$i", id));
 
     public void SaveDays(params IEnumerable<Day> days)
     {

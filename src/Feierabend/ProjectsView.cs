@@ -17,7 +17,7 @@ internal sealed class ProjectsView : UserControl
     public ProjectsView(Tracker tracker)
     {
         _tracker = tracker;
-        Content = new ScrollViewer { Content = new Border { Padding = new(28, 22), Child = _body } };
+        Content = new Border { Padding = new(28, 22), Child = _body };
         ShowList();
     }
 
@@ -35,21 +35,30 @@ internal sealed class ProjectsView : UserControl
         foreach (var box in new[] { name, code })
             box.KeyDown += (_, e) => { if (e.Key == Key.Enter) Add(); };
 
-        var list = Look.Stack(2, _tracker.ActiveProjects.Select(Row));
+        var list = Tiles(_tracker.ActiveProjects);
         var body = Look.Stack(14, Look.Heading("Projects", 24), Look.Side(name, code, Look.Button("AddProject", "Add project", Add, true)), list);
         var archived = _tracker.Projects.Where(p => p.Archived).ToList();
         if (archived.Count > 0)
-            body.Children.Add(Look.Stack(2, [Look.Label("Archived", weight: FontWeight.Bold), .. archived.Select(Row)]));
-        body.Width = 540;
+            body.Children.Add(Look.Stack(10, Look.Label("Archived", weight: FontWeight.Bold), Tiles(archived)));
+        body.MaxWidth = 860;
         body.HorizontalAlignment = HorizontalAlignment.Left;
         _body.Content = body;
     }
 
-    private Control Row(Project p)
+    private WrapPanel Tiles(IEnumerable<Project> projects) => new WrapPanel { ItemSpacing = 10, LineSpacing = 10 }.With(projects.Select(p =>
     {
         var code = p.CostCentreOn(_tracker.Today);
-        return Look.Row("Project_" + p.Id, Look.Line(Look.Dot(p.Color), Look.Label(p.Name, weight: FontWeight.Medium), Look.Label(code ?? "No cost centre", color: code is null ? "Hot" : "Dim")), () => ShowProject(p));
-    }
+        var name = Look.Heading(p.Name, 18, "White");
+        (name.MaxLines, name.TextTrimming) = (2, TextTrimming.CharacterEllipsis);
+        var texts = Look.Stack(4, name, Look.Label(code is null ? "No cost centre yet" : "Cost centre " + code, 14, code is null ? FontWeight.Bold : FontWeight.Normal, "White"));
+        texts.VerticalAlignment = VerticalAlignment.Bottom;
+        var tile = Look.Button("Project_" + p.Id, texts, () => ShowProject(p));
+        (tile.Width, tile.Height, tile.CornerRadius, tile.Padding) = (200, 112, new(16), new(16, 14));
+        (tile.HorizontalContentAlignment, tile.VerticalContentAlignment) = (HorizontalAlignment.Stretch, VerticalAlignment.Bottom);
+        Look.Fill(tile, Look.Paint(p.Color), Look.White);
+        tile.Opacity = p.Archived ? .6 : 1;
+        return (Control)tile;
+    }));
 
     private void ShowProject(Project p)
     {

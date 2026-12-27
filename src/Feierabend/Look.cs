@@ -16,24 +16,32 @@ internal static class Look
     public static readonly FontFamily Display = new("avares://Feierabend/Assets/Fonts#Sora");
 
     /// <summary>Project colours. White text is readable on all of them.</summary>
-    public static readonly string[] Palette = ["#C2452A", "#2F6F9F", "#7A4FA3", "#2E7D55", "#A8571A", "#B03A6B", "#3F5BB5", "#1F7A7A", "#7D6420", "#5B6470"];
+    public static readonly string[] Palette = ["#D0432A", "#1B73BA", "#17805F", "#A8571A", "#B03A6B", "#1F7A7A", "#7D6420", "#3F5BB5", "#7A4FA3", "#5B6470"];
 
     private static readonly Dictionary<string, (string Light, string Dark)> Colors = new()
     {
-        ["Bg"] = ("#FFFFFF", "#1F1722"),
-        ["Side"] = ("#F5EFF3", "#2A2030"),
-        ["Soft"] = ("#FDEBE6", "#46272B"),
-        ["Ink"] = ("#2B1A2E", "#F5EAF2"),
-        ["Dim"] = ("#6A576B", "#BBA8B9"),
-        ["Line"] = ("#E3D8E0", "#43344B"),
+        ["Bg"] = ("#FFFFFF", "#10212B"),
+        ["Side"] = ("#F0F4F4", "#182E3A"),
+        ["Soft"] = ("#FDEEE9", "#4A3029"),
+        ["Ink"] = ("#12242E", "#EEF4F5"),
+        ["Dim"] = ("#55676F", "#A5BAC2"),
+        ["Line"] = ("#D9E2E3", "#2C4756"),
         ["Hot"] = ("#C93F20", "#FF8A6B"),
-        ["Filled"] = ("#D8C9D4", "#584560"),
+        ["Good"] = ("#1F7A4D", "#6FD3A0"),
+        ["Filled"] = ("#CDD8DA", "#405A66"),
+        ["Off"] = ("#FCE8C3", "#4C3F20"),
+        ["Nav"] = ("#0F4152", "#0B2C39"),
+        ["NavOn"] = ("#1C1210", "#1C1210"),
+        ["NavInk"] = ("#E4F0F3", "#E4F0F3"),
+        ["Contract"] = ("#0F4152", "#8FC4D6"),
         ["White"] = ("#FFFFFF", "#FFFFFF"),
     };
 
     public static readonly IBrush Go = Paint("#C93F20");
     public static readonly IBrush Sun = Paint("#F59E0B");
     public static readonly IBrush White = Paint("#FFFFFF");
+    public static readonly IBrush Night = Paint("#0C2B37");
+    public static readonly IBrush Used = Paint("#8BA0A8"), Available = Paint("#35A57F");
 
     public static IBrush Paint(string color) => new ImmutableSolidColorBrush(Color.Parse(color));
 
@@ -66,6 +74,7 @@ internal static class Look
 
         app.Styles.Add(new Style(x => x.Is<Window>()) { Setters = { new Setter(Window.FontFamilyProperty, Text), new Setter(Window.FontSizeProperty, 15d) } });
         app.Styles.Add(new Style(x => x.OfType<TextBox>()) { Setters = { new Setter(Layoutable.MinHeightProperty, 38d), new Setter(TextBox.VerticalContentAlignmentProperty, VerticalAlignment.Center) } });
+        app.Styles.Add(new Style(x => x.OfType<CheckBox>()) { Setters = { new Setter(CheckBox.CornerRadiusProperty, new CornerRadius(5)) } });
         app.Styles.Add(new Style(x => x.OfType<Button>()) { Setters = { new Setter(Layoutable.MinHeightProperty, 38d), new Setter(Avalonia.Controls.Button.FontWeightProperty, FontWeight.SemiBold), new Setter(Avalonia.Controls.Button.PaddingProperty, new Thickness(14, 6)), new Setter(Avalonia.Controls.Button.BorderThicknessProperty, new Thickness(1)) } });
     }
 
@@ -130,6 +139,27 @@ internal static class Look
     public static Avalonia.Controls.Shapes.Path Icon(string data, double size, IBrush fill) => new() { Data = Geometry.Parse(data), Width = size, Height = size, Fill = fill, Stretch = Stretch.Uniform };
     public const string PlayIcon = "M0,0 L10,6 L0,12 Z", StopIcon = "M0,0 H10 V10 H0 Z";
 
+    /// <summary>A line icon on a 24 × 24 grid.</summary>
+    public static Viewbox Line(string data, IBrush stroke) => new()
+    {
+        Width = 22, Height = 22,
+        Child = new Canvas { Width = 24, Height = 24, Children = { new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse(data), Stroke = stroke, StrokeThickness = 2, StrokeJoin = PenLineJoin.Round, StrokeLineCap = PenLineCap.Round } } },
+    };
+
+    /// <summary>One of several choices, shown as a card.</summary>
+    public static Button Card(string name, Control content, Action click, bool selected)
+    {
+        var card = Button(name, content, click);
+        (card.HorizontalAlignment, card.HorizontalContentAlignment, card.VerticalAlignment, card.VerticalContentAlignment) = (HorizontalAlignment.Stretch, HorizontalAlignment.Stretch, VerticalAlignment.Stretch, VerticalAlignment.Top);
+        (card.Padding, card.CornerRadius) = (new(12), new(12));
+        if (selected)
+        {
+            card.BorderThickness = new(2);
+            card.Paint(Avalonia.Controls.Button.BackgroundProperty, "Soft").Paint(Avalonia.Controls.Button.BorderBrushProperty, "Hot");
+        }
+        return card;
+    }
+
     /// <summary>What a screen reader says for a control without text.</summary>
     public static T Say<T>(this T control, string text) where T : Control
     {
@@ -149,6 +179,12 @@ internal static class Look
             grid.Children.Add(parts[i]);
         }
         return grid;
+    }
+
+    public static T With<T>(this T panel, IEnumerable<Control> children) where T : Panel
+    {
+        panel.Children.AddRange(children);
+        return panel;
     }
 
     public static StackPanel Stack(double spacing, params IEnumerable<Control> children)

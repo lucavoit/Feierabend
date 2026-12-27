@@ -34,6 +34,17 @@ public static class TimeText
         return m < 60 && h * 60 + m <= Day.Length ? h * 60 + m : null;
     }
 
+    /// <summary>Reads a balance: like hours, but with a minus or plus and without a limit of 24 hours.</summary>
+    public static int? ParseBalance(string? text)
+    {
+        text = text?.Trim().Replace('−', '-').Replace(',', '.') ?? "";
+        var sign = text.StartsWith('-') ? -1 : 1;
+        text = text.TrimStart('-', '+').Trim();
+        if (text.Split(':') is [var h, var m])
+            return int.TryParse(h, NumberStyles.None, CultureInfo.InvariantCulture, out var hour) && int.TryParse(m, NumberStyles.None, CultureInfo.InvariantCulture, out var minute) && minute < 60 && hour < 10_000 ? sign * (hour * 60 + minute) : null;
+        return decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var hours) && hours < 10_000 ? sign * (int)Math.Round(hours * 60) : null;
+    }
+
     /// <summary>Reads a number of hours: "7.7" and "7,7" are decimal, "7:42" is hours and minutes. Null above 24 hours.</summary>
     public static int? ParseHours(string? text)
     {

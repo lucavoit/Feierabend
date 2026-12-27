@@ -349,12 +349,14 @@ internal sealed class Calendar : Panel
             {
                 var (date, box) = (_dates[i], Column(i));
                 var (today, future) = (date == Tracker.Today, date > Tracker.Today);
-                var goal = Tracker.Goals.OwnOn(date);
-                var title = Write(date.ToString(box.Width < 110 ? "ddd d" : "dddd d", CultureInfo.InvariantCulture), 15, C(today ? "Hot" : "Ink"), FontWeight.Bold, box.Width);
+                var goal = Tracker.OwnOn(date);
+                var title = Write(date.ToString(box.Width < 150 ? "ddd d" : "dddd d", CultureInfo.InvariantCulture), 15, C(today ? "Hot" : "Ink"), FontWeight.Bold, box.Width - (goal > 0 && box.Width > 95 ? 34 : 0));
                 g.DrawText(title, new(box.X + 2, 4));
                 var worked = Tracker.Worked(date);
-                var below = Holidays.Name(date) ?? (worked > 0 || (goal > 0 && !future) ? $"{Duration(worked)}{(goal > 0 ? " of " + Duration(goal) : "")}" : goal > 0 ? $"goal {Duration(goal)}" : "");
+                var below = Holidays.Name(date) ?? (Tracker.AbsenceOn(date) is { } off ? Words.DayOff(off) + (worked > 0 ? ", " + Duration(worked) : "") : worked > 0 || (goal > 0 && !future) ? $"{Duration(worked)}{(goal > 0 ? " of " + Duration(goal) : "")}" : goal > 0 ? $"goal {Duration(goal)}" : "");
                 g.DrawText(Write(below, 13, C("Dim"), FontWeight.Normal, box.Width), new(box.X + 2, 25));
+                if (goal > 0 && box.Width > 95)
+                    DrawSun(g, new(box.Right - 18, 22), Math.Min(1, worked / (double)goal), C);
 
                 using (g.PushOpacity(future ? 0.45 : 1))
                 {
@@ -396,7 +398,7 @@ internal sealed class Calendar : Panel
 
         private void DrawBlock(DrawingContext g, Rect box, Segment s, Func<string, IBrush> C)
         {
-            var round = new RoundedRect(box, Math.Min(6, box.Height / 3));
+            var round = new RoundedRect(box, Math.Min(8, box.Height / 3));
             var ink = s.Project is Project.Break or Project.General ? C("Ink") : Look.White;
             if (s.Project == Project.Break)
             {
@@ -418,6 +420,15 @@ internal sealed class Calendar : Panel
             g.DrawText(name, new(box.X + 6, top));
             if (box.Height >= name.Height * 2 + 8 && box.Width > 90)
                 g.DrawText(Write($"{Clock(s.From)}–{(s.Running ? "now" : Clock(s.To))}", 13, ink, FontWeight.Normal, box.Width - 12), new(box.X + 6, top + name.Height));
+        }
+
+        /// <summary>Half a sun that fills up until the goal of the day is reached.</summary>
+        private static void DrawSun(DrawingContext g, Point at, double part, Func<string, IBrush> C)
+        {
+            using (g.PushClip(new Rect(at.X - 13, at.Y - 13, 26, 13)))
+                g.DrawEllipse(C("Line"), null, at, 13, 13);
+            using (g.PushClip(new Rect(at.X - 13, at.Y - 13 * part, 26, 13 * part)))
+                g.DrawEllipse(Look.Sun, null, at, 13, 13);
         }
 
         /// <summary>The rest of the day until Feierabend, with the sun going down on it.</summary>

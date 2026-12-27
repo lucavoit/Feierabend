@@ -2,18 +2,21 @@ using System.Globalization;
 
 namespace Feierabend.Core;
 
-/// <summary>What the timer in the taskbar shows.</summary>
-public enum TaskbarStyle { Full, Time, Off }
+/// <summary>How much the timer in the taskbar shows, from the smallest to the largest.</summary>
+public enum TaskbarLayout { Small, Time, Full, Balance }
+
+/// <summary>How much the mini timer shows: what is running, the projects too, the balance and vacation too.</summary>
+public enum MiniLayout { Small, Medium, Large }
 
 public enum Status { NotIn, Working, OnBreak, Done }
 
 /// <summary>What the app does with time: the running day, changes to any day, projects and goals. Use it from one thread.</summary>
-public sealed class Tracker
+public sealed partial class Tracker
 {
     private readonly Store _store;
     private readonly TimeProvider _time;
     private readonly Dictionary<DateOnly, Day> _days = [];
-    private readonly Stack<Day[]> _undo = [];
+    private readonly Stack<Action> _undo = [];
     private (DateOnly Day, int Minute, DateTime At)? _started;
     private (DateOnly Day, int Minute, int Project)? _paused;
 
@@ -24,7 +27,14 @@ public sealed class Tracker
         Projects = store.LoadProjects();
         Goals = LoadGoals();
         RemindOfBreak = store.Setting("remind") != "0";
-        TaskbarTimer = Enum.TryParse<TaskbarStyle>(store.Setting("taskbar"), out var style) ? style : TaskbarStyle.Full;
+        TaskbarOn = store.Setting("taskbar-on") != "0";
+        TaskbarLayout = Enum.TryParse<TaskbarLayout>(store.Setting("taskbar"), out var bar) ? bar : TaskbarLayout.Full;
+        MiniOn = store.Setting("mini-on") != "0";
+        MiniLayout = Enum.TryParse<MiniLayout>(store.Setting("mini"), out var mini) ? mini : MiniLayout.Large;
+        _absences = store.LoadAbsences();
+        Corrections = store.LoadCorrections();
+        VacationPerYear = LoadVacation();
+        _start = LoadStart();
     }
 
     /// <summary>After every change. The text says what happened when it can be undone.</summary>
@@ -34,7 +44,10 @@ public sealed class Tracker
     public IEnumerable<Project> ActiveProjects => Projects.Where(p => !p.Archived);
     public Goals Goals { get; private set; }
     public bool RemindOfBreak { get; private set; }
-    public TaskbarStyle TaskbarTimer { get; private set; }
+    public bool TaskbarOn { get; private set; }
+    public TaskbarLayout TaskbarLayout { get; private set; }
+    public bool MiniOn { get; private set; }
+    public MiniLayout MiniLayout { get; private set; }
 
     public TimeZoneInfo Zone => _time.LocalTimeZone;
     public DateTime Clock => _time.GetLocalNow().DateTime;
@@ -92,8 +105,8 @@ public sealed class Tracker
     }
 
     /// <summary>When today's own goal is reached, with the break that is still missing.</summary>
-    public int Feierabend => ReachedAt(Goals.OwnOn(Today));
-    public int ContractReached => ReachedAt(Goals.ContractOn(Today));
+    public int Feierabend => ReachedAt(OwnOn(Today));
+    public int ContractReached => ReachedAt(ContractOn(Today));
     private int ReachedAt(int goal) => Goals.ReachedAt(goal, Worked(Today), Breaks(Today), Now);
 
     public void ClockIn()
@@ -296,21 +309,24 @@ public sealed class Tracker
     private void Keep(string label, Day[] before)
     {
         _store.SaveDays(before.Select(d => _days[d.Date]));
-        _undo.Push(before);
-        Changed?.Invoke(label);
+        _undo.Push(() =>
+        {
+            foreach (var day in before)
+                _days[day.Date] = day;
+            _store.SaveDays(before);
+        });
+        Raise(label);
     }
 
     public bool CanUndo => _undo.Count > 0;
 
-    /// <summary>Takes back the last change to a day.</summary>
+    /// <summary>Takes back the last change to a day, a day off or the balance.</summary>
     public void Undo()
     {
-        if (!_undo.TryPop(out var before))
+        if (!_undo.TryPop(out var undo))
             return;
-        foreach (var day in before)
-            _days[day.Date] = day;
-        _store.SaveDays(before);
-        Changed?.Invoke(null);
+        undo();
+        Raise(null);
     }
 
     /// <summary>Fills empty days, for example from an import, as one change. Days that already have times are left alone.</summary>
@@ -326,7 +342,13 @@ public sealed class Tracker
         return fresh.Count;
     }
 
-    internal void Announce() => Changed?.Invoke(null);
+    internal void Announce() => Raise(null);
+
+    private void Raise(string? label)
+    {
+        _untilYesterday = null;
+        Changed?.Invoke(label);
+    }
 
     // Projects and settings
 
@@ -349,35 +371,49 @@ public sealed class Tracker
     private void ProjectsChanged()
     {
         Projects = _store.LoadProjects();
-        Changed?.Invoke(null);
+        Raise(null);
     }
 
     public void SetGoals(Goals goals)
     {
         _store.SaveSetting("contract", goals.Contract.ToString(CultureInfo.InvariantCulture));
+        _store.SaveSetting("contract-before", string.Join(' ', goals.Before.Select(b => string.Create(CultureInfo.InvariantCulture, $"{b.Until:yyyy-MM-dd}={b.Minutes}"))));
         _store.SaveSetting("own", string.Join(' ', goals.Own));
         Goals = goals;
-        Changed?.Invoke(null);
+        Raise(null);
     }
 
     public void SetRemindOfBreak(bool on)
     {
         _store.SaveSetting("remind", on ? "1" : "0");
         RemindOfBreak = on;
-        Changed?.Invoke(null);
+        Raise(null);
     }
 
-    public void SetTaskbarTimer(TaskbarStyle style)
+    public void SetTaskbar(bool on, TaskbarLayout layout)
     {
-        _store.SaveSetting("taskbar", style.ToString());
-        TaskbarTimer = style;
-        Changed?.Invoke(null);
+        _store.SaveSetting("taskbar-on", on ? "1" : "0");
+        _store.SaveSetting("taskbar", layout.ToString());
+        (TaskbarOn, TaskbarLayout) = (on, layout);
+        Raise(null);
+    }
+
+    public void SetMini(bool on, MiniLayout layout)
+    {
+        _store.SaveSetting("mini-on", on ? "1" : "0");
+        _store.SaveSetting("mini", layout.ToString());
+        (MiniOn, MiniLayout) = (on, layout);
+        Raise(null);
     }
 
     private Goals LoadGoals()
     {
         var contract = int.TryParse(_store.Setting("contract"), CultureInfo.InvariantCulture, out var c) ? c : Goals.Default.Contract;
         var own = (_store.Setting("own") ?? "").Split(' ').Select(s => int.TryParse(s, CultureInfo.InvariantCulture, out var m) ? m : -1).ToArray();
-        return new(contract, own.Length == 5 && own.All(m => m >= 0) ? own : Goals.Default.Own);
+        return new(contract, own.Length == 5 && own.All(m => m >= 0) ? own : Goals.Default.Own)
+        {
+            Before = [.. (_store.Setting("contract-before") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(b => b.Split('='))
+                .Select(b => new EarlierContract(DateOnly.ParseExact(b[0], "yyyy-MM-dd", CultureInfo.InvariantCulture), int.Parse(b[1], CultureInfo.InvariantCulture)))],
+        };
     }
 }

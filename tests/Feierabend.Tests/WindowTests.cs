@@ -124,7 +124,18 @@ public sealed class WindowTests
         t.At("14:20:13");
         bar.Tick();
         Assert.Equal("Webshop relaunch|1:15|:13|Feierabend|16:20", Texts());
-        t.Tracker.SetTaskbarTimer(TaskbarStyle.Time);
+        t.Tracker.SetTaskbar(true, TaskbarLayout.Balance);
+        bar.Build();
+        Assert.Equal("Webshop relaunch|1:15|:13|Feierabend|16:20|Balance|−0:53", Texts());
+        Shot(bar, "taskbar-balance");
+        t.Tracker.SetTaskbar(true, TaskbarLayout.Small);
+        bar.Build();
+        Assert.Equal("1:15", Texts());
+        t.At("14:21:13");
+        bar.Tick();
+        Assert.Equal("1:16", Texts());
+        t.At("14:20:13");
+        t.Tracker.SetTaskbar(true, TaskbarLayout.Time);
         t.Tracker.StartBreak();
         bar.Build();
         Assert.Equal("On a break|0:00|:00", Texts());
@@ -133,7 +144,7 @@ public sealed class WindowTests
         Assert.Equal("Feierabend!|5:45 worked", Texts());
         Click(Find<Button>(bar, "Taskbar"));
         Assert.Equal(1, clicked);
-        Assert.Equal(TaskbarStyle.Time, new Tracker(t.Store).TaskbarTimer); // it is remembered
+        Assert.Equal(TaskbarLayout.Time, new Tracker(t.Store).TaskbarLayout); // it is remembered
         bar.Close();
     });
 
@@ -146,6 +157,10 @@ public sealed class WindowTests
         using var t = Example();
         t.Tracker.SaveProject(t.Tracker.Find(3) with { CostCentres = [new(new(2000, 1, 1), "2300")] });
         t.Tracker.SaveProject(t.Tracker.Find(0) with { CostCentres = [new(new(2000, 1, 1), "1000")] });
+        t.Tracker.SetStart(new(new(2027, 1, 4), 390, 25));
+        t.Tracker.SetAbsence(new(2027, 1, 4), new(2027, 1, 8), new(AbsenceKind.Vacation, false));
+        t.Tracker.SetAbsence(new(2027, 1, 22), new(2027, 1, 22), new(AbsenceKind.Vacation, false));
+        t.Tracker.SetAbsence(new(2027, 1, 29), new(2027, 1, 29), new(AbsenceKind.Vacation, true));
         t.Store.SaveSetting("api", "1");
         t.Store.SaveSetting("api-key", "desktop-test");
         t.Store.Dispose();
@@ -280,6 +295,103 @@ public sealed class WindowTests
         Settle();
         Assert.Equal(300, t.Tracker.Goals.Own[4]);
         Assert.Equal(462, t.Tracker.Goals.Contract);
+        w.Close();
+    });
+
+    [Fact]
+    public Task Balance_and_vacation_are_on_every_page() => On(t =>
+    {
+        t.Tracker.SetStart(new(Monday, 390, 25));
+        var w = Open(t, "Today");
+        foreach (var page in new[] { "Today", "Week", "Balance", "Projects", "Export", "Settings" })
+        {
+            w.Go(page);
+            Assert.Equal(("+5:37", "25 days"), (Find<TextBlock>(w, "VitalBalance").Text, Find<TextBlock>(w, "VitalVacation").Text));
+        }
+        w.Go("Settings");
+        t.At("14:21");
+        w.Tick();
+        Assert.Equal("+5:38", Find<TextBlock>(w, "VitalBalance").Text); // it moves while working
+        Find<TextBox>(w, "StartBalance").Focus();
+        t.At("14:22");
+        w.Tick();
+        Assert.Equal("+5:39", Find<TextBlock>(w, "VitalBalance").Text); // also while something is typed
+        Find<TextBox>(w, "StartBalance").Text = "-2:30";
+        Find<TextBox>(w, "StartVacation").Focus();
+        Settle();
+        Assert.Equal(-150, t.Tracker.StartingPoint.Balance);
+        Assert.Equal("−3:21", Find<TextBlock>(w, "VitalBalance").Text);
+        w.Close();
+    });
+
+    private static T InBalancePopup<T>(string name) where T : Control
+    {
+        Settle();
+        return (BalanceView.Current?.Content as Control)!.GetVisualDescendants().OfType<T>().First(c => c.Name == name);
+    }
+
+    [Fact]
+    public Task Days_off_and_corrections_are_added_on_the_balance_page() => On(t =>
+    {
+        t.Tracker.SetStart(new(new(2027, 1, 4), 390, 25));
+        var w = Open(t, "Balance");
+        Click(Find<Button>(w, "AddAbsence"));
+        InBalancePopup<CalendarDatePicker>("AbsenceFrom").SelectedDate = new(2027, 1, 4);
+        InBalancePopup<CalendarDatePicker>("AbsenceTo").SelectedDate = new(2027, 1, 8);
+        Click(InBalancePopup<Button>("AbsenceSave"));
+        Assert.Equal(21, t.Tracker.Vacation.Available); // Epiphany is free anyway
+        Click(Find<Button>(w, "Day_22"));
+        InBalancePopup<CheckBox>("DayHalf").IsChecked = true;
+        Click(InBalancePopup<Button>("DayVacation"));
+        Assert.Equal(new VacationDays(20.5m, 0.5m, 4), t.Tracker.Vacation);
+        Click(Find<Button>(w, "Correct"));
+        InBalancePopup<TextBox>("CorrectionHours").Text = "five";
+        Click(InBalancePopup<Button>("CorrectionSave"));
+        Assert.Empty(t.Tracker.Corrections);
+        InBalancePopup<TextBox>("CorrectionHours").Text = "-1,5";
+        Click(InBalancePopup<Button>("CorrectionSave"));
+        Assert.Equal("+4:07", Find<TextBlock>(w, "BalanceNow").Text);
+        Shot(w, "balance");
+        Click(Find<Button>(w, "RemoveCorrection_1"));
+        Assert.Equal("+5:37", Find<TextBlock>(w, "BalanceNow").Text);
+        Click(Find<Button>(w, "NextMonth"));
+        Click(Find<Button>(w, "PreviousMonth"));
+        Click(Find<Button>(w, "Day_12"));
+        Click(InBalancePopup<Button>("DayTimes"));
+        Assert.Equal(Monday, Find<Calendar.Face>(w, "Calendar").Dates[0]);
+        w.Close();
+    });
+
+    [Fact]
+    public Task Timers_have_layouts_and_new_standard_hours_ask_from_when() => On(t =>
+    {
+        var w = Open(t, "Settings");
+        Click(Find<Button>(w, "Taskbar_Small"));
+        Click(Find<Button>(w, "Mini_Medium"));
+        Find<CheckBox>(w, "TaskbarOn").IsChecked = false;
+        Settle();
+        Assert.Equal((false, TaskbarLayout.Small, true, MiniLayout.Medium), (t.Tracker.TaskbarOn, t.Tracker.TaskbarLayout, t.Tracker.MiniOn, t.Tracker.MiniLayout));
+        var heights = new List<double>();
+        foreach (var layout in Enum.GetValues<MiniLayout>())
+        {
+            t.Tracker.SetMini(true, layout);
+            var mini = new MiniTimer(t.Tracker, () => { });
+            mini.ShowTimer();
+            Settle();
+            heights.Add(mini.Bounds.Height);
+            Shot(mini, "mini-" + layout);
+            mini.Hide();
+        }
+        Assert.True(heights[0] < heights[1] && heights[1] < heights[2]);
+
+        Find<TextBox>(w, "Contract").Focus();
+        Find<TextBox>(w, "Contract").Text = "6";
+        Find<TextBox>(w, "Own0").Focus();
+        Settle();
+        Assert.Equal(462, t.Tracker.Goals.Contract);
+        Shot(w, "settings-top");
+        Click(Find<Button>(w, "ContractFromDay"));
+        Assert.Equal((462, 360), (t.Tracker.ContractOn(Monday), t.Tracker.ContractOn(Today)));
         w.Close();
     });
 

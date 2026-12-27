@@ -10,13 +10,14 @@
 A small work time tracker for Windows. *Feierabend* is the German word for the moment work is over
 for the day.
 
-> **Status: first test version.** Tracking works. The hour balance is still being built, and
-> there is no installer yet.
+> **Status: first test version.** Tracking, the balance and the export work. There is
+> no installer yet.
 
 ## How to use it
 
 Feierabend shows the running time in the taskbar, next to the clock. Click it to open the small timer,
-or right-click the tray icon for the menu. The settings say what the taskbar shows.
+or right-click the tray icon for the menu. In the settings you choose how much space both take up, or
+switch them off.
 
 1. **Clock in** when you start, and **clock out** when you leave.
 2. **Take a break** with one click. The project you were working on continues afterwards.
@@ -28,6 +29,17 @@ Forgot something? Open the week and draw it in: drag on a free spot to add time,
 it, drag its edge to change its length, and click it to edit it. `Ctrl+Z` takes back the last change.
 
 The pin in the small timer keeps it open on top of other windows.
+
+## Balance and days off
+
+Your hour balance and your free vacation days are visible on every page, and the balance moves while
+you work. Enter your starting numbers once in the settings: the day counting starts, your balance and
+the vacation days you had left. Your standard hours decide the balance, your own goals decide when it
+is time for Feierabend.
+
+The balance page shows each month as a calendar. Click a day to mark it as vacation, sick or time off,
+or add several days at once. Austrian public holidays are free. When overtime is paid out, use
+*Correct balance*.
 
 ## Get your hours out
 

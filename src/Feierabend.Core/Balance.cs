@@ -1,0 +1,169 @@
+using System.Globalization;
+
+namespace Feierabend.Core;
+
+public enum AbsenceKind { Vacation, Sick, TimeOff }
+
+/// <summary>A day off, or half of one. Vacation and sick days need no work; time off is paid with overtime.</summary>
+public readonly record struct Absence(AbsenceKind Kind, bool Half)
+{
+    public decimal Days => Half ? 0.5m : 1;
+}
+
+/// <summary>A change of the balance by hand, for example when overtime is paid out.</summary>
+public sealed record Correction(int Id, DateOnly Date, int Minutes, string Note);
+
+/// <summary>What the balance and the vacation days were on the day counting began.</summary>
+public sealed record StartingPoint(DateOnly Date, int Balance, decimal Vacation);
+
+/// <summary>Vacation days of one calendar year. Days that are left over move on to the next year.</summary>
+public readonly record struct VacationDays(decimal Available, decimal Planned, decimal Used);
+
+/// <summary>The hour balance runs on forever: hours worked minus contract hours, from the starting point on.</summary>
+public sealed partial class Tracker
+{
+    private readonly Dictionary<DateOnly, Absence> _absences;
+    private (DateOnly Today, int Minutes)? _untilYesterday;
+
+    public IReadOnlyDictionary<DateOnly, Absence> Absences => _absences;
+    public IReadOnlyList<Correction> Corrections { get; private set; }
+    public decimal VacationPerYear { get; private set; }
+
+    /// <summary>Until it is set, counting begins with the first day that was tracked.</summary>
+    public StartingPoint StartingPoint => _start ?? new(_store.FirstDay() ?? Today, 0, VacationPerYear);
+    private StartingPoint? _start;
+
+    public Absence? AbsenceOn(DateOnly date) => _absences.TryGetValue(date, out var a) ? a : null;
+
+    /// <summary>Contract hours of the day. Time off for overtime doesn't lower them, so it uses up the balance.</summary>
+    public int ContractOn(DateOnly date) => Share(date, false, Goals.ContractOn(date));
+
+    /// <summary>The own goal of the day, less what is taken off.</summary>
+    public int OwnOn(DateOnly date) => Share(date, true, Goals.OwnOn(date));
+
+    private int Share(DateOnly date, bool timeOffCounts, int minutes) =>
+        AbsenceOn(date) is not { } a || (a.Kind == AbsenceKind.TimeOff && !timeOffCounts) ? minutes : a.Half ? minutes / 2 : 0;
+
+    /// <summary>The balance at this moment. Today counts from the moment of clocking in.</summary>
+    public int Balance => _start?.Date > Today ? _start.Balance : UntilYesterday + CorrectionsOn(Today) + (this[Today].IsEmpty ? 0 : Worked(Today) - ContractOn(Today));
+
+    /// <summary>What the balance will be when today's own goal is reached.</summary>
+    public int BalanceAtFeierabend => Balance + Math.Max(0, OwnOn(Today) - Worked(Today));
+
+    public int UntilYesterday
+    {
+        get
+        {
+            if (_untilYesterday is { } known && known.Today == Today)
+                return known.Minutes;
+            var minutes = BalancePerDay(Today.AddDays(-1)).Select(d => (int?)d.Balance).LastOrDefault() ?? StartingPoint.Balance;
+            _untilYesterday = (Today, minutes);
+            return minutes;
+        }
+    }
+
+    /// <summary>The balance at the end of each day since the starting point.</summary>
+    public IReadOnlyList<(DateOnly Date, int Balance)> BalancePerDay(DateOnly to)
+    {
+        var start = StartingPoint;
+        foreach (var day in _store.LoadDays(start.Date, to))
+            _days.TryAdd(day.Date, day);
+        var result = new List<(DateOnly, int)>();
+        var balance = start.Balance;
+        for (var date = start.Date; date <= to; date = date.AddDays(1))
+        {
+            // A day that isn't saved is empty, so there is no need to ask for it.
+            balance += (_days.ContainsKey(date) ? Worked(date) : 0) - ContractOn(date) + CorrectionsOn(date);
+            result.Add((date, balance));
+        }
+        return result;
+    }
+
+    private int CorrectionsOn(DateOnly date) => Corrections.Where(c => c.Date == date).Sum(c => c.Minutes);
+
+    /// <summary>A workday that counts towards the balance but has neither times nor a day off.</summary>
+    public bool IsMissing(DateOnly date) => date < Today && date >= StartingPoint.Date && this[date].IsEmpty && AbsenceOn(date) is null && ContractOn(date) > 0;
+
+    public VacationDays VacationIn(int year)
+    {
+        var start = StartingPoint;
+        var taken = _absences.Where(a => a.Value.Kind == AbsenceKind.Vacation && a.Key >= start.Date && a.Key.Year <= year).ToList();
+        var thisYear = taken.Where(a => a.Key.Year == year).ToList();
+        return new(
+            start.Vacation + VacationPerYear * Math.Max(0, year - start.Date.Year) - taken.Sum(a => a.Value.Days),
+            thisYear.Where(a => a.Key > Today).Sum(a => a.Value.Days),
+            thisYear.Where(a => a.Key <= Today).Sum(a => a.Value.Days));
+    }
+
+    public VacationDays Vacation => VacationIn(Today.Year);
+
+    /// <summary>Weekends and holidays in between are skipped. Returns how many days were set.</summary>
+    public int SetAbsence(DateOnly from, DateOnly to, Absence? absence)
+    {
+        var dates = new List<DateOnly>();
+        for (var date = from; date <= to; date = date.AddDays(1))
+            if (Goals.IsWorkday(date) && AbsenceOn(date) != absence)
+                dates.Add(date);
+        if (dates.Count == 0)
+            return 0;
+        var before = dates.Select(d => (d, AbsenceOn(d))).ToList();
+        Save([.. dates.Select(d => (d, absence))]);
+        _undo.Push(() => Save(before));
+        Raise(absence is null ? "Day off removed" : dates.Count == 1 ? "Day off added" : $"{dates.Count} days off added");
+        return dates.Count;
+
+        void Save(IReadOnlyList<(DateOnly Date, Absence? Absence)> days)
+        {
+            _store.SaveAbsences(days);
+            foreach (var (date, a) in days)
+                if (a is { } off)
+                    _absences[date] = off;
+                else
+                    _absences.Remove(date);
+        }
+    }
+
+    public void AddCorrection(DateOnly date, int minutes, string note)
+    {
+        var id = _store.AddCorrection(new(0, date, minutes, note));
+        _undo.Push(() => Delete(id));
+        Corrections = _store.LoadCorrections();
+        Raise("Balance corrected");
+    }
+
+    public void RemoveCorrection(Correction correction)
+    {
+        Delete(correction.Id);
+        _undo.Push(() =>
+        {
+            _store.AddCorrection(correction);
+            Corrections = _store.LoadCorrections();
+        });
+        Raise("Correction removed");
+    }
+
+    private void Delete(int correction)
+    {
+        _store.RemoveCorrection(correction);
+        Corrections = _store.LoadCorrections();
+    }
+
+    public void SetStart(StartingPoint start)
+    {
+        _start = start;
+        _store.SaveSetting("start", string.Create(CultureInfo.InvariantCulture, $"{start.Date:yyyy-MM-dd} {start.Balance} {start.Vacation}"));
+        Raise(null);
+    }
+
+    public void SetVacationPerYear(decimal days)
+    {
+        VacationPerYear = days;
+        _store.SaveSetting("vacation", days.ToString(CultureInfo.InvariantCulture));
+        Raise(null);
+    }
+
+    private StartingPoint? LoadStart() => _store.Setting("start")?.Split(' ') is [var date, var balance, var vacation]
+        ? new(DateOnly.ParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture), int.Parse(balance, CultureInfo.InvariantCulture), decimal.Parse(vacation, CultureInfo.InvariantCulture)) : null;
+
+    private decimal LoadVacation() => decimal.TryParse(_store.Setting("vacation"), CultureInfo.InvariantCulture, out var days) ? days : 25;
+}

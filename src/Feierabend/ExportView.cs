@@ -46,7 +46,7 @@ internal sealed class ExportView : UserControl
         rounding.SelectionChanged += (_, _) => exporter.SetRounding(Steps[rounding.SelectedIndex]);
         var body = Look.Stack(14, Look.Side(title, Look.Button("ExportPrevious", "‹", () => show(period with { Back = period.Back + 1 })).Say("Earlier"), next, kind, rounding));
         body.Margin = new(28, 22);
-        Content = new ScrollViewer { Content = new Grid { ColumnDefinitions = { new(GridLength.Star) { MaxWidth = 860 } }, Children = { body } } };
+        Content = new Grid { ColumnDefinitions = { new(GridLength.Star) { MaxWidth = 860 } }, Children = { body } };
 
         if (days.Count == 0)
         {

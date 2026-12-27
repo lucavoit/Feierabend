@@ -76,32 +76,13 @@ internal sealed class TaskbarTimer : Window
     {
         _minute = _tracker.Now;
         RequestedThemeVariant = LightTaskbar() ? ThemeVariant.Light : ThemeVariant.Dark;
-        var (caption, color) = _tracker.Status switch
-        {
-            Status.Working => (_tracker.Find(_tracker.Running!.Value).Name, _tracker.Find(_tracker.Running!.Value).Color),
-            Status.OnBreak => ("On a break", null),
-            Status.Done => ("Feierabend!", null),
-            _ => ("Feierabend", (string?)null),
-        };
-        var live = _tracker.Status is Status.Working or Status.OnBreak;
-        (_elapsed, _seconds) = (null, null);
-        Control value;
-        if (live)
-        {
-            (_elapsed, _seconds) = (Value(""), Value(""));
-            _seconds.Width = 25; // so nothing moves while it counts
-            value = new StackPanel { Orientation = Orientation.Horizontal, Children = { _elapsed, _seconds } };
-        }
-        else
-            value = Value(_tracker.Status == Status.Done ? $"{Duration(_tracker.Worked(_tracker.Today))} worked" : "Not clocked in");
-
-        var parts = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
-        parts.Children.Add(new Border { Width = 4, CornerRadius = new(2), Margin = new(0, 5), Background = color is null ? Look.Sun : Look.Paint(color) });
-        parts.Children.Add(Pair(caption, value));
-        if (live && !_short && _tracker.TaskbarTimer == TaskbarStyle.Full)
-            parts.Children.Add(Pair("Feierabend", Value(_tracker.Worked(_tracker.Today) >= _tracker.Goals.OwnOn(_tracker.Today) ? "now" : Clock(_tracker.Feierabend % Day.Length))));
+        var parts = Parts(_tracker, Layout(), out _elapsed, out _seconds);
+        parts.VerticalAlignment = VerticalAlignment.Center;
+        var progress = Math.Min(1, Landscape.Progress(_tracker));
+        var line = new Grid { Height = 3, VerticalAlignment = VerticalAlignment.Bottom, Margin = new(-10, 0), ColumnDefinitions = { new(progress, GridUnitType.Star), new(1 - progress, GridUnitType.Star) }, Children = { new Border { Background = Look.Sun } } };
         var button = (Button)Content!;
-        button.Content = parts;
+        button.Content = new Panel { Children = { parts, line } };
+        (button.VerticalContentAlignment, button.ClipToBounds) = (VerticalAlignment.Stretch, true);
         Avalonia.Automation.AutomationProperties.SetName(button, Words.Tray(_tracker));
         var light = ActualThemeVariant == ThemeVariant.Light;
         foreach (var (state, alpha) in new[] { ("", light ? 0x90 : 0x18), ("PointerOver", light ? 0xD0 : 0x30), ("Pressed", light ? 0x70 : 0x10) })
@@ -109,6 +90,45 @@ internal sealed class TaskbarTimer : Window
         button.Background = Look.Paint($"#{(light ? 0x90 : 0x18):X2}FFFFFF");
         button.BorderThickness = new(0);
         ShowElapsed();
+    }
+
+    /// <summary>The chosen layout, or one that fits when the taskbar is full.</summary>
+    private TaskbarLayout Layout() => _short && _tracker.TaskbarLayout > TaskbarLayout.Time ? TaskbarLayout.Time : _tracker.TaskbarLayout;
+
+    /// <summary>What a layout shows right now. The settings use it as a preview, too.</summary>
+    public static StackPanel Parts(Tracker t, TaskbarLayout layout, out TextBlock? elapsed, out TextBlock? seconds)
+    {
+        var project = t.Running is { } id ? t.Find(id) : null;
+        var live = t.Status is Status.Working or Status.OnBreak;
+        var parts = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+        parts.Children.Add(new Border { Width = 4, Height = 28, CornerRadius = new(2), Background = project is null ? Look.Sun : Look.Paint(project.Color) });
+        (elapsed, seconds) = (null, null);
+        var small = layout == TaskbarLayout.Small;
+        Control value;
+        if (live)
+        {
+            elapsed = Value($"{(int)t.Elapsed.TotalHours}:{t.Elapsed.Minutes:00}");
+            value = elapsed;
+            if (!small)
+            {
+                seconds = Value($":{t.Elapsed.Seconds:00}");
+                seconds.Width = 25; // so nothing moves while it counts
+                value = new StackPanel { Orientation = Orientation.Horizontal, Children = { elapsed, seconds } };
+            }
+        }
+        else
+            value = Value(t.Status == Status.Done ? Duration(t.Worked(t.Today)) + (small ? "" : " worked") : small ? "–" : "Not clocked in");
+        if (small)
+        {
+            parts.Children.Add(value);
+            return parts;
+        }
+        parts.Children.Add(Pair(t.Status switch { Status.Working => project!.Name, Status.OnBreak => "On a break", Status.Done => "Feierabend!", _ => "Feierabend" }, value));
+        if (live && layout >= TaskbarLayout.Full)
+            parts.Children.Add(Pair("Feierabend", Value(t.Worked(t.Today) >= t.OwnOn(t.Today) ? "now" : Words.Moment(t.Feierabend))));
+        if (layout == TaskbarLayout.Balance)
+            parts.Children.Add(Pair("Balance", Value(Signed(t.Balance))));
+        return parts;
     }
 
     private static StackPanel Pair(string caption, Control value)
@@ -125,11 +145,12 @@ internal sealed class TaskbarTimer : Window
 
     private void ShowElapsed()
     {
-        if (_elapsed is null || _seconds is null)
+        if (_elapsed is null)
             return;
         var e = _tracker.Elapsed;
         _elapsed.Text = $"{(int)e.TotalHours}:{e.Minutes:00}";
-        _seconds.Text = $":{e.Seconds:00}";
+        if (_seconds is not null)
+            _seconds.Text = $":{e.Seconds:00}";
     }
 
     /// <summary>Shows the timer in its place, or hides it when there is none.</summary>
@@ -137,7 +158,7 @@ internal sealed class TaskbarTimer : Window
     {
         if (!_windows)
             return;
-        if (_tracker.TaskbarTimer == TaskbarStyle.Off || Room() is not { } room)
+        if (!_tracker.TaskbarOn || Room() is not { } room)
         {
             if (IsVisible)
                 Hide();
@@ -148,12 +169,12 @@ internal sealed class TaskbarTimer : Window
         if (!IsVisible)
             Show();
         var size = PixelSize.FromSize(Bounds.Size, RenderScaling);
-        if (size.Width > room.Width && !_short)
+        if (size.Width > room.Width && !_short && _tracker.TaskbarLayout > TaskbarLayout.Time)
         {
-            _short = true; // without the Feierabend time
+            _short = true; // only the project and its time
             Build();
         }
-        else if (_short && room.Width > size.Width * 2)
+        else if (_short && room.Width > size.Width + 250)
         {
             _short = false;
             Build();

@@ -47,14 +47,14 @@ internal sealed class App : Application
         if (_api.Enabled)
             _api.Start();
         _mini = new(_tracker, ShowWindow);
-        _taskbar = new(_tracker, () => _mini.Toggle());
+        _taskbar = new(_tracker, OpenMini);
         _iconOn = new(AssetLoader.Open(new("avares://Feierabend/Assets/tray-on.png")));
         _iconOff = new(AssetLoader.Open(new("avares://Feierabend/Assets/tray-off.png")));
 
         _clock = Item("Clock in", () => { if (_tracker.Status is Status.NotIn or Status.Done) _tracker.ClockIn(); else _tracker.ClockOut(); });
         _break = Item("Take a break", () => { if (_tracker.Status == Status.OnBreak) _tracker.EndBreak(); else _tracker.StartBreak(); });
         _tray = new() { Menu = [Item("Open Feierabend", ShowWindow), new NativeMenuItemSeparator(), _clock, _break, new NativeMenuItemSeparator(), Item("Quit", () => desktop.Shutdown())] };
-        _tray.Clicked += (_, _) => _mini.Toggle();
+        _tray.Clicked += (_, _) => OpenMini();
         TrayIcon.SetIcons(this, [_tray]);
 
         _tracker.Changed += _ => Refresh();
@@ -64,6 +64,14 @@ internal sealed class App : Application
         _ = Program.ListenForSecondStart(ShowWindow);
         desktop.Exit += (_, _) => { _api.Dispose(); _store.Dispose(); };
         if (desktop.Args?.Contains(Program.TrayOnly) != true)
+            ShowWindow();
+    }
+
+    private void OpenMini()
+    {
+        if (_tracker.MiniOn)
+            _mini.Toggle();
+        else
             ShowWindow();
     }
 
@@ -100,7 +108,13 @@ internal sealed class App : Application
         if (_tracker.RemindOfBreak && _tracker.Status == Status.Working && _reminded != _tracker.Today && _tracker.LacksBreak(_tracker.Today))
         {
             _reminded = _tracker.Today;
-            _mini.ShowTimer();
+            if (_tracker.MiniOn)
+                _mini.ShowTimer();
+            else
+            {
+                ShowWindow();
+                _window!.Tell("More than 6 hours without 30 minutes of break. Time to take one.");
+            }
         }
     }
 

@@ -104,7 +104,7 @@ internal sealed class MiniTimer : Window
         var body = Look.Stack(0, Running());
         if (Notice() is { } notice)
             body.Children.Add(new Border { Padding = new(18, 10), Child = Look.Label(notice, 14, FontWeight.SemiBold) }.Paint(Border.BackgroundProperty, "Soft"));
-        if (_tracker.Status != Status.OnBreak)
+        if (_tracker.Status != Status.OnBreak && _tracker.MiniLayout > MiniLayout.Small)
         {
             var perProject = _tracker[_tracker.Today].PerProject(_tracker.Now);
             var list = Look.Stack(0, _tracker.ActiveProjects.Where(p => p.Id != _tracker.Running).Select(p =>
@@ -116,6 +116,12 @@ internal sealed class MiniTimer : Window
                 return Look.Row("Mini_" + p.Id, Look.Line(Look.Dot(p.Color), name, Look.Label(Duration(perProject.GetValueOrDefault(p.Id)), color: "Dim"), play), () => _tracker.Start(p.Id));
             }));
             body.Children.Add(new ScrollViewer { MaxHeight = 46 * 7, Padding = new(6, 4), Content = list });
+        }
+        if (_tracker.MiniLayout == MiniLayout.Large)
+        {
+            var (balance, vacation) = (Vital("MiniBalance", "Balance now", Signed(_tracker.Balance)), Vital("MiniVacation", "Vacation available", Words.Days(_tracker.Vacation.Available)));
+            Grid.SetColumn(vacation, 1);
+            body.Children.Add(new Border { BorderThickness = new(0, 1, 0, 0), Padding = new(18, 9), Child = new Grid { ColumnDefinitions = new("*,*"), Children = { balance, vacation } } }.Paint(Border.BorderBrushProperty, "Line"));
         }
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         if (_tracker.Status == Status.Working)
@@ -131,6 +137,13 @@ internal sealed class MiniTimer : Window
         ShowElapsed();
         if (focused is not null)
             this.Restore(focused);
+    }
+
+    private static StackPanel Vital(string name, string caption, string value)
+    {
+        var text = Look.Label(value, 17, FontWeight.Bold);
+        text.Name = name;
+        return Look.Stack(0, Look.Label(caption, 13, color: "Dim"), text);
     }
 
     private string? Notice()
