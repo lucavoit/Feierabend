@@ -1,19 +1,17 @@
 name: Release
-run-name: Release (${{ inputs.step }})
+run-name: Release ${{ inputs.version }}
 
 # Tests, builds the installers (Windows MSI, Linux .deb, .rpm, AppImage and Flatpak), tries the MSI out and publishes
 # them together as a GitHub release.
-# Start it from the Actions page: Run workflow, on main. The next version is counted up from the last
-# release: small for fixes (0.1.0 to 0.1.1), normal for new features (0.1.1 to 0.2.0), big for 1.0, 2.0 and so on.
-# The notes come from the pull requests merged since then (release_notes.py).
+# Start it from the Actions page: Run workflow, on main, with the version.
+# The notes come from the pull requests merged since the last release (release_notes.py).
 on:
   workflow_dispatch:
     inputs:
-      step:
-        description: How big is this release?
-        type: choice
-        options: [normal, small, big]
-        default: normal
+      version:
+        description: Version to release, e.g. 0.2.0
+        required: true
+        type: string
 
 concurrency: release
 
@@ -42,16 +40,16 @@ jobs:
       - name: Version
         id: v
         env:
-          STEP: ${{ inputs.step }}
+          INPUT: ${{ inputs.version }}
         run: |
+          version="${INPUT#v}"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::'$version' is not a version like 0.2.0."; exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/v$version" > /dev/null; then
+            echo "::error::$version is already released."; exit 1
+          fi
           prev=$(git tag --list 'v*.*.*' --sort=-v:refname | head -n 1)
-          IFS=. read -r a b c <<< "${prev#v}"
-          case "${prev:+$STEP}" in
-            "") version=0.1.0 ;;
-            small) version=$a.$b.$((c + 1)) ;;
-            normal) version=$a.$((b + 1)).0 ;;
-            big) version=$((a + 1)).0.0 ;;
-          esac
           echo "Last release: ${prev:-none}. This one: $version"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "prev=$prev" >> "$GITHUB_OUTPUT"
