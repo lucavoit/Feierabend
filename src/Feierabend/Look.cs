@@ -36,6 +36,11 @@ internal static class Look
         ["NavInk"] = ("#E4F0F3", "#E4F0F3"),
         ["Contract"] = ("#0F4152", "#8FC4D6"),
         ["White"] = ("#FFFFFF", "#FFFFFF"),
+        // Days off. The Bg colours are the muted day, for a card or a column.
+        ["Vacation"] = ("#0E7C90", "#5CC8DC"), ["VacationBg"] = ("#DCEBEE", "#1B3A41"),
+        ["Sick"] = ("#B23A6C", "#F08AB4"), ["SickBg"] = ("#F0DEE6", "#3D2531"),
+        ["TimeOff"] = ("#5B4BB5", "#A99BFF"), ["TimeOffBg"] = ("#E4E0F2", "#2A2945"),
+        ["Holiday"] = ("#9A6212", "#F0B84A"), ["HolidayBg"] = ("#EFE6D2", "#3A3426"),
     };
 
     public static readonly IBrush Go = Paint("#C93F20");
@@ -142,9 +147,9 @@ internal static class Look
     public const string PlayIcon = "M0,0 L10,6 L0,12 Z", StopIcon = "M0,0 H10 V10 H0 Z";
 
     /// <summary>A line icon on a 24 × 24 grid.</summary>
-    public static Viewbox Line(string data, IBrush stroke) => new()
+    public static Viewbox Line(string data, IBrush stroke, double size = 22) => new()
     {
-        Width = 22, Height = 22,
+        Width = size, Height = size,
         Child = new Canvas { Width = 24, Height = 24, Children = { new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse(data), Stroke = stroke, StrokeThickness = 2, StrokeJoin = PenLineJoin.Round, StrokeLineCap = PenLineCap.Round } } },
     };
 

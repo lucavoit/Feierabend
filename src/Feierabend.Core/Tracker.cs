@@ -385,6 +385,7 @@ public sealed partial class Tracker
         _store.SaveSetting("contract-before", string.Join(' ', goals.Before.Select(b => string.Create(CultureInfo.InvariantCulture, $"{b.Until:yyyy-MM-dd}={string.Join(',', b.Week)}"))));
         _store.SaveSetting("own", string.Join(' ', goals.Own.Select(m => m ?? -1)));
         _store.SaveSetting("holidays", string.Join(' ', goals.Free.Order(StringComparer.Ordinal)));
+        _store.SaveSetting("holidays-half", string.Join(' ', goals.Half.Order(StringComparer.Ordinal)));
         _store.SaveSetting("state", goals.State ?? "");
         _store.SaveSetting("break", string.Create(CultureInfo.InvariantCulture, $"{goals.BreakAfter} {goals.Break}"));
         Goals = goals;
@@ -423,6 +424,7 @@ public sealed partial class Tracker
             Before = [.. (_store.Setting("contract-before") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(b => b.Split('='))
                 .Select(b => new EarlierContract(DateOnly.ParseExact(b[0], "yyyy-MM-dd", CultureInfo.InvariantCulture), Week(b[1])))],
             Free = _store.Setting("holidays") is { } free ? free.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet() : Holidays.ByLaw,
+            Half = (_store.Setting("holidays-half") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet(),
             State = _store.Setting("state") is { Length: > 0 } state ? state : null,
             BreakAfter = pause?[0] ?? Goals.Default.BreakAfter,
             Break = pause?[1] ?? Goals.Default.Break,

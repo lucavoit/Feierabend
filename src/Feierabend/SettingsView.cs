@@ -161,6 +161,8 @@ internal sealed class SettingsView : UserControl
         UniformGrid Days(Func<Holiday, bool> which) => new UniformGrid { Columns = 2, ColumnSpacing = 24 }.With(Holidays.All.Where(which).OrderBy(h => h.Next(_tracker.Today)).Select(h =>
         {
             var next = h.Next(_tracker.Today);
+            if (h.CanBeHalf)
+                return (Control)new Grid { ColumnDefinitions = new("*,Auto"), ColumnSpacing = 8, Children = { Look.Label($"{h.Name}, {next.ToString("d MMM", CultureInfo.InvariantCulture)}"), HalfChoice(h, () => Goals, g => _tracker.SetGoals(g), "Holiday_" + h.Id) } };
             var box = Check("Holiday_" + h.Id, h.Name, goals.Free.Contains(h.Id), on => _tracker.SetGoals(Goals.WithHoliday(h.Id, on)));
             var date = Look.Label(next.ToString("ddd d MMM", CultureInfo.InvariantCulture), 14, color: "Dim");
             Grid.SetColumn(date, 1);
@@ -179,8 +181,17 @@ internal sealed class SettingsView : UserControl
         ];
         if (state is not null)
             parts.Add(Days(h => state.Days.Contains(h.Id)));
-        parts.AddRange([Title("Often free, too"), Hint("Not free by law either."), Days(h => h.Kind == HolidayKind.Often)]);
+        parts.AddRange([Title("Often free, too"), Hint("Not free by law either. Many employers give only half of 24 and 31 December. Half a day free means you work the other half, so the balance counts half the hours."), Days(h => h.Kind == HolidayKind.Often)]);
         return ($"{Words.Count(goals.Free.Count, "holiday")} and {Words.Days(_tracker.VacationPerYear)} of vacation a year", [.. parts]);
+    }
+
+    /// <summary>Work, half a day free or a whole day free. Always the third column of its row.</summary>
+    internal static ComboBox HalfChoice(Holiday h, Func<Goals> get, Action<Goals> set, string name)
+    {
+        var choice = new ComboBox { Name = name, ItemsSource = new[] { "Work", "Half day free", "Whole day free" }, SelectedIndex = !get().Free.Contains(h.Id) ? 0 : get().Half.Contains(h.Id) ? 1 : 2, MinWidth = 150, MinHeight = 38 }.Say(h.Name);
+        Grid.SetColumn(choice, 1);
+        choice.SelectionChanged += (_, _) => set(get().WithHoliday(h.Id, choice.SelectedIndex > 0, choice.SelectedIndex == 1));
+        return choice;
     }
 
     // Balance

@@ -234,6 +234,14 @@ internal sealed class SetupView : UserControl
             return box;
         });
 
+        var eves = Holidays.All.Where(h => h.CanBeHalf).Select(h =>
+        {
+            var row = new Grid { ColumnDefinitions = new("*,Auto"), ColumnSpacing = 8, Children = { Look.Label(h.Name) } };
+            var choice = SettingsView.HalfChoice(h, () => _setup.Goals, g => _setup.Goals = g, "SetupHoliday_" + h.Id);
+            row.Children.Add(choice);
+            return (Control)row;
+        });
+
         return Look.Stack(24,
             Field("Which days do you work?", chips),
             Field("How many hours?",
@@ -245,7 +253,8 @@ internal sealed class SetupView : UserControl
                 Look.Side(Choice("OwnSame", "After my standard hours", !_ownDiffers, () => { _ownDiffers = false; TakeHours(_setup.Weekdays); Build("OwnSame"); }),
                     Choice("OwnPerDay", "Different per day", _ownDiffers, () => { if (!_ownDiffers) _own = [.. _standard]; _ownDiffers = true; TakeHours(_setup.Weekdays); Build("Own" + days[0]); })),
                 _ownDiffers ? PerDay("Own", _own, () => { }) : null),
-            Field("Public holidays", Hint("The 13 public holidays of Austria are free."), states).With(own));
+            Field("Public holidays", Hint("The 13 public holidays of Austria are free."), states).With(own),
+            Field("24 and 31 December", Hint("Many employers give half of these days or all of them."), Look.Stack(6, eves)));
     }
 
     /// <summary>The same share for every day, also for those that are not worked now.</summary>

@@ -356,14 +356,21 @@ internal sealed class Calendar : Panel
                 var title = Write(date.ToString(box.Width < 150 ? "ddd d" : "dddd d", CultureInfo.InvariantCulture), 15, C(today ? "Hot" : "Ink"), FontWeight.Bold, box.Width - (goal > 0 && box.Width > 95 ? 34 : 0));
                 g.DrawText(title, new(box.X + 2, 4));
                 var worked = Tracker.Worked(date);
-                var below = Tracker.Goals.HolidayOn(date)?.Name ?? (Tracker.AbsenceOn(date) is { } off ? Words.DayOff(off) + (worked > 0 ? ", " + Duration(worked) : "") : worked > 0 || (goal > 0 && date <= Tracker.Today) ? $"{Duration(worked)}{(goal > 0 ? " of " + Duration(goal) : "")}" : goal > 0 ? $"goal {Duration(goal)}" : "");
-                g.DrawText(Write(below, 13, C("Dim"), FontWeight.Normal, box.Width), new(box.X + 2, 25));
+                var (style, half) = (DayStyle.Of(Tracker, date), Tracker.Goals.IsHalfHoliday(date));
+                var mark = style ?? (Tracker.Goals.HolidayOn(date) is not null ? ("Holiday", DayStyle.HolidayIcon) : ((string, string)?)null);
+                var below = Tracker.Goals.HolidayOn(date) is { } holiday ? holiday.Name + (half ? " ½" : "") + (Tracker.AbsenceOn(date) is { } h && half ? ", " + Words.DayOff(h) : "") : (Tracker.AbsenceOn(date) is { } off ? Words.DayOff(off) + (worked > 0 ? ", " + Duration(worked) : "") : worked > 0 || (goal > 0 && date <= Tracker.Today) ? $"{Duration(worked)}{(goal > 0 ? " of " + Duration(goal) : "")}" : goal > 0 ? $"goal {Duration(goal)}" : "");
+                var indent = mark is null ? 0 : 19;
+                if (mark is { } sign)
+                    DrawIcon(g, sign.Item2, new(box.X + 2, 26), 14, new Pen(C(sign.Item1), 1.8));
+                g.DrawText(Write(below, 13, C(mark?.Item1 ?? "Dim"), mark is null ? FontWeight.Normal : FontWeight.SemiBold, box.Width - indent), new(box.X + 2 + indent, 25));
                 if (goal > 0 && box.Width > 95)
                     DrawSun(g, new(box.Right - 18, 22), Math.Min(1, worked / (double)goal), C);
 
                 using (g.PushOpacity(future ? 0.45 : 1))
                 {
-                    g.DrawRectangle(C(Tracker.IsScenario ? "Plan" : "Side"), null, new RoundedRect(box, 8));
+                    g.DrawRectangle(C(style is { } st ? st.Color + "Bg" : Tracker.IsScenario ? "Plan" : "Side"), null, new RoundedRect(box, 8));
+                    if (style is not null)
+                        DrawStripes(g, box, new Pen(C(style.Value.Color), 1));
                     for (var m = first + 60; m < last; m += 60)
                         g.DrawLine(line, new(box.X, Math.Floor(Y(m)) + .5), new(box.Right, Math.Floor(Y(m)) + .5));
                 }
@@ -397,6 +404,22 @@ internal sealed class Calendar : Panel
                     g.DrawText(label, new(ghost.X + 6, ghost.Height > 22 ? ghost.Y + 3 : ghost.Y - label.Height - 2));
                 }
             }
+        }
+
+        /// <summary>An icon from a 24 × 24 grid.</summary>
+        private static void DrawIcon(DrawingContext g, string data, Point at, double size, Pen pen)
+        {
+            using var _ = g.PushTransform(Matrix.CreateScale(size / 24, size / 24) * Matrix.CreateTranslation(at.X, at.Y));
+            g.DrawGeometry(null, new Pen(pen.Brush, pen.Thickness * 24 / size, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round), Geometry.Parse(data));
+        }
+
+        /// <summary>Faint diagonal stripes, so a day off reads as taken out of the week.</summary>
+        private static void DrawStripes(DrawingContext g, Rect box, Pen pen)
+        {
+            using var _ = g.PushClip(new RoundedRect(box, 8));
+            using var __ = g.PushOpacity(.14);
+            for (var x = box.X - box.Height; x < box.Right; x += 14)
+                g.DrawLine(pen, new(x, box.Bottom), new(x + box.Height, box.Y));
         }
 
         private void DrawBlock(DrawingContext g, Rect box, Segment s, Func<string, IBrush> C)
