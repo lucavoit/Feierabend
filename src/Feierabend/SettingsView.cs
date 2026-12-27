@@ -66,7 +66,7 @@ internal sealed class SettingsView : UserControl
             Title("Timer in the taskbar"), Check("TaskbarOn", "Show the running time in the taskbar", tracker.TaskbarOn, on => tracker.SetTaskbar(on, tracker.TaskbarLayout)), bar,
             Title("Mini timer"), Look.Label("Opens when you click the time in the taskbar or the tray icon. Switched off, a click opens this window.", 14, color: "Dim"),
             Check("MiniOn", "Use the mini timer", tracker.MiniOn, on => tracker.SetMini(on, tracker.MiniLayout)), mini,
-            Title("Export interface"), Look.Label("Lets other programs on this computer read your times, such as a helper that enters them somewhere else. It works like the API of Toggl.", 14, color: "Dim"), Interface(api),
+            Title("Export interface"), Look.Label("Lets other programs on this computer read your times, such as a helper that enters them somewhere else.", 14, color: "Dim"), Interface(api),
             Title("Move over from Toggl"), import,
             Title("Everything else"), remind, autostart,
             Look.Label("Austrian public holidays have no goal.", color: "Dim"),
@@ -133,7 +133,7 @@ internal sealed class SettingsView : UserControl
             return body;
         if (api.Problem is { } problem)
             body.Children.Add(Look.Label(problem, 14, FontWeight.SemiBold, "Hot"));
-        var address = new TextBox { Name = "ApiAddress", Text = $"http://127.0.0.1:{(api.Port == 0 ? ApiServer.DefaultPort : api.Port)}{ApiServer.BasePath}", IsReadOnly = true, Width = 320, HorizontalAlignment = HorizontalAlignment.Left }.Say("Address");
+        var address = new TextBox { Name = "ApiAddress", Text = $"http://127.0.0.1:{(api.Port == 0 ? ApiServer.DefaultPort : api.Port)}", IsReadOnly = true, Width = 320, HorizontalAlignment = HorizontalAlignment.Left }.Say("Address");
         var key = new TextBox { Name = "ApiKey", Text = api.Key, IsReadOnly = true, PasswordChar = '•', Width = 320 }.Say("Key");
         Button copy = null!;
         copy = Look.Button("CopyKey", "Copy key", async () =>

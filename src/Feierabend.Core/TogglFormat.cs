@@ -5,7 +5,7 @@ using System.Text.Json;
 namespace Feierabend.Core;
 
 /// <summary>
-/// Days, entries and projects in the shape of the Toggl Track API v9, so that a program written for Toggl can read them.
+/// Days, entries and projects with the field names of the Toggl Track API, so that a program written for Toggl needs few changes.
 /// Fields Toggl doesn't have: cost_centre, and everything about days and breaks.
 /// </summary>
 public sealed class TogglFormat(Tracker tracker, Exporter exporter)
@@ -28,19 +28,15 @@ public sealed class TogglFormat(Tracker tracker, Exporter exporter)
 
     public sealed record DayOut(string Date, string Start, string Stop, long Duration, IReadOnlyList<Entry> TimeEntries, IReadOnlyList<Pause> Breaks, IReadOnlyList<Total> Totals, string Revision, string Status);
 
-    public object Me() => new { Id = User, DefaultWorkspaceId = Workspace, Fullname = "Feierabend", Timezone = Zone(), BeginningOfWeek = 1 };
-
-    public object Workspaces() => new[] { new { Id = Workspace, Name = "Feierabend" } };
-
-    public object Projects(bool archivedToo) => tracker.Projects.Where(p => archivedToo || !p.Archived)
+    public object Projects() => tracker.Projects
         .Select(p => new { Id = ProjectId(p.Id), WorkspaceId = Workspace, p.Name, p.Color, Active = !p.Archived, CostCentre = p.CostCentreOn(tracker.Today) }).ToList();
 
-    /// <summary>The entries that start in the period, newest first like in Toggl. General time is an entry too.</summary>
-    public IReadOnlyList<Entry> Entries(DateTime from, DateTime before)
+    /// <summary>The entries of a period, newest first like in Toggl. General time is an entry too.</summary>
+    public IReadOnlyList<Entry> Entries(DateOnly from, DateOnly to)
     {
         var result = new List<Entry>();
-        for (var date = Max(DateOnly.FromDateTime(from), tracker.Today.AddYears(-10)); date <= tracker.Today && date.ToDateTime(TimeOnly.MinValue) < before; date = date.AddDays(1))
-            result.AddRange(EntriesOn(date).Where(e => date.ToDateTime(TimeOnly.MinValue).AddMinutes(e.From) is var start && start >= from && start < before).Select(e => e.Entry));
+        for (var date = from; date <= to && date <= tracker.Today; date = date.AddDays(1))
+            result.AddRange(EntriesOn(date).Select(e => e.Entry));
         result.Reverse();
         return result;
     }
@@ -64,7 +60,7 @@ public sealed class TogglFormat(Tracker tracker, Exporter exporter)
     });
 
     /// <summary>Finished days with their breaks as a list of their own, and totals per project with the chosen rounding.</summary>
-    public IReadOnlyList<DayOut> Days(DateOnly from, DateOnly before) => [.. exporter.Days(from, before.AddDays(-1)).Select(d =>
+    public IReadOnlyList<DayOut> Days(DateOnly from, DateOnly to) => [.. exporter.Days(from, to).Select(d =>
     {
         var day = tracker[d.Date];
         var breaks = day.Segments(day.Left!.Value).Where(s => s.Project == Project.Break).Select(s => new Pause(Id(d.Date, s), Utc(d.Date, s.From), Ending(d.Date, s).Stop, s.Minutes * 60L));
@@ -72,7 +68,7 @@ public sealed class TogglFormat(Tracker tracker, Exporter exporter)
             [.. d.Entries.Select(e => new Total(ProjectId(e.Project.Id), e.Project.Name, e.CostCentre, e.Minutes * 60L))], d.Revision, d.Status.ToString().ToLowerInvariant());
     })];
 
-    public string DaysAsJson(DateOnly from, DateOnly before) => JsonSerializer.Serialize(Days(from, before), Json);
+    public string DaysAsJson(DateOnly from, DateOnly to) => JsonSerializer.Serialize(Days(from, to), Json);
 
     /// <summary>A running entry has no stop and a duration of -1, like in Toggl.</summary>
     private (string? Stop, long Duration) Ending(DateOnly date, Segment s) => s.Running ? (null, -1) : (Utc(date, s.To), s.Minutes * 60L);
@@ -88,7 +84,5 @@ public sealed class TogglFormat(Tracker tracker, Exporter exporter)
         return TimeZoneInfo.ConvertTimeToUtc(local, tracker.Zone).ToString("yyyy-MM-dd'T'HH:mm:ss'+00:00'", CultureInfo.InvariantCulture);
     }
 
-    private string Zone() => TimeZoneInfo.TryConvertWindowsIdToIanaId(tracker.Zone.Id, out var name) ? name : tracker.Zone.Id;
     private static string Text(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-    private static DateOnly Max(DateOnly a, DateOnly b) => a > b ? a : b;
 }

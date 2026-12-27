@@ -112,7 +112,7 @@ internal sealed class ExportView : UserControl
         var name = $"feierabend-{Date(from, "yyyy-MM-dd")}-{Date(to, "yyyy-MM-dd")}";
         body.Children.Add(Look.Side(
             Look.Button("SaveCsv", "Save for Excel", () => Save(name + ".csv", "Table", Exporter.ToCsv(days, CultureInfo.CurrentCulture), true), true),
-            Look.Button("SaveJson", "Save as JSON", () => Save(name + ".json", "JSON", new TogglFormat(tracker, exporter).DaysAsJson(from, to.AddDays(1)), false)),
+            Look.Button("SaveJson", "Save as JSON", () => Save(name + ".json", "JSON", new TogglFormat(tracker, exporter).DaysAsJson(from, to), false)),
             mark));
         body.Children.Add(sum);
         body.Children.Add(Look.Label("Other programs can also read these days directly. Switch that on in the settings.", 14, color: "Dim"));
