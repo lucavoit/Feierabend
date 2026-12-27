@@ -300,7 +300,7 @@ internal sealed class SettingsView : UserControl
         (show.HorizontalAlignment, show.IsVisible) = (HorizontalAlignment.Left, _tracker.Preferences.Liveliness != Liveliness.Off);
         var again = Look.Button("SetUpAgain", T("Go through it again", "Noch einmal durchgehen"), setUp);
         again.HorizontalAlignment = HorizontalAlignment.Left;
-        return ($"Feierabend {typeof(Program).Assembly.GetName().Version?.ToString(3)}",
+        return ($"Feierabend {Program.Version.ToString(3)}",
         [
             Setting(T("Language", "Sprache"), languages), Setting(T("Colours", "Farben"), themes), autostart,
             Title(T("Small rewards", "Kleine Belohnungen")), Hint(T("A little sunset when you clock out, and a short note when you reach your goal, get back into the plus, clock in or finish your break.", "Ein kleiner Sonnenuntergang beim Ausstempeln und ein kurzer Hinweis, wenn du dein Ziel erreichst, wieder ins Plus kommst, einstempelst oder deine Pause beendest.")),

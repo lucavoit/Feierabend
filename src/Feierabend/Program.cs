@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO.Pipes;
+using System.Text;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Threading;
@@ -12,7 +13,10 @@ internal static class Program
     public const string TrayOnly = "--tray";
     /// <summary>What the installer starts. The first time it opens the window, after an update only the tray icon.</summary>
     private const string Installed = "--installed", Uninstall = "--uninstall";
-    private const string PipeName = "Feierabend.Show";
+    private const string PipeName = "Feierabend.Show", Leaving = "leaving";
+
+    /// <summary>The version typed into the Release workflow, which hands it to the build.</summary>
+    public static Version Version { get; } = typeof(Program).Assembly.GetName().Version ?? new();
 
     /// <summary>FEIERABEND_DATA points the app at another folder, for trying things out.</summary>
     public static string DataFolder { get; } = Environment.GetEnvironmentVariable("FEIERABEND_DATA") is { Length: > 0 } folder
@@ -45,11 +49,8 @@ internal static class Program
             return 0;
         }
         using var single = new Mutex(true, @"Local\Feierabend", out var first);
-        if (!first)
-        {
-            ShowRunningApp();
+        if (!first && !(RunningAppLeaves() && TakeOver(single)))
             return 0;
-        }
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log(e.ExceptionObject);
 #pragma warning disable AVALONIA_X11_CSD // The title bar needs it on Linux. Without it the window has the normal one of the desktop.
         return AppBuilder.Configure<App>().UsePlatformDetect().With(new X11PlatformOptions { EnableDrawnDecorations = true }).StartWithClassicDesktopLifetime(args, ShutdownMode.OnExplicitShutdown);
@@ -62,29 +63,75 @@ internal static class Program
         File.AppendAllText(Path.Combine(DataFolder, "error.log"), $"{DateTime.Now:s} {error}\n");
     }
 
-    /// <summary>The app runs once per user. Starting it again opens the window of the one that runs.</summary>
-    private static void ShowRunningApp()
+    /// <summary>The app runs once per user. Starting it again opens the window of the one that runs, unless this one is newer:
+    /// installing a Flatpak leaves the old version running, so that one quits and this one takes its place.</summary>
+    private static bool RunningAppLeaves()
     {
         try
         {
-            using var pipe = new NamedPipeClientStream(".", PipeName, PipeDirection.Out, PipeOptions.CurrentUserOnly);
+            using var pipe = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut, PipeOptions.CurrentUserOnly | PipeOptions.Asynchronous);
             pipe.Connect(2000);
+            using var patience = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            return Ask(pipe, Version, patience.Token).GetAwaiter().GetResult();
         }
-        catch (Exception e) when (e is TimeoutException or IOException or UnauthorizedAccessException)
+        catch (Exception e) when (e is TimeoutException or IOException or UnauthorizedAccessException or OperationCanceledException)
         {
             Log(e);
+            return false;
         }
     }
 
-    public static async Task ListenForSecondStart(Action show)
+    private static bool TakeOver(Mutex single)
+    {
+        try
+        {
+            return single.WaitOne(TimeSpan.FromSeconds(10));
+        }
+        catch (AbandonedMutexException)
+        {
+            return true; // the old one ended without letting go of it, and now it is ours
+        }
+    }
+
+    /// <summary>The second start says its version. True if the running app quits for it. Versions up to 1.1.0 don't answer.</summary>
+    internal static async Task<bool> Ask(Stream pipe, Version mine, CancellationToken stop)
+    {
+        await pipe.WriteAsync(Encoding.UTF8.GetBytes($"{mine}\n"), stop).ConfigureAwait(false);
+        using var reader = new StreamReader(pipe, leaveOpen: true);
+        return await reader.ReadLineAsync(stop).ConfigureAwait(false) == Leaving;
+    }
+
+    /// <summary>The running app's side of <see cref="Ask"/>. True if the other one is newer, so this one has to quit.</summary>
+    internal static async Task<bool> Answer(Stream pipe, Version mine, CancellationToken stop)
+    {
+        using var reader = new StreamReader(pipe, leaveOpen: true);
+        if (!Version.TryParse(await reader.ReadLineAsync(stop).ConfigureAwait(false), out var other) || other <= mine)
+            return false;
+        await pipe.WriteAsync(Encoding.UTF8.GetBytes($"{Leaving}\n"), stop).ConfigureAwait(false);
+        return true;
+    }
+
+    public static async Task ListenForSecondStart(Action show, Action quit)
     {
         while (true)
         {
             try
             {
-                using var pipe = new NamedPipeServerStream(PipeName, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+                using var pipe = new NamedPipeServerStream(PipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
                 await pipe.WaitForConnectionAsync().ConfigureAwait(false);
-                Dispatcher.UIThread.Post(show);
+                var leave = false;
+                try
+                {
+                    using var patience = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                    leave = await Answer(pipe, Version, patience.Token).ConfigureAwait(false);
+                }
+                catch (Exception e) when (e is IOException or OperationCanceledException)
+                {
+                    // An older version only connects and says nothing. It wants the window too.
+                }
+                Dispatcher.UIThread.Post(leave ? quit : show);
+                if (leave)
+                    return;
             }
             catch (IOException e)
             {
