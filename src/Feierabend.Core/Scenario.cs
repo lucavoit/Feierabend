@@ -1,0 +1,77 @@
+namespace Feierabend.Core;
+
+/// <summary>What a scenario comes to. Days that are left empty count with the own goal, but only for the balance.</summary>
+public sealed record Outlook(int Worked, int Standard, DateOnly WeekEnd, int LeftInWeek, int BalanceAfterWeek, DateOnly MonthEnd, int LeftInMonth, int BalanceAfterMonth);
+
+public sealed partial class Tracker
+{
+    /// <summary>A copy to try things out in. Days to come can be changed, too, and nothing reaches the real data.</summary>
+    public bool IsScenario { get; private init; }
+
+    /// <summary>A copy of everything, in memory. A running day is filled up until Feierabend. Dispose of the store when done.</summary>
+    public (Tracker Tracker, Store Store) Scenario()
+    {
+        var store = _store.Copy();
+        var copy = new Tracker(store, _time) { IsScenario = true, _start = StartingPoint };
+        if (this[Today].IsOpen)
+        {
+            var (now, end) = (Now, Math.Min(Math.Max(Now, Feierabend), Day.Length));
+            var project = Running ?? BeforeBreak(this[Today]);
+            var pause = Worked(Today) < OwnOn(Today) ? Math.Min(Goals.MissingBreak(OwnOn(Today), Breaks(Today)), end - now) : 0;
+            var day = this[Today].Clone();
+            End(day, now);
+            if (end > now)
+                day.Put(project, now, end);
+            if (pause > 0 && now + pause < end)
+                day.Put(Project.Break, now, now + pause);
+            day.Tidy();
+            copy._days[Today] = day;
+            store.SaveDays(day);
+        }
+        return (copy, store);
+    }
+
+    /// <summary>Draws the own goal into the empty days from today on. Returns how many days that were.</summary>
+    public int FillWithGoals(IEnumerable<DateOnly> dates)
+    {
+        var empty = dates.Where(d => d >= Today && OwnOn(d) > 0 && this[d].IsEmpty).ToList();
+        if (empty.Count == 0)
+            return 0;
+        Try("Empty days filled", [.. empty], () =>
+        {
+            foreach (var date in empty)
+            {
+                var (goal, from) = (OwnOn(date), 8 * 60);
+                var pause = Goals.MissingBreak(goal, 0);
+                _days[date].Put(Project.General, from, Math.Min(from + goal + pause, Day.Length));
+                if (pause > 0)
+                    _days[date].Put(Project.Break, 12 * 60, 12 * 60 + pause);
+            }
+            return true;
+        });
+        return empty.Count;
+    }
+
+    /// <summary>A scenario takes the break that is needed after 6 hours by itself.</summary>
+    private void TakeBreak(Day day)
+    {
+        var missing = Goals.MissingBreak(day.Worked(day.LastKnown), day.Breaks(day.LastKnown));
+        if (missing == 0 || day.Came is not { } came || day.Left is not { } left)
+            return;
+        var from = came < 12 * 60 && left >= 12 * 60 + missing ? 12 * 60 : (came + left) / 2;
+        day.Put(Project.Break, from, from + missing);
+    }
+
+    /// <summary>For the week that starts on <paramref name="monday"/>, and the month most of it is in.</summary>
+    public Outlook LookAhead(DateOnly monday)
+    {
+        var (sunday, start) = (monday.AddDays(6), StartingPoint.Date);
+        var month = new DateOnly(monday.AddDays(3).Year, monday.AddDays(3).Month, 1);
+        var monthEnd = month.AddMonths(1).AddDays(-1);
+        static IEnumerable<DateOnly> Days(DateOnly from, DateOnly to) => Enumerable.Range(0, Math.Max(0, to.DayNumber - from.DayNumber + 1)).Select(from.AddDays);
+        int Left(DateOnly from, DateOnly to) => Days(from < start ? start : from, to).Sum(d => ContractOn(d) - Worked(d));
+        int BalanceOn(DateOnly to) => to < Today ? BalancePerDay(to).Select(d => d.Balance).LastOrDefault(StartingPoint.Balance)
+            : UntilYesterday + Days(Today < start ? start : Today, to).Sum(d => (this[d].IsEmpty ? OwnOn(d) : Worked(d)) - ContractOn(d) + CorrectionsOn(d));
+        return new(Days(monday, sunday).Sum(Worked), Days(monday, sunday).Sum(ContractOn), sunday, Left(monday, sunday), BalanceOn(sunday), monthEnd, Left(month, monthEnd), BalanceOn(monthEnd));
+    }
+}

@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="src/Feierabend.Core/Feierabend.Core.csproj" />
+  <Project Path="src/Feierabend/Feierabend.csproj" />
+  <Project Path="tests/Feierabend.Tests/Feierabend.Tests.csproj" />
+</Solution>

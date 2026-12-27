@@ -1,0 +1,509 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Styling;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Feierabend.Core;
+
+namespace Feierabend.Tests;
+
+public static class HeadlessApp
+{
+    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>().UseSkia().UseHeadless(new() { UseHeadlessDrawing = false });
+}
+
+/// <summary>Clicks through the real windows. With FEIERABEND_SHOTS set to a folder, it also saves pictures there.</summary>
+public sealed class WindowTests
+{
+    private static readonly HeadlessUnitTestSession Session = HeadlessUnitTestSession.StartNew(typeof(HeadlessApp));
+    private static readonly DateOnly Today = TestTracker.Thursday, Monday = Today.AddDays(-3);
+
+    /// <summary>Thursday, 14:20: four days with made-up projects, the last one still running.</summary>
+    private static TestTracker Example()
+    {
+        var t = new TestTracker();
+        var (a, b, c) = (t.Tracker.AddProject("Webshop relaunch", Look.Palette[0], "4711"), t.Tracker.AddProject("Customer portal", Look.Palette[1], "4820"), t.Tracker.AddProject("Support", Look.Palette[2], null));
+        t.Tracker.SetGoals(new(462, [525, 510, 480, 465, 330]));
+        void Draw(int day, int project, int from, int to) => Assert.Null(t.Tracker.Draw(Monday.AddDays(day), project, from, to));
+        t.At("20:00", -1);
+        Draw(0, a, 480, 720); Draw(0, b, 755, 930); Draw(0, 0, 930, 1010);
+        Draw(1, c, 485, 600); Draw(1, a, 600, 990);
+        Draw(2, b, 470, 720); Draw(2, b, 750, 840); Draw(2, 0, 840, 950);
+        t.At("08:05"); t.Tracker.ClockIn();
+        t.At("08:20"); t.Tracker.Start(a);
+        t.At("10:45"); t.Tracker.Start(b);
+        t.At("12:00"); t.Tracker.StartBreak();
+        t.At("12:30"); t.Tracker.EndBreak();
+        t.At("13:05"); t.Tracker.Start(a);
+        t.At("14:20:12");
+        return t;
+    }
+
+    private static Task On(Action<TestTracker> test) => Session.Dispatch(() =>
+    {
+        using var t = Example();
+        test(t);
+    }, CancellationToken.None);
+
+    private static void Settle()
+    {
+        for (var i = 0; i < 3; i++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        }
+    }
+
+    private static T Find<T>(Visual root, string name) where T : Control
+    {
+        Settle();
+        return TopLevel.GetTopLevel(root)!.GetVisualDescendants().OfType<T>().FirstOrDefault(c => c.Name == name) ?? throw new InvalidOperationException("No " + name);
+    }
+
+    private static T InPopup<T>(string name) where T : Control
+    {
+        Settle();
+        var body = BlockEditor.Current?.Content as Control ?? throw new InvalidOperationException("No popup is open");
+        return body.GetVisualDescendants().OfType<T>().FirstOrDefault(c => c.Name == name) ?? throw new InvalidOperationException("No " + name + " in the popup");
+    }
+
+    private static void Click(Button b)
+    {
+        b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Settle();
+    }
+
+    private static MainWindow Open(TestTracker t, string page)
+    {
+        var exporter = new Exporter(t.Tracker, t.Store);
+        var w = new MainWindow(t.Tracker, exporter, new ApiServer(t.Tracker, exporter, t.Store, f => Task.FromResult(f())));
+        w.Show();
+        w.Go(page);
+        Settle();
+        return w;
+    }
+
+    private static void Drag(Window w, Point from, Point to)
+    {
+        w.MouseMove(from);
+        w.MouseDown(from, MouseButton.Left);
+        w.MouseMove(new((from.X + to.X) / 2, (from.Y + to.Y) / 2));
+        w.MouseMove(to);
+        w.MouseUp(to, MouseButton.Left);
+        Settle();
+    }
+
+    private static Point At(Window w, int day, int minute)
+    {
+        var face = Find<Calendar.Face>(w, "Calendar");
+        return face.TranslatePoint(new(face.Column(day).Center.X, face.Y(minute)), w)!.Value;
+    }
+
+    private static void Shot(Window w, string name)
+    {
+        if (Environment.GetEnvironmentVariable("FEIERABEND_SHOTS") is not { Length: > 0 } folder)
+            return;
+        Settle();
+        Directory.CreateDirectory(folder);
+        w.CaptureRenderedFrame()!.Save(Path.Combine(folder, name + ".png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+    }
+
+    [Fact]
+    public Task The_taskbar_timer_shows_what_is_running() => On(t =>
+    {
+        var clicked = 0;
+        var bar = new TaskbarTimer(t.Tracker, () => clicked++);
+        string Texts() { Settle(); return string.Join("|", bar.GetVisualDescendants().OfType<TextBlock>().Select(b => b.Text)); }
+        bar.Build();
+        bar.Show();
+        Assert.Equal("Webshop relaunch|1:15|:12|Feierabend|16:20", Texts());
+        Shot(bar, "taskbar");
+        t.At("14:20:13");
+        bar.Tick();
+        Assert.Equal("Webshop relaunch|1:15|:13|Feierabend|16:20", Texts());
+        t.Tracker.SetTaskbar(true, TaskbarLayout.Balance);
+        bar.Build();
+        Assert.Equal("Webshop relaunch|1:15|:13|Feierabend|16:20|Balance|−0:53", Texts());
+        Shot(bar, "taskbar-balance");
+        t.Tracker.SetTaskbar(true, TaskbarLayout.Small);
+        bar.Build();
+        Assert.Equal("1:15", Texts());
+        t.At("14:21:13");
+        bar.Tick();
+        Assert.Equal("1:16", Texts());
+        t.At("14:20:13");
+        t.Tracker.SetTaskbar(true, TaskbarLayout.Time);
+        t.Tracker.StartBreak();
+        bar.Build();
+        Assert.Equal("On a break|0:00|:00", Texts());
+        t.Tracker.ClockOut();
+        bar.Build();
+        Assert.Equal("Feierabend!|5:45 worked", Texts());
+        Click(Find<Button>(bar, "Taskbar"));
+        Assert.Equal(1, clicked);
+        Assert.Equal(TaskbarLayout.Time, new Tracker(t.Store).TaskbarLayout); // it is remembered
+        bar.Close();
+    });
+
+    /// <summary>Writes the example week for the test on the desktop (.github/scripts/desktop-test.ps1) when that asks for it.</summary>
+    [Fact]
+    public void Example_for_the_desktop_test()
+    {
+        if (Environment.GetEnvironmentVariable("FEIERABEND_EXAMPLE") is not { Length: > 0 } folder)
+            return;
+        using var t = Example();
+        t.Tracker.SaveProject(t.Tracker.Find(3) with { CostCentres = [new(new(2000, 1, 1), "2300")] });
+        t.Tracker.SaveProject(t.Tracker.Find(0) with { CostCentres = [new(new(2000, 1, 1), "1000")] });
+        t.Tracker.SetStart(new(new(2027, 1, 4), 390, 25));
+        t.Tracker.SetAbsence(new(2027, 1, 4), new(2027, 1, 8), new(AbsenceKind.Vacation, false));
+        t.Tracker.SetAbsence(new(2027, 1, 22), new(2027, 1, 22), new(AbsenceKind.Vacation, false));
+        t.Tracker.SetAbsence(new(2027, 1, 29), new(2027, 1, 29), new(AbsenceKind.Vacation, true));
+        t.Store.SaveSetting("api", "1");
+        t.Store.SaveSetting("api-key", "desktop-test");
+        t.Store.Dispose();
+        Directory.CreateDirectory(folder);
+        File.Copy(t.File, Path.Combine(folder, "feierabend.db"), true);
+    }
+
+    [Fact]
+    public Task Today_shows_when_it_is_time_to_go() => On(t =>
+    {
+        var w = Open(t, "Today");
+        Assert.Equal("Feierabend at 16:20", Find<TextBlock>(w, "Headline").Text);
+        Shot(w, "today");
+        Click(Find<Button>(w, "Start_3"));
+        Assert.Equal(3, t.Tracker.Running);
+        Click(Find<Button>(w, "Break"));
+        Assert.Equal(Status.OnBreak, t.Tracker.Status);
+        Click(Find<Button>(w, "Undo"));
+        Click(Find<Button>(w, "ClockOut"));
+        Assert.Equal("Feierabend!", Find<TextBlock>(w, "Headline").Text);
+        w.Close();
+    });
+
+    [Fact]
+    public Task Entries_are_drawn_moved_and_resized_with_the_mouse() => On(t =>
+    {
+        var w = Open(t, "Week");
+        var peer = Avalonia.Automation.Peers.ControlAutomationPeer.CreatePeerForElement(Find<Calendar.Face>(w, "Calendar"));
+        Assert.Equal(("Entries of the week", true), (peer.GetName(), peer.IsControlElement())); // for screen readers
+        Drag(w, At(w, 0, 17 * 60), At(w, 0, 18 * 60 + 30));
+        Assert.EndsWith("16:50-17:00 break, 17:00-18:30 Webshop relaunch", t.Show(Monday));
+        Shot(w, "week");
+        Click(InPopup<Button>("Pick_3"));
+        Assert.EndsWith("17:00-18:30 Support", t.Show(Monday));
+
+        Drag(w, At(w, 0, 17 * 60 + 45), At(w, 2, 18 * 60 + 45)); // to Wednesday, an hour later
+        Assert.EndsWith("15:50-18:00 break, 18:00-19:30 Support", t.Show(Monday.AddDays(2)));
+        Drag(w, At(w, 2, 19 * 60 + 28), At(w, 2, 20 * 60)); // its lower edge
+        Assert.EndsWith("18:00-20:00 Support", t.Show(Monday.AddDays(2)));
+        w.KeyPress(Key.Z, RawInputModifiers.Control, PhysicalKey.Z, "z");
+        Settle();
+        Assert.EndsWith("18:00-19:30 Support", t.Show(Monday.AddDays(2)));
+
+        Drag(w, At(w, 0, 16 * 60), At(w, 0, 16 * 60 + 30)); // on General time a new entry is drawn
+        Assert.Contains("15:30-16:00 G, 16:00-16:30 Support, 16:30-16:50 G", t.Show(Monday));
+        w.Close();
+    });
+
+    [Fact]
+    public Task Nothing_can_be_drawn_into_the_future() => On(t =>
+    {
+        var w = Open(t, "Week");
+        Drag(w, At(w, 4, 9 * 60), At(w, 4, 11 * 60));
+        Assert.Equal("", t.Show(Today.AddDays(1)));
+        Drag(w, At(w, 3, 15 * 60), At(w, 3, 17 * 60));
+        Assert.EndsWith("13:05- Webshop relaunch", t.Show());
+        w.Close();
+    });
+
+    [Fact]
+    public Task Times_can_be_typed_and_blocks_reached_with_the_keyboard() => On(t =>
+    {
+        var w = Open(t, "Week");
+        Find<Calendar.Face>(w, "Calendar").Focus();
+        foreach (var key in new[] { Key.Down, Key.Down, Key.Down, Key.Enter }) // Monday: project, break, project
+            w.KeyPress(key, RawInputModifiers.None, PhysicalKey.None, null);
+        var to = InPopup<TextBox>("EditTo");
+        Assert.Equal("15:30", to.Text);
+        to.Text = "nonsense";
+        Click(InPopup<Button>("EditDone"));
+        Assert.True(InPopup<TextBlock>("EditProblem").IsVisible);
+        to.Text = "1615";
+        Click(InPopup<Button>("EditDone"));
+        Assert.Contains("12:35-16:15 Customer portal, 16:15-16:50 G", t.Show(Monday));
+
+        Click(Find<Button>(w, "AddTime"));
+        InPopup<ComboBox>("NewDay").SelectedIndex = 1;
+        InPopup<TextBox>("NewFrom").Text = "18";
+        InPopup<TextBox>("NewTo").Text = "19:00";
+        Click(InPopup<Button>("Pick_2"));
+        Assert.EndsWith("16:30-18:00 break, 18:00-19:00 Customer portal", t.Show(Monday.AddDays(1)));
+        w.Close();
+    });
+
+    [Fact]
+    public Task The_mini_timer_runs_and_switches() => On(t =>
+    {
+        var opened = false;
+        var mini = new MiniTimer(t.Tracker, () => opened = true);
+        mini.ShowTimer();
+        Shot(mini, "mini");
+        Assert.Equal(["1:15", ":12"], Find<StackPanel>(mini, "MiniTime").Children.OfType<TextBlock>().Select(x => x.Text));
+        t.At("14:20:13"); mini.Tick();
+        Assert.Equal(":13", Find<StackPanel>(mini, "MiniTime").Children.OfType<TextBlock>().Last().Text);
+        Click(Find<Button>(mini, "Mini_2"));
+        Assert.Equal(2, t.Tracker.Running);
+        Click(Find<Button>(mini, "MiniBreak"));
+        Shot(mini, "mini-break");
+        Click(Find<Button>(mini, "MiniMain"));
+        Assert.Equal(2, t.Tracker.Running);
+        Click(Find<Button>(mini, "MiniMain"));
+        Assert.Equal(Status.Done, t.Tracker.Status);
+        Shot(mini, "mini-done");
+        Click(Find<Button>(mini, "MiniOpen"));
+        Assert.True(opened);
+        Assert.False(mini.IsVisible);
+    });
+
+    [Fact]
+    public Task Projects_and_goals_are_edited() => On(t =>
+    {
+        var w = Open(t, "Projects");
+        Find<TextBox>(w, "NewName").Text = "Intranet";
+        Find<TextBox>(w, "NewCode").Text = "5000";
+        Click(Find<Button>(w, "AddProject"));
+        Assert.Equal("5000", t.Tracker.Find(4).CostCentreOn(Monday));
+        Shot(w, "projects");
+        Click(Find<Button>(w, "Project_1"));
+        Find<TextBox>(w, "EditCode").Text = "4712";
+        Shot(w, "project");
+        Click(Find<Button>(w, "SaveProject"));
+        Assert.Equal(("4711", "4712"), (t.Tracker.Find(1).CostCentreOn(Monday), t.Tracker.Find(1).CostCentreOn(Today)));
+        Click(Find<Button>(w, "Project_4"));
+        Click(Find<Button>(w, "ArchiveProject"));
+        Assert.DoesNotContain(t.Tracker.ActiveProjects, p => p.Id == 4);
+
+        w.Go("Settings");
+        Shot(w, "settings");
+        Find<TextBox>(w, "Own4").Focus();
+        Find<TextBox>(w, "Own4").Text = "5";
+        Find<TextBox>(w, "Contract").Focus();
+        Settle();
+        Assert.Equal(300, t.Tracker.Goals.Own[4]);
+        Assert.Equal(462, t.Tracker.Goals.Contract);
+        w.Close();
+    });
+
+    [Fact]
+    public Task Balance_and_vacation_are_on_every_page() => On(t =>
+    {
+        t.Tracker.SetStart(new(Monday, 390, 25));
+        var w = Open(t, "Today");
+        foreach (var page in new[] { "Today", "Week", "Balance", "WhatIf", "Projects", "Export", "Settings" })
+        {
+            w.Go(page);
+            Assert.Equal(("+5:37", "25 days"), (Find<TextBlock>(w, "VitalBalance").Text, Find<TextBlock>(w, "VitalVacation").Text));
+        }
+        w.Go("Settings");
+        t.At("14:21");
+        w.Tick();
+        Assert.Equal("+5:38", Find<TextBlock>(w, "VitalBalance").Text); // it moves while working
+        Find<TextBox>(w, "StartBalance").Focus();
+        t.At("14:22");
+        w.Tick();
+        Assert.Equal("+5:39", Find<TextBlock>(w, "VitalBalance").Text); // also while something is typed
+        Find<TextBox>(w, "StartBalance").Text = "-2:30";
+        Find<TextBox>(w, "StartVacation").Focus();
+        Settle();
+        Assert.Equal(-150, t.Tracker.StartingPoint.Balance);
+        Assert.Equal("−3:21", Find<TextBlock>(w, "VitalBalance").Text);
+        w.Close();
+    });
+
+    private static T InBalancePopup<T>(string name) where T : Control
+    {
+        Settle();
+        return (BalanceView.Current?.Content as Control)!.GetVisualDescendants().OfType<T>().First(c => c.Name == name);
+    }
+
+    [Fact]
+    public Task Days_off_and_corrections_are_added_on_the_balance_page() => On(t =>
+    {
+        t.Tracker.SetStart(new(new(2027, 1, 4), 390, 25));
+        var w = Open(t, "Balance");
+        Click(Find<Button>(w, "AddAbsence"));
+        InBalancePopup<CalendarDatePicker>("AbsenceFrom").SelectedDate = new(2027, 1, 4);
+        InBalancePopup<CalendarDatePicker>("AbsenceTo").SelectedDate = new(2027, 1, 8);
+        Click(InBalancePopup<Button>("AbsenceSave"));
+        Assert.Equal(21, t.Tracker.Vacation.Available); // Epiphany is free anyway
+        Click(Find<Button>(w, "Day_22"));
+        InBalancePopup<CheckBox>("DayHalf").IsChecked = true;
+        Click(InBalancePopup<Button>("DayVacation"));
+        Assert.Equal(new VacationDays(20.5m, 0.5m, 4), t.Tracker.Vacation);
+        Click(Find<Button>(w, "Correct"));
+        InBalancePopup<TextBox>("CorrectionHours").Text = "five";
+        Click(InBalancePopup<Button>("CorrectionSave"));
+        Assert.Empty(t.Tracker.Corrections);
+        InBalancePopup<TextBox>("CorrectionHours").Text = "-1,5";
+        Click(InBalancePopup<Button>("CorrectionSave"));
+        Assert.Equal("+4:07", Find<TextBlock>(w, "BalanceNow").Text);
+        Shot(w, "balance");
+        Click(Find<Button>(w, "RemoveCorrection_1"));
+        Assert.Equal("+5:37", Find<TextBlock>(w, "BalanceNow").Text);
+        Click(Find<Button>(w, "NextMonth"));
+        Click(Find<Button>(w, "PreviousMonth"));
+        Click(Find<Button>(w, "Day_12"));
+        Click(InBalancePopup<Button>("DayTimes"));
+        Assert.Equal(Monday, Find<Calendar.Face>(w, "Calendar").Dates[0]);
+        w.Close();
+    });
+
+    [Fact]
+    public Task A_scenario_is_drawn_into_days_to_come() => On(t =>
+    {
+        t.Tracker.SetStart(new(Monday, 390, 25));
+        var w = Open(t, "WhatIf");
+        string Value(string name) => Find<TextBlock>(w, name).Text!;
+        Assert.Equal(("31:55", "6:35"), (Value("PlanWorked"), Value("PlanLeftWeek")));
+        var balance = Value("PlanBalanceWeek");
+        Drag(w, At(w, 4, 8 * 60), At(w, 4, 16 * 60));
+        BlockEditor.Current!.Hide();
+        Assert.Equal(("39:25", "Done"), (Value("PlanWorked"), Value("PlanLeftWeek")));
+        Assert.NotEqual(balance, Value("PlanBalanceWeek"));
+        Shot(w, "whatif");
+        t.At("14:30");
+        w.Tick();
+        Assert.Equal("39:25", Value("PlanWorked")); // what was drawn stays
+        w.Go("Today");
+        w.Go("WhatIf");
+        Assert.Equal("39:25", Value("PlanWorked"));
+        w.KeyPress(Key.Z, RawInputModifiers.Control, PhysicalKey.Z, "z");
+        Assert.Equal(balance, Value("PlanBalanceWeek"));
+        Click(Find<Button>(w, "PlanNext"));
+        Click(Find<Button>(w, "FillGoals"));
+        Assert.Equal("38:30", Value("PlanWorked"));
+        Click(Find<Button>(w, "StartOver"));
+        Assert.Equal("0:00", Value("PlanWorked"));
+        Assert.True(t.Tracker[Today.AddDays(1)].IsEmpty);
+        w.Close();
+    });
+
+    [Fact]
+    public Task Timers_have_layouts_and_new_standard_hours_ask_from_when() => On(t =>
+    {
+        var w = Open(t, "Settings");
+        Click(Find<Button>(w, "Taskbar_Small"));
+        Click(Find<Button>(w, "Mini_Medium"));
+        Find<CheckBox>(w, "TaskbarOn").IsChecked = false;
+        Settle();
+        Assert.Equal((false, TaskbarLayout.Small, true, MiniLayout.Medium), (t.Tracker.TaskbarOn, t.Tracker.TaskbarLayout, t.Tracker.MiniOn, t.Tracker.MiniLayout));
+        var heights = new List<double>();
+        foreach (var layout in Enum.GetValues<MiniLayout>())
+        {
+            t.Tracker.SetMini(true, layout);
+            var mini = new MiniTimer(t.Tracker, () => { });
+            mini.ShowTimer();
+            Settle();
+            heights.Add(mini.Bounds.Height);
+            Shot(mini, "mini-" + layout);
+            mini.Hide();
+        }
+        Assert.True(heights[0] < heights[1] && heights[1] < heights[2]);
+
+        Find<TextBox>(w, "Contract").Focus();
+        Find<TextBox>(w, "Contract").Text = "6";
+        Find<TextBox>(w, "Own0").Focus();
+        Settle();
+        Assert.Equal(462, t.Tracker.Goals.Contract);
+        Shot(w, "settings-top");
+        Click(Find<Button>(w, "ContractFromDay"));
+        Assert.Equal((462, 360), (t.Tracker.ContractOn(Monday), t.Tracker.ContractOn(Today)));
+        w.Close();
+    });
+
+    [Fact]
+    public Task Days_are_handed_over_from_the_export_page() => On(t =>
+    {
+        var w = Open(t, "Export");
+        Assert.Equal("Not sent", Find<TextBlock>(w, "Status_11").Text);
+        Click(Find<Button>(w, "MarkSent"));
+        Assert.Equal("Sent", Find<TextBlock>(w, "Status_11").Text);
+        Assert.Null(t.Tracker.Draw(Monday, 0, 1010, 1040));
+        Assert.Equal("Changed since", Find<TextBlock>(w, "Status_11").Text);
+        Shot(w, "export");
+        Find<ComboBox>(w, "ExportRounding").SelectedIndex = 2;
+        Assert.Equal("Changed since", Find<TextBlock>(w, "Status_12").Text); // 8:25 became 8:30
+        Find<ComboBox>(w, "ExportKind").SelectedIndex = 1;
+        Assert.Equal("Changed since", Find<TextBlock>(w, "Status_12").Text);
+        Click(Find<Button>(w, "ExportPrevious"));
+        Assert.Throws<InvalidOperationException>(() => Find<Button>(w, "MarkSent"));
+
+        w.Go("Settings");
+        Find<CheckBox>(w, "Api").IsChecked = true;
+        var key = Find<TextBox>(w, "ApiKey").Text;
+        Click(Find<Button>(w, "NewKey"));
+        Assert.NotEqual(key, Find<TextBox>(w, "ApiKey").Text);
+        Shot(w, "settings");
+        Find<CheckBox>(w, "Api").IsChecked = false;
+        w.Close();
+    });
+
+    private sealed class NoToggl : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.Forbidden) { Content = new StringContent("") });
+    }
+
+    [Fact]
+    public Task A_wrong_Toggl_token_is_explained() => On(t =>
+    {
+        var w = new ImportWindow(t.Tracker, new NoToggl());
+        w.Show();
+        Find<TextBox>(w, "TogglToken").Text = "wrong";
+        Click(Find<Button>(w, "TogglLook"));
+        for (var i = 0; i < 50 && Find<TextBlock>(w, "TogglStatus").Text!.StartsWith("Asking", StringComparison.Ordinal); i++)
+        {
+            Thread.Sleep(20);
+            Settle();
+        }
+        Assert.Equal("Toggl doesn't accept this token.", Find<TextBlock>(w, "TogglStatus").Text);
+        Shot(w, "import");
+        w.Close();
+    });
+
+    [Fact]
+    public Task Notes_ask_for_what_is_missing() => On(t =>
+    {
+        t.At("08:00", 1);
+        var w = Open(t, "Today");
+        Shot(w, "forgotten");
+        Find<TextBox>(w, "ForgottenTime").Text = "16:45";
+        Click(Find<Button>(w, "ForgottenSave"));
+        Assert.Null(t.Tracker.Forgotten);
+        w.Go("Week");
+        Click(Find<Button>(w, "AddBreak_12"));
+        Assert.False(t.Tracker.LacksBreak(Monday.AddDays(1)));
+        w.Close();
+    });
+
+    [Fact]
+    public Task Dark_and_small_windows_work() => On(t =>
+    {
+        Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
+        var w = Open(t, "Week");
+        (w.Width, w.Height) = (w.MinWidth, w.MinHeight);
+        Shot(w, "week-dark-small");
+        w.Go("Today");
+        Shot(w, "today-dark-small");
+        var mini = new MiniTimer(t.Tracker, () => { });
+        mini.ShowTimer();
+        Shot(mini, "mini-dark");
+        mini.Hide();
+        w.Close();
+        Application.Current.RequestedThemeVariant = ThemeVariant.Default;
+    });
+}

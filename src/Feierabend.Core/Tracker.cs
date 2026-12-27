@@ -1,0 +1,422 @@
+using System.Globalization;
+
+namespace Feierabend.Core;
+
+/// <summary>How much the timer in the taskbar shows, from the smallest to the largest.</summary>
+public enum TaskbarLayout { Small, Time, Full, Balance }
+
+/// <summary>How much the mini timer shows: what is running, the projects too, the balance and vacation too.</summary>
+public enum MiniLayout { Small, Medium, Large }
+
+public enum Status { NotIn, Working, OnBreak, Done }
+
+/// <summary>What the app does with time: the running day, changes to any day, projects and goals. Use it from one thread.</summary>
+public sealed partial class Tracker
+{
+    private readonly Store _store;
+    private readonly TimeProvider _time;
+    private readonly Dictionary<DateOnly, Day> _days = [];
+    private readonly Stack<Action> _undo = [];
+    private (DateOnly Day, int Minute, DateTime At)? _started;
+    private (DateOnly Day, int Minute, int Project)? _paused;
+
+    public Tracker(Store store, TimeProvider? time = null)
+    {
+        _store = store;
+        _time = time ?? TimeProvider.System;
+        Projects = store.LoadProjects();
+        Goals = LoadGoals();
+        RemindOfBreak = store.Setting("remind") != "0";
+        TaskbarOn = store.Setting("taskbar-on") != "0";
+        TaskbarLayout = Enum.TryParse<TaskbarLayout>(store.Setting("taskbar"), out var bar) ? bar : TaskbarLayout.Full;
+        MiniOn = store.Setting("mini-on") != "0";
+        MiniLayout = Enum.TryParse<MiniLayout>(store.Setting("mini"), out var mini) ? mini : MiniLayout.Large;
+        _absences = store.LoadAbsences();
+        Corrections = store.LoadCorrections();
+        VacationPerYear = LoadVacation();
+        _start = LoadStart();
+    }
+
+    /// <summary>After every change. The text says what happened when it can be undone.</summary>
+    public event Action<string?>? Changed;
+
+    public IReadOnlyList<Project> Projects { get; private set; }
+    public IEnumerable<Project> ActiveProjects => Projects.Where(p => !p.Archived);
+    public Goals Goals { get; private set; }
+    public bool RemindOfBreak { get; private set; }
+    public bool TaskbarOn { get; private set; }
+    public TaskbarLayout TaskbarLayout { get; private set; }
+    public bool MiniOn { get; private set; }
+    public MiniLayout MiniLayout { get; private set; }
+
+    public TimeZoneInfo Zone => _time.LocalTimeZone;
+    public DateTime Clock => _time.GetLocalNow().DateTime;
+    public DateOnly Today => DateOnly.FromDateTime(Clock);
+    public int Now => (int)Clock.TimeOfDay.TotalMinutes;
+
+    public Project Find(int id) => Projects.FirstOrDefault(p => p.Id == id) ?? Projects[0];
+
+    /// <summary>A day as saved. Change it only through the methods here.</summary>
+    public Day this[DateOnly date] => _days.TryGetValue(date, out var day) ? day : _days[date] = _store.LoadDay(date);
+
+    /// <summary>"Now" for calculations on that day.</summary>
+    public int NowOn(DateOnly date) => date == Today ? Now : this[date].LastKnown;
+
+    public int Worked(DateOnly date) => this[date].Worked(NowOn(date));
+    public int Breaks(DateOnly date) => this[date].Breaks(NowOn(date));
+    public bool LacksBreak(DateOnly date) => Goals.MissingBreak(Worked(date), Breaks(date)) > 0;
+
+    // The running day
+
+    public Status Status => this[Today] switch
+    {
+        { IsEmpty: true } => Status.NotIn,
+        { IsOpen: false } => Status.Done,
+        { RunningBlock.IsBreak: true } => Status.OnBreak,
+        _ => Status.Working,
+    };
+
+    /// <summary>The project being worked on, General included. Null when not working.</summary>
+    public int? Running => Status == Status.Working ? this[Today].RunningBlock?.Project ?? Project.General : null;
+
+    /// <summary>When the running project or break began.</summary>
+    public int? RunningSince
+    {
+        get
+        {
+            var day = this[Today];
+            if (!day.IsOpen)
+                return null;
+            return day.RunningBlock?.From ?? Math.Max(day.Came!.Value, day.Blocks.Select(b => b.To ?? 0).DefaultIfEmpty().Max());
+        }
+    }
+
+    /// <summary>Time on the running project or break, to the second when it was started in this session.</summary>
+    public TimeSpan Elapsed
+    {
+        get
+        {
+            if (RunningSince is not { } since)
+                return TimeSpan.Zero;
+            var start = _started is { } s && s.Day == Today && s.Minute == since ? s.At : Today.ToDateTime(TimeOnly.MinValue).AddMinutes(since);
+            var elapsed = Clock - start;
+            return elapsed < TimeSpan.Zero ? TimeSpan.Zero : elapsed;
+        }
+    }
+
+    /// <summary>When today's own goal is reached, with the break that is still missing.</summary>
+    public int Feierabend => ReachedAt(OwnOn(Today));
+    public int ContractReached => ReachedAt(ContractOn(Today));
+    private int ReachedAt(int goal) => Goals.ReachedAt(goal, Worked(Today), Breaks(Today), Now);
+
+    public void ClockIn()
+    {
+        if (Status is Status.NotIn or Status.Done)
+            Change("Clocked in", Today, BeAtWork);
+    }
+
+    public void ClockOut()
+    {
+        if (Status is not (Status.Working or Status.OnBreak))
+            return;
+        Change("Clocked out", Today, day => End(day, Now));
+    }
+
+    public void StartBreak()
+    {
+        if (Running is not { } project)
+            return;
+        _paused = (Today, Now, project);
+        Change("Break started", Today, day => Switch(day, Project.Break));
+    }
+
+    /// <summary>Goes back to what was running before the break.</summary>
+    public void EndBreak()
+    {
+        if (Status == Status.OnBreak)
+            Change("Break ended", Today, day => Switch(day, BeforeBreak(day)));
+    }
+
+    /// <summary>Works on a project from now on. Clocks in or ends the break when needed.</summary>
+    public void Start(int project)
+    {
+        if (Running == project)
+            return;
+        Change($"{Find(project).Name} started", Today, day =>
+        {
+            BeAtWork(day);
+            Switch(day, project);
+        });
+    }
+
+    private void BeAtWork(Day day)
+    {
+        if (day.Came is null)
+            day.Came = Now;
+        else if (day.Left is { } left)
+        {
+            if (left < Now)
+                day.Blocks.Add(new(Project.Break, left, Now));
+            day.Left = null;
+        }
+        Began();
+    }
+
+    private void Switch(Day day, int project)
+    {
+        Close(day, Now);
+        if (project != Project.General)
+            day.Blocks.Add(new(project, Now, null));
+        Began();
+    }
+
+    private void Began() => _started = (Today, Now, Clock);
+
+    /// <summary>After a restart this is the block that ended when the break began.</summary>
+    private int BeforeBreak(Day day)
+    {
+        var since = day.RunningBlock?.From;
+        return _paused is { } p && p.Day == day.Date && p.Minute == since ? p.Project
+            : day.Blocks.Where(b => b.To == since).Select(b => b.Project).FirstOrDefault(Project.General);
+    }
+
+    private static void Close(Day day, int at)
+    {
+        for (var i = 0; i < day.Blocks.Count; i++)
+            if (day.Blocks[i].Running)
+                day.Blocks[i] = day.Blocks[i] with { To = at };
+    }
+
+    private static void End(Day day, int at)
+    {
+        Close(day, at);
+        day.Left = at;
+    }
+
+    // A day that was never clocked out
+
+    public DateOnly? Forgotten => _store.OpenDayBefore(Today);
+
+    public bool ClockOutLater(DateOnly date, int left)
+    {
+        if (left <= this[date].LastKnown)
+            return false;
+        Change("Clock-out added", date, day => End(day, left));
+        return true;
+    }
+
+    // Changes by hand. They return what is wrong, or null.
+
+    public string? Draw(DateOnly date, int project, int from, int to) =>
+        Check(date, from, to) ?? Try("Time added", [date], () => _days[date].Put(project, from, to));
+
+    public string? Move(DateOnly date, Segment s, DateOnly target, int from) =>
+        Check(target, from, from + s.Minutes) ?? Try("Time moved", [date, target], () =>
+        {
+            _days[date].Remove(s.From, s.To);
+            return _days[target].Put(s.Project, from, from + s.Minutes);
+        });
+
+    public string? Resize(DateOnly date, Segment s, int from, int to) =>
+        Check(date, from, to) ?? Try("Time changed", [date], () =>
+        {
+            var day = _days[date];
+            if (s.Running)
+                return SetStart(day, s, from);
+            if (from > s.From)
+                day.Remove(s.From, from);
+            if (to < s.To)
+                day.Remove(to, s.To);
+            return (from >= s.From || day.Put(s.Project, from, s.From)) && (to <= s.To || day.Put(s.Project, s.To, to));
+        });
+
+    /// <summary>Gives a stretch of time to another project, to General or to a break.</summary>
+    public string? Assign(DateOnly date, Segment s, int project) => Try($"{(project == Project.Break ? "Break" : Find(project).Name)} set", [date], () =>
+    {
+        var day = _days[date];
+        if (!s.Running)
+            return day.Put(project, s.From, s.To);
+        day.Blocks.RemoveAll(b => b.Running);
+        if (project != Project.General)
+            day.Blocks.Add(new(project, s.From, null));
+        day.Tidy();
+        return true;
+    });
+
+    public void Delete(DateOnly date, Segment s) => Change("Time deleted", date, day => day.Remove(s.From, s.To));
+
+    /// <summary>General time in the middle of a day can't be deleted, only given to a project or a break.</summary>
+    public bool CanDelete(DateOnly date, Segment s) =>
+        !s.Running && (s.Project != Project.General || s.From == this[date].Came || s.To == this[date].Left);
+
+    /// <summary>Adds the missing minutes, at noon when that is within the day.</summary>
+    public void AddMissingBreak(DateOnly date)
+    {
+        var day = this[date];
+        var missing = Goals.MissingBreak(Worked(date), Breaks(date));
+        if (missing == 0 || day.Came is not { } came)
+            return;
+        var end = day.Left ?? NowOn(date);
+        var from = came < 12 * 60 && end >= 12 * 60 + missing ? 12 * 60 : (came + end) / 2;
+        Change("Break added", date, d => d.Put(Project.Break, from, from + missing));
+    }
+
+    /// <summary>A running stretch keeps running; only its start moves.</summary>
+    private static bool SetStart(Day day, Segment s, int from)
+    {
+        day.Blocks.RemoveAll(b => b.Running);
+        if (from > s.From)
+        {
+            if (s.From == day.Came)
+                day.Came = from;
+        }
+        else if (!day.Put(Project.General, from, s.From)) // clears the way
+            return false;
+        if (s.Project != Project.General)
+            day.Blocks.Add(new(s.Project, from, null));
+        day.Tidy();
+        return true;
+    }
+
+    private string? Check(DateOnly date, int from, int to)
+    {
+        if (to <= from || from < 0 || to > Day.Length)
+            return "The end has to be after the start.";
+        return IsScenario ? null : date > Today || (date == Today && to > Now) ? "That is still in the future." : null;
+    }
+
+    private string? Try(string label, DateOnly[] dates, Func<bool> change)
+    {
+        var before = dates.Distinct().Select(d => this[d].Clone()).ToArray();
+        if (!change())
+        {
+            foreach (var day in before)
+                _days[day.Date] = day;
+            return "A break has to be inside your time at work.";
+        }
+        if (IsScenario)
+            foreach (var day in before)
+                TakeBreak(_days[day.Date]);
+        Keep(label, before);
+        return null;
+    }
+
+    private void Change(string label, DateOnly date, Action<Day> change)
+    {
+        var before = this[date].Clone();
+        change(_days[date]);
+        _days[date].Tidy();
+        Keep(label, [before]);
+    }
+
+    private void Keep(string label, Day[] before)
+    {
+        _store.SaveDays(before.Select(d => _days[d.Date]));
+        _undo.Push(() =>
+        {
+            foreach (var day in before)
+                _days[day.Date] = day;
+            _store.SaveDays(before);
+        });
+        Raise(label);
+    }
+
+    public bool CanUndo => _undo.Count > 0;
+
+    /// <summary>Takes back the last change to a day, a day off or the balance.</summary>
+    public void Undo()
+    {
+        if (!_undo.TryPop(out var undo))
+            return;
+        undo();
+        Raise(null);
+    }
+
+    /// <summary>Fills empty days, for example from an import, as one change. Days that already have times are left alone.</summary>
+    public int AddDays(string label, IReadOnlyCollection<Day> days)
+    {
+        var fresh = days.Where(d => !d.IsEmpty && d.Date < Today && this[d.Date].IsEmpty).ToList();
+        if (fresh.Count == 0)
+            return 0;
+        var before = fresh.Select(d => this[d.Date].Clone()).ToArray();
+        foreach (var day in fresh)
+            _days[day.Date] = day.Clone();
+        Keep(label, before);
+        return fresh.Count;
+    }
+
+    internal void Announce() => Raise(null);
+
+    private void Raise(string? label)
+    {
+        _untilYesterday = null;
+        Changed?.Invoke(label);
+    }
+
+    // Projects and settings
+
+    public int AddProject(string name, string color, string? costCentre)
+    {
+        var id = _store.AddProject(name, color);
+        if (!string.IsNullOrWhiteSpace(costCentre))
+            // Counts for days tracked before the project was entered, too.
+            _store.SaveProject(new(id, name, color, false, [new(new(2000, 1, 1), costCentre.Trim())]));
+        ProjectsChanged();
+        return id;
+    }
+
+    public void SaveProject(Project project)
+    {
+        _store.SaveProject(project);
+        ProjectsChanged();
+    }
+
+    private void ProjectsChanged()
+    {
+        Projects = _store.LoadProjects();
+        Raise(null);
+    }
+
+    public void SetGoals(Goals goals)
+    {
+        _store.SaveSetting("contract", goals.Contract.ToString(CultureInfo.InvariantCulture));
+        _store.SaveSetting("contract-before", string.Join(' ', goals.Before.Select(b => string.Create(CultureInfo.InvariantCulture, $"{b.Until:yyyy-MM-dd}={b.Minutes}"))));
+        _store.SaveSetting("own", string.Join(' ', goals.Own));
+        Goals = goals;
+        Raise(null);
+    }
+
+    public void SetRemindOfBreak(bool on)
+    {
+        _store.SaveSetting("remind", on ? "1" : "0");
+        RemindOfBreak = on;
+        Raise(null);
+    }
+
+    public void SetTaskbar(bool on, TaskbarLayout layout)
+    {
+        _store.SaveSetting("taskbar-on", on ? "1" : "0");
+        _store.SaveSetting("taskbar", layout.ToString());
+        (TaskbarOn, TaskbarLayout) = (on, layout);
+        Raise(null);
+    }
+
+    public void SetMini(bool on, MiniLayout layout)
+    {
+        _store.SaveSetting("mini-on", on ? "1" : "0");
+        _store.SaveSetting("mini", layout.ToString());
+        (MiniOn, MiniLayout) = (on, layout);
+        Raise(null);
+    }
+
+    private Goals LoadGoals()
+    {
+        var contract = int.TryParse(_store.Setting("contract"), CultureInfo.InvariantCulture, out var c) ? c : Goals.Default.Contract;
+        var own = (_store.Setting("own") ?? "").Split(' ').Select(s => int.TryParse(s, CultureInfo.InvariantCulture, out var m) ? m : -1).ToArray();
+        return new(contract, own.Length == 5 && own.All(m => m >= 0) ? own : Goals.Default.Own)
+        {
+            Before = [.. (_store.Setting("contract-before") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(b => b.Split('='))
+                .Select(b => new EarlierContract(DateOnly.ParseExact(b[0], "yyyy-MM-dd", CultureInfo.InvariantCulture), int.Parse(b[1], CultureInfo.InvariantCulture)))],
+        };
+    }
+}

@@ -1,0 +1,137 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Platform;
+using Avalonia.Themes.Fluent;
+using Avalonia.Threading;
+using Feierabend.Core;
+
+namespace Feierabend;
+
+/// <summary>Lives in the tray. The window and the mini timer come and go.</summary>
+internal sealed class App : Application
+{
+    private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromSeconds(1) };
+    private Store _store = null!;
+    private Tracker _tracker = null!;
+    private Exporter _exporter = null!;
+    private ApiServer _api = null!;
+    private MiniTimer _mini = null!;
+    private TaskbarTimer _taskbar = null!;
+    private MainWindow? _window;
+    private TrayIcon _tray = null!;
+    private WindowIcon _iconOn = null!, _iconOff = null!;
+    private NativeMenuItem _clock = null!, _break = null!;
+    private int _minute = -1;
+    private DateOnly _reminded, _backedUp;
+
+    public override void Initialize()
+    {
+        Styles.Add(new FluentTheme());
+        Look.Apply(this);
+    }
+
+    public override void OnFrameworkInitializationCompleted()
+    {
+        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+            Start(desktop);
+        base.OnFrameworkInitializationCompleted();
+    }
+
+    private void Start(IClassicDesktopStyleApplicationLifetime desktop)
+    {
+        _store = new(Path.Combine(Program.DataFolder, "feierabend.db"));
+        _tracker = new(_store, Program.Clock);
+        _exporter = new(_tracker, _store);
+        _api = new(_tracker, _exporter, _store, async work => await Dispatcher.UIThread.InvokeAsync(work));
+        if (_api.Enabled)
+            _api.Start();
+        _mini = new(_tracker, ShowWindow);
+        _taskbar = new(_tracker, OpenMini);
+        _iconOn = new(AssetLoader.Open(new("avares://Feierabend/Assets/tray-on.png")));
+        _iconOff = new(AssetLoader.Open(new("avares://Feierabend/Assets/tray-off.png")));
+
+        _clock = Item("Clock in", () => { if (_tracker.Status is Status.NotIn or Status.Done) _tracker.ClockIn(); else _tracker.ClockOut(); });
+        _break = Item("Take a break", () => { if (_tracker.Status == Status.OnBreak) _tracker.EndBreak(); else _tracker.StartBreak(); });
+        _tray = new() { Menu = [Item("Open Feierabend", ShowWindow), new NativeMenuItemSeparator(), _clock, _break, new NativeMenuItemSeparator(), Item("Quit", () => desktop.Shutdown())] };
+        _tray.Clicked += (_, _) => OpenMini();
+        TrayIcon.SetIcons(this, [_tray]);
+
+        _tracker.Changed += _ => Refresh();
+        _tick.Tick += (_, _) => Tick();
+        _tick.Start();
+        Refresh();
+        _ = Program.ListenForSecondStart(ShowWindow);
+        desktop.Exit += (_, _) => { _api.Dispose(); _store.Dispose(); };
+        if (desktop.Args?.Contains(Program.TrayOnly) != true)
+            ShowWindow();
+    }
+
+    private void OpenMini()
+    {
+        if (_tracker.MiniOn)
+            _mini.Toggle();
+        else
+            ShowWindow();
+    }
+
+    private static NativeMenuItem Item(string text, Action click)
+    {
+        var item = new NativeMenuItem(text);
+        item.Click += (_, _) => click();
+        return item;
+    }
+
+    private void ShowWindow()
+    {
+        if (_window is null)
+        {
+            _window = new(_tracker, _exporter, _api) { Icon = _iconOn };
+            _window.Closed += (_, _) => _window = null;
+        }
+        _window.Show();
+        if (_window.WindowState == WindowState.Minimized)
+            _window.WindowState = WindowState.Normal;
+        _window.Activate();
+    }
+
+    /// <summary>Every second for the timers that are visible, everything else once a minute.</summary>
+    private void Tick()
+    {
+        if (_mini.IsVisible)
+            _mini.Tick();
+        _taskbar.Tick();
+        if (_minute == _tracker.Now)
+            return;
+        _window?.Tick();
+        Refresh();
+        if (_tracker.RemindOfBreak && _tracker.Status == Status.Working && _reminded != _tracker.Today && _tracker.LacksBreak(_tracker.Today))
+        {
+            _reminded = _tracker.Today;
+            if (_tracker.MiniOn)
+                _mini.ShowTimer();
+            else
+            {
+                ShowWindow();
+                _window!.Tell("More than 6 hours without 30 minutes of break. Time to take one.");
+            }
+        }
+    }
+
+    private void Refresh()
+    {
+        _minute = _tracker.Now;
+        var atWork = _tracker.Status is Status.Working or Status.OnBreak;
+        _tray.Icon = atWork ? _iconOn : _iconOff;
+        _tray.ToolTipText = Words.Tray(_tracker);
+        _taskbar.Build();
+        _clock.Header = atWork ? "Clock out" : "Clock in";
+        _break.Header = _tracker.Status == Status.OnBreak ? "End break" : "Take a break";
+        _break.IsEnabled = atWork;
+        if (_backedUp != _tracker.Today)
+        {
+            _backedUp = _tracker.Today;
+            _store.Backup(Path.Combine(Program.DataFolder, "backups"), _backedUp);
+        }
+    }
+}

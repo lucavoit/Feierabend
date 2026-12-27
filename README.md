@@ -10,19 +10,68 @@
 A small work time tracker for Windows. *Feierabend* is the German word for the moment work is over
 for the day.
 
-> **Status: in planning.** There is nothing to install yet. The guide below shows how it is meant to
-> work and will be updated with the first version.
+> **Status: first test version.** Tracking, the balance and the export work. There is
+> no installer yet.
 
 ## How to use it
+
+Feierabend shows the running time in the taskbar, next to the clock. Click it to open the small timer,
+or right-click the tray icon for the menu. In the settings you choose how much space both take up, or
+switch them off.
 
 1. **Clock in** when you start, and **clock out** when you leave.
 2. **Take a break** with one click. The project you were working on continues afterwards.
 3. **Pick a project** while you work. Time without a project counts as *General*.
-4. **Check your balance** to see how many hours you are ahead or behind.
-5. **Export** your days when you need them somewhere else.
+4. **Set your goals** in the settings, one per weekday if you like. The app then shows when it is time
+   for Feierabend, including the break you still have to take.
 
-Forgot something? Every time can be corrected later.
+Forgot something? Open the week and draw it in: drag on a free spot to add time, drag a block to move
+it, drag its edge to change its length, and click it to edit it. `Ctrl+Z` takes back the last change.
+
+The pin in the small timer keeps it open on top of other windows.
+
+## Balance and days off
+
+Your hour balance and your free vacation days are visible on every page, and the balance moves while
+you work. Enter your starting numbers once in the settings: the day counting starts, your balance and
+the vacation days you had left. Your standard hours decide the balance, your own goals decide when it
+is time for Feierabend.
+
+The balance page shows each month as a calendar. Click a day to mark it as vacation, sick or time off,
+or add several days at once. Austrian public holidays are free. When overtime is paid out, use
+*Correct balance*.
+
+## Try out a week
+
+*What if* is a copy of your week that you can draw in, also on days that are still to come. Next to it
+you see how much work is left this week and this month, and where your balance would end up. The break
+you need after 6 hours is added for you. Your real times stay as they are, and the copy is gone when
+you close the app.
+
+## Get your hours out
+
+The export page shows your finished days per cost centre. Save them for Excel or as JSON, and mark
+them as sent. If you change a day afterwards, the page tells you.
+
+Other programs on your computer can read the same days directly: see [docs/EXPORT.md](docs/EXPORT.md).
+
+## Coming from Toggl
+
+**Settings, Import from Toggl** copies your projects and entries. Days that already have times in
+Feierabend are left alone.
 
 ## Your data
 
-Everything is stored on your own computer. There is no account.
+Everything is stored on your own computer, with a backup copy per day. There is no account.
+
+## Build it yourself
+
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download).
+
+```
+dotnet run --project src/Feierabend
+dotnet test --solution Feierabend.slnx
+```
+
+It is written in C# with [Avalonia](https://avaloniaui.net) and keeps its data in SQLite. The fonts
+Figtree and Sora are included under the SIL Open Font License.
