@@ -158,9 +158,11 @@ internal sealed class SettingsView : UserControl
         var choice = new ComboBox { Name = "State", ItemsSource = new[] { "Not chosen" }.Concat(Holidays.States.Select(s => s.Name)).ToList(), SelectedIndex = state is null ? 0 : Holidays.States.ToList().IndexOf(state) + 1, MinWidth = 150, MinHeight = 38 }.Say("Your state");
         choice.SelectionChanged += (_, _) => _tracker.SetGoals(Goals.WithState(choice.SelectedIndex > 0 ? Holidays.States[choice.SelectedIndex - 1] : null));
 
-        UniformGrid Days(Func<Holiday, bool> which) => new UniformGrid { Columns = 2, ColumnSpacing = 24 }.With(Holidays.All.Where(which).OrderBy(h => h.Next(_tracker.Today)).Select(h =>
+        UniformGrid Days(Func<Holiday, bool> which) => new UniformGrid { Columns = 2, ColumnSpacing = 24 }.With(Holidays.All.Where(which).OrderBy(h => !h.CanBeHalf).ThenBy(h => h.Next(_tracker.Today)).Select(h =>
         {
             var next = h.Next(_tracker.Today);
+            if (h.CanBeHalf)
+                return (Control)new Grid { ColumnDefinitions = new("*,Auto"), ColumnSpacing = 8, Children = { Look.Label($"{h.Name}, {next.ToString("d MMM", CultureInfo.InvariantCulture)}"), HalfChoice(h, () => Goals, g => _tracker.SetGoals(g), "Holiday_" + h.Id) } };
             var box = Check("Holiday_" + h.Id, h.Name, goals.Free.Contains(h.Id), on => _tracker.SetGoals(Goals.WithHoliday(h.Id, on)));
             var date = Look.Label(next.ToString("ddd d MMM", CultureInfo.InvariantCulture), 14, color: "Dim");
             Grid.SetColumn(date, 1);
@@ -174,13 +176,23 @@ internal sealed class SettingsView : UserControl
         List<Control> parts =
         [
             Title("Vacation"), Setting("Vacation days per year", perYear), Setting("New days are added at the start of", month),
+            Check("HalfDaysOff", "Vacation, sick days and time off can be half days", _tracker.HalfDaysOff, _tracker.SetHalfDaysOff),
             Title("Public holidays in Austria"), Hint("Free by law for everyone. Take the tick away from a day you work. A change counts for past days, too, so it can move your balance."), Days(h => h.Kind == HolidayKind.Public),
             Title("Your state"), Hint("The day of your state is not free by law, but some employers give it. Tick it if yours does."), Setting("State", choice),
         ];
         if (state is not null)
             parts.Add(Days(h => state.Days.Contains(h.Id)));
-        parts.AddRange([Title("Often free, too"), Hint("Not free by law either."), Days(h => h.Kind == HolidayKind.Often)]);
+        parts.AddRange([Title("24 and 31 December, Good Friday"), Hint("Not free by law, but many employers give them. With half a day free, only half of your hours count on that day."), Days(h => h.Kind == HolidayKind.Often)]);
         return ($"{Words.Count(goals.Free.Count, "holiday")} and {Words.Days(_tracker.VacationPerYear)} of vacation a year", [.. parts]);
+    }
+
+    /// <summary>Work, half a day free or a whole day free. Goes into the second column of its row.</summary>
+    internal static ComboBox HalfChoice(Holiday h, Func<Goals> get, Action<Goals> set, string name)
+    {
+        var choice = new ComboBox { Name = name, ItemsSource = new[] { "Work", "Half day free", "Whole day free" }, SelectedIndex = !get().Free.Contains(h.Id) ? 0 : get().Half.Contains(h.Id) ? 1 : 2, MinWidth = 150, MinHeight = 38 }.Say(h.Name);
+        Grid.SetColumn(choice, 1);
+        choice.SelectionChanged += (_, _) => set(get().WithHoliday(h.Id, choice.SelectedIndex > 0, choice.SelectedIndex == 1));
+        return choice;
     }
 
     // Balance

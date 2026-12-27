@@ -157,6 +157,38 @@ public sealed class BalanceTests : IDisposable
     }
 
     [Fact]
+    public void A_half_holiday_halves_the_day_and_a_vacation_day_on_it_costs_half()
+    {
+        var (eve, friday) = (new DateOnly(2027, 12, 24), new DateOnly(2027, 12, 17));
+        T.SetStart(new(Monday, 0, 25));
+        T.SetGoals(T.Goals.WithHoliday("christmas-eve", true, true));
+        Assert.False(T.HalfDaysOff);
+        T.SetHalfDaysOff(true);
+        _t.Restart();
+        Assert.True(T.HalfDaysOff);
+        Assert.Equal((true, true, 240, 480), (T.Goals.IsWorkday(eve), T.Goals.IsHalfHoliday(eve), T.ContractOn(eve), T.ContractOn(friday)));
+        Assert.Equal(1, T.SetAbsence(eve, eve, new(AbsenceKind.Vacation, false)));
+        Assert.Equal((24.5m, 0), (T.Vacation.Available, T.ContractOn(eve)));
+        T.SetGoals(T.Goals.WithHoliday("christmas-eve", true)); // a whole holiday again
+        Assert.Equal((25m, 0), (T.Vacation.Available, T.ContractOn(eve)));
+    }
+
+    [Fact]
+    public void Days_that_do_not_follow_each_other_can_be_set_and_are_previewed_first()
+    {
+        T.SetStart(new(Monday, 0, 25));
+        DateOnly[] days = [Monday, Monday.AddDays(2), Today.AddDays(1), Today.AddDays(4)];
+        var year = T.VacationYear(Today);
+        var preview = T.Preview(days, new(AbsenceKind.Vacation, false), year);
+        Assert.Equal(new AbsencePreview(4, -4, 2, 2, 480 + 480), preview); // the first two days were missing
+        Assert.Equal(4, T.SetAbsence(days, new(AbsenceKind.Vacation, false)));
+        Assert.Equal(new VacationDays(21, 2, 2), T.Vacation);
+        Assert.Equal(0, T.Preview(days, new(AbsenceKind.Vacation, false), year).Days);
+        T.Undo();
+        Assert.Equal(25, T.Vacation.Available);
+    }
+
+    [Fact]
     public void The_vacation_year_can_begin_in_another_month()
     {
         T.SetStart(new(Monday, 0, 10));

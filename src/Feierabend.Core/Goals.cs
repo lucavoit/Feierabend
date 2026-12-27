@@ -15,6 +15,8 @@ public sealed record Goals(IReadOnlyList<int> Contract, IReadOnlyList<int?> Own)
 
     /// <summary>Ids of the holidays that are free.</summary>
     public IReadOnlySet<string> Free { get; init; } = Holidays.ByLaw;
+    /// <summary>Ids of free holidays that are only half a day, such as 24 and 31 December at many employers.</summary>
+    public IReadOnlySet<string> Half { get; init; } = new HashSet<string>();
     /// <summary>Id of the federal state, to know which of its days to offer.</summary>
     public string? State { get; init; }
 
@@ -39,10 +41,15 @@ public sealed record Goals(IReadOnlyList<int> Contract, IReadOnlyList<int?> Own)
     public Goals WithState(State? state)
     {
         var others = Holidays.All.Where(h => h.Kind == HolidayKind.State && state?.Days.Contains(h.Id) != true).Select(h => h.Id);
-        return this with { State = state?.Id, Free = Free.Except(others).ToHashSet() };
+        return this with { State = state?.Id, Free = Free.Except(others).ToHashSet(), Half = Half.Except(others).ToHashSet() };
     }
 
-    public Goals WithHoliday(string id, bool free) => this with { Free = (free ? Free.Append(id) : Free.Where(f => f != id)).ToHashSet() };
+    /// <summary>A holiday that is free, free for half a day, or not free.</summary>
+    public Goals WithHoliday(string id, bool free, bool half = false) => this with
+    {
+        Free = (free ? Free.Append(id) : Free.Where(f => f != id)).ToHashSet(),
+        Half = (free && half ? Half.Append(id) : Half.Where(f => f != id)).ToHashSet(),
+    };
 
     /// <summary>The own goal of a weekday, 0 being Monday. The standard hours need none of their own.</summary>
     public Goals WithOwn(int weekday, int? minutes) =>
@@ -50,8 +57,8 @@ public sealed record Goals(IReadOnlyList<int> Contract, IReadOnlyList<int?> Own)
 
     private EarlierContract On(DateOnly date) => Before.Where(b => date < b.Until).MinBy(b => b.Until) ?? new(DateOnly.MaxValue, Contract);
 
-    public int ContractOn(DateOnly date) => IsWorkday(date) ? On(date).Week[Index(date)] : 0;
-    public int OwnOn(DateOnly date) => IsWorkday(date) ? Own.ElementAtOrDefault(Index(date)) ?? ContractOn(date) : 0;
+    public int ContractOn(DateOnly date) => IsWorkday(date) ? On(date).Week[Index(date)] / (IsHalfHoliday(date) ? 2 : 1) : 0;
+    public int OwnOn(DateOnly date) => IsWorkday(date) ? (Own.ElementAtOrDefault(Index(date)) ?? On(date).Week[Index(date)]) / (IsHalfHoliday(date) ? 2 : 1) : 0;
 
     /// <summary>0 is Monday.</summary>
     public int OwnFor(int weekday) => Contract[weekday] == 0 ? 0 : Own.ElementAtOrDefault(weekday) ?? Contract[weekday];
@@ -64,7 +71,10 @@ public sealed record Goals(IReadOnlyList<int> Contract, IReadOnlyList<int?> Own)
     /// <summary>Usually a workday, holidays not considered.</summary>
     public bool IsWeekday(DateOnly date) => On(date).Week[Index(date)] > 0;
 
-    public bool IsWorkday(DateOnly date) => IsWeekday(date) && HolidayOn(date) is null;
+    /// <summary>A holiday that is free for the morning or the afternoon only. The other half is work.</summary>
+    public bool IsHalfHoliday(DateOnly date) => HolidayOn(date) is { } h && Half.Contains(h.Id);
+
+    public bool IsWorkday(DateOnly date) => IsWeekday(date) && (HolidayOn(date) is null || IsHalfHoliday(date));
 
     private static int Index(DateOnly date) => ((int)date.DayOfWeek + 6) % 7;
 

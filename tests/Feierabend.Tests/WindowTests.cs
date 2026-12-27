@@ -357,8 +357,13 @@ public sealed class WindowTests
         Click(InBalancePopup<Button>("AbsenceSave"));
         Assert.Equal(21, t.Tracker.Vacation.Available); // Epiphany is free anyway
         Click(Find<Button>(w, "Day_22"));
-        InBalancePopup<CheckBox>("DayHalf").IsChecked = true;
-        Click(InBalancePopup<Button>("DayVacation"));
+        Click(Find<Button>(w, "PickVacation"));
+        Assert.DoesNotContain(w.GetVisualDescendants(), c => c is CheckBox { Name: "PickHalf" }); // not every employer has half days
+        t.Tracker.SetHalfDaysOff(true);
+        Find<CheckBox>(w, "PickHalf").IsChecked = true;
+        Assert.Equal("20.5", ((TextBlock)Find<StackPanel>(w, "Vacation_available").Children[0]).Text); // before it is set, the page already says what it will be
+        Assert.Equal(21, t.Tracker.Vacation.Available);
+        Click(Find<Button>(w, "PickApply"));
         Assert.Equal(new VacationDays(20.5m, 0.5m, 4), t.Tracker.Vacation);
         Click(Find<Button>(w, "Correct"));
         InBalancePopup<TextBox>("CorrectionHours").Text = "five";
@@ -373,8 +378,91 @@ public sealed class WindowTests
         Click(Find<Button>(w, "NextMonth"));
         Click(Find<Button>(w, "PreviousMonth"));
         Click(Find<Button>(w, "Day_12"));
-        Click(InBalancePopup<Button>("DayTimes"));
+        Click(Find<Button>(w, "DayTimes"));
         Assert.Equal(Monday, Find<Calendar.Face>(w, "Calendar").Dates[0]);
+        w.Close();
+    });
+
+    [Fact]
+    public Task Several_days_are_picked_for_a_longer_leave_and_the_vacation_updates_before_it_is_set() => On(t =>
+    {
+        t.Tracker.SetStart(new(new(2027, 1, 4), 390, 25));
+        t.Tracker.SetGoals(t.Tracker.Goals.WithHoliday("christmas-eve", true, true));
+        var w = Open(t, "Balance");
+        string Available() => ((TextBlock)Find<StackPanel>(w, "Vacation_available").Children[0]).Text!;
+        foreach (var day in new[] { 18, 19, 20, 21 })
+            Click(Find<Button>(w, "Day_" + day));
+        Click(Find<Button>(w, "Day_19")); // picked again, so it is taken away
+        Assert.Equal(("22", 25m), (Available(), t.Tracker.Vacation.Available)); // 18, 20 and 21 January: 3 days
+        Click(Find<Button>(w, "PickSick"));
+        Assert.Equal("25", Available()); // sick days take no vacation
+        Click(Find<Button>(w, "PickVacation"));
+        Shot(w, "balance-picked");
+        Click(Find<Button>(w, "PickApply"));
+        Assert.Equal((22m, 3m), (t.Tracker.Vacation.Available, t.Tracker.Vacation.Planned + t.Tracker.Vacation.Used));
+        Assert.Equal("22", Available());
+        Assert.False(BalanceView.Picking);
+        t.Tracker.SetAbsence(Monday, Monday, new(AbsenceKind.Sick, false));
+        t.Tracker.SetAbsence(Monday.AddDays(1), Monday.AddDays(1), new(AbsenceKind.Vacation, false));
+        t.Tracker.SetAbsence(Monday.AddDays(2), Monday.AddDays(2), new(AbsenceKind.TimeOff, true));
+        w.Go("Week");
+        Shot(w, "week-days-off");
+        w.Close();
+    });
+
+    [Fact]
+    public Task Days_are_picked_with_the_mouse_like_cells_in_Excel() => On(t =>
+    {
+        t.Tracker.SetStart(new(new(2027, 1, 4), 390, 25));
+        var w = Open(t, "Balance");
+        Point Day(int day) => Find<Button>(w, "Day_" + day) is var b ? b.TranslatePoint(new(b.Bounds.Width / 2, b.Bounds.Height / 2), w)!.Value : default;
+        string Picked() => string.Join(' ', Enumerable.Range(1, 31).Where(d => Find<Button>(w, "Day_" + d).Tag is true));
+        void Mouse(int from, int to, RawInputModifiers keys = RawInputModifiers.None)
+        {
+            var (a, b) = (Day(from), Day(to));
+            w.MouseDown(a, MouseButton.Left, keys);
+            w.MouseMove(new((a.X + b.X) / 2, (a.Y + b.Y) / 2), keys | RawInputModifiers.LeftMouseButton);
+            w.MouseMove(b, keys | RawInputModifiers.LeftMouseButton);
+            Settle();
+            w.MouseUp(b, MouseButton.Left, keys);
+            Settle();
+        }
+        Mouse(20, 26);
+        Assert.Equal("20 21 22 25 26", Picked()); // no weekend
+        Assert.Equal("20", ((TextBlock)Find<StackPanel>(w, "Vacation_available").Children[0]).Text);
+        Mouse(21, 22, RawInputModifiers.Control); // begins on a picked day, so it takes away
+        Assert.Equal("20 25 26", Picked());
+        Mouse(28, 29, RawInputModifiers.Control);
+        Assert.Equal("20 25 26 28 29", Picked());
+        Shot(w, "balance-dragged");
+        Mouse(19, 18); // a new selection, backwards
+        Assert.Equal("18 19", Picked());
+        Mouse(21, 21, RawInputModifiers.Shift);
+        Assert.Equal("19 20 21", Picked());
+        Mouse(20, 20);
+        Assert.Equal("20", Picked());
+        Mouse(20, 20); // clicked again
+        Assert.Equal("", Picked());
+
+        var start = Day(20);
+        w.MouseDown(start, MouseButton.Left);
+        w.MouseMove(Day(21), RawInputModifiers.LeftMouseButton);
+        t.At("14:21");
+        w.Tick(); // the minute must not end the drag
+        w.MouseMove(Day(22), RawInputModifiers.LeftMouseButton);
+        w.MouseUp(Day(22), MouseButton.Left);
+        Assert.Equal("20 21 22", Picked());
+        w.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        Assert.Equal("", Picked());
+        Mouse(20, 22);
+        Click(Find<Button>(w, "PickApply"));
+        Assert.Equal((3, 22m), (t.Tracker.Absences.Count, t.Tracker.Vacation.Available));
+        t.Tracker.SetGoals(t.Tracker.Goals.WithHoliday("christmas-eve", true, true).WithHoliday("new-years-eve", true, true));
+        for (var month = 1; month < 12; month++)
+            Click(Find<Button>(w, "NextMonth"));
+        Mouse(20, 31);
+        Assert.Equal("13", ((TextBlock)Find<StackPanel>(w, "Vacation_available").Children[0]).Text); // 8 whole days, and half of 24 and 31 December
+        Shot(w, "balance-december");
         w.Close();
     });
 
@@ -416,6 +504,14 @@ public sealed class WindowTests
         Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
         Shot(w, "whatif-dark");
         w.Close();
+        // A day off in the real data shows in a what-if without goal hours, in the days-off look.
+        var day = Enumerable.Range(1, 7).Select(Today.AddDays).First(d => t.Tracker.Goals.IsWorkday(d));
+        t.Tracker.SetAbsence(day, day, new(AbsenceKind.Vacation, false));
+        Application.Current!.RequestedThemeVariant = ThemeVariant.Light;
+        var off = Open(t, "WhatIf");
+        Assert.False(t.Tracker.HalfDaysOff);
+        Shot(off, "whatif-day-off");
+        off.Close();
     });
 
     [Fact]
@@ -502,10 +598,17 @@ public sealed class WindowTests
         Assert.False(Find<CheckBox>(w, "Holiday_plebiscite").IsChecked);
         Find<CheckBox>(w, "Holiday_plebiscite").IsChecked = true;
         Find<CheckBox>(w, "Holiday_epiphany").IsChecked = false;
-        Find<CheckBox>(w, "Holiday_christmas-eve").IsChecked = true;
-        Assert.Equal("14 holidays and 25 days of vacation a year", Answer());
+        Find<ComboBox>(w, "Holiday_christmas-eve").SelectedIndex = 1; // half a day
+        Find<ComboBox>(w, "Holiday_new-years-eve").SelectedIndex = 2;
+        Assert.Equal(("christmas-eve", true), (string.Join(' ', t.Tracker.Goals.Half), t.Tracker.Goals.Free.Contains("new-years-eve")));
+        Assert.Equal("15 holidays and 25 days of vacation a year", Answer());
         Assert.Equal(462, t.Tracker.ContractOn(new(2027, 1, 6)));
         Shot(w, "settings-daysoff");
+        Find<ComboBox>(w, "Holiday_christmas-eve").BringIntoView();
+        Shot(w, "settings-daysoff-end");
+        Find<CheckBox>(w, "HalfDaysOff").IsChecked = true;
+        _ = Answer();
+        Assert.True(t.Tracker.HalfDaysOff);
 
         Section(w, "Balance");
         Shot(w, "settings-balance");

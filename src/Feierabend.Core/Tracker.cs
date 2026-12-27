@@ -28,6 +28,7 @@ public sealed partial class Tracker
         Goals = LoadGoals();
         Preferences = LoadPreferences();
         RemindOfBreak = store.Setting("remind") != "0";
+        HalfDaysOff = store.Setting("half-days-off") == "1";
         TaskbarOn = store.Setting("taskbar-on") != "0";
         TaskbarLayout = Enum.TryParse<TaskbarLayout>(store.Setting("taskbar"), out var bar) ? bar : TaskbarLayout.Full;
         MiniOn = store.Setting("mini-on") != "0";
@@ -46,6 +47,8 @@ public sealed partial class Tracker
     public IEnumerable<Project> ActiveProjects => Projects.Where(p => !p.Archived);
     public Goals Goals { get; private set; }
     public bool RemindOfBreak { get; private set; }
+    /// <summary>Whether half a day of vacation, sick leave or time off is offered. Half days that are set already stay.</summary>
+    public bool HalfDaysOff { get; private set; }
     public bool TaskbarOn { get; private set; }
     public TaskbarLayout TaskbarLayout { get; private set; }
     public bool MiniOn { get; private set; }
@@ -385,9 +388,17 @@ public sealed partial class Tracker
         _store.SaveSetting("contract-before", string.Join(' ', goals.Before.Select(b => string.Create(CultureInfo.InvariantCulture, $"{b.Until:yyyy-MM-dd}={string.Join(',', b.Week)}"))));
         _store.SaveSetting("own", string.Join(' ', goals.Own.Select(m => m ?? -1)));
         _store.SaveSetting("holidays", string.Join(' ', goals.Free.Order(StringComparer.Ordinal)));
+        _store.SaveSetting("holidays-half", string.Join(' ', goals.Half.Order(StringComparer.Ordinal)));
         _store.SaveSetting("state", goals.State ?? "");
         _store.SaveSetting("break", string.Create(CultureInfo.InvariantCulture, $"{goals.BreakAfter} {goals.Break}"));
         Goals = goals;
+        Raise(null);
+    }
+
+    public void SetHalfDaysOff(bool on)
+    {
+        _store.SaveSetting("half-days-off", on ? "1" : "0");
+        HalfDaysOff = on;
         Raise(null);
     }
 
@@ -423,6 +434,7 @@ public sealed partial class Tracker
             Before = [.. (_store.Setting("contract-before") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(b => b.Split('='))
                 .Select(b => new EarlierContract(DateOnly.ParseExact(b[0], "yyyy-MM-dd", CultureInfo.InvariantCulture), Week(b[1])))],
             Free = _store.Setting("holidays") is { } free ? free.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet() : Holidays.ByLaw,
+            Half = (_store.Setting("holidays-half") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet(),
             State = _store.Setting("state") is { Length: > 0 } state ? state : null,
             BreakAfter = pause?[0] ?? Goals.Default.BreakAfter,
             Break = pause?[1] ?? Goals.Default.Break,
