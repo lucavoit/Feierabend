@@ -188,6 +188,7 @@ public sealed class WindowTests
     {
         var w = Open(t, "Today");
         Assert.Equal("Feierabend at 16:20", Find<TextBlock>(w, "Headline").Text);
+        Assert.Contains("Working on Webshop relaunch since 13:05", Find<Border>(w, "StatusPill").GetVisualDescendants().OfType<TextBlock>().Last().Text);
         Shot(w, "today");
         Click(Find<Button>(w, "Start_3"));
         Assert.Equal(3, t.Tracker.Running);
@@ -197,6 +198,48 @@ public sealed class WindowTests
         Click(Find<Button>(w, "ClockOut"));
         Assert.Equal("Feierabend!", Find<TextBlock>(w, "Headline").Text);
         w.Close();
+    });
+
+    [Fact]
+    public Task Rewards_pop_up_and_say_what_happened() => On(t =>
+    {
+        IReadOnlyList<SunDay> Week(int reached) => [.. Enumerable.Range(0, 5).Select(i => new SunDay(Monday.AddDays(i), i < reached, i == Math.Max(3, reached - 1)))];
+        void Show(string name, Reward r, Liveliness lively, double at, string title, string balance)
+        {
+            foreach (var theme in new[] { ThemeVariant.Light, ThemeVariant.Dark })
+            {
+                var w = new RewardPopup(r, lively) { RequestedThemeVariant = theme };
+                w.Show();
+                w.Hold(at);
+                Assert.Equal(title, Find<TextBlock>(w, "RewardTitle").Text);
+                if (r.EndsDay)
+                    Assert.Equal(balance, Find<TextBlock>(w, "RewardBalance").Text);
+                Shot(w, $"reward-{name}-{theme.ToString().ToLowerInvariant()}");
+                Click(Find<Button>(w, "RewardClose"));
+                Assert.False(w.IsVisible);
+            }
+        }
+        var day = new Reward(RewardKind.Reached, 980, 465, 465, 52, 64) { Week = Week(4), Feierabend = 980 };
+        Show("start", day, Liveliness.Normal, .4, "Feierabend!", "+0:52");
+        Show("reached", day, Liveliness.Normal, 1.9, "Feierabend!", "+1:04");
+        Show("party", day, Liveliness.Party, 2, "Feierabend!", "+1:04");
+        Show("calm", day, Liveliness.Calm, 0, "Feierabend!", "+1:04");
+        Show("overtime", day with { Kind = RewardKind.Overtime, Now = 1060, Worked = 545, Balance = 144 }, Liveliness.Normal, 5, "Feierabend! And then some.", "+2:24");
+        Show("short", day with { Kind = RewardKind.Short, Now = 910, Worked = 430, Balance = 17, Week = Week(3) }, Liveliness.Normal, 5, "Done for today", "+0:17");
+        Show("week", day with { Kind = RewardKind.WeekDone, Now = 890, WorkedThisWeek = 1930, Balance = 94, Week = Week(5) }, Liveliness.Normal, 2.1, "Week done!", "+1:34");
+        Show("goal", day with { Kind = RewardKind.Goal }, Liveliness.Normal, 5, "Goal reached", "");
+        Show("plus", day with { Kind = RewardKind.BackInPlus, Balance = 4 }, Liveliness.Normal, 5, "Back in the plus", "");
+        Show("morning", day with { Kind = RewardKind.Morning, Now = 485 }, Liveliness.Normal, 5, "Good morning", "");
+        Show("break", day with { Kind = RewardKind.BreakDone }, Liveliness.Normal, 5, "Welcome back", "");
+
+        var settings = Open(t, "Settings");
+        Click(Find<Button>(settings, "Section_App"));
+        Shot(settings, "settings-app");
+        Find<ComboBox>(settings, "Liveliness").SelectedIndex = 0;
+        Settle();
+        Assert.Equal(Liveliness.Off, t.Tracker.Preferences.Liveliness);
+        Assert.False(Find<Button>(settings, "ShowReward").IsVisible);
+        settings.Close();
     });
 
     [Fact]
@@ -221,6 +264,24 @@ public sealed class WindowTests
 
         Drag(w, At(w, 0, 16 * 60), At(w, 0, 16 * 60 + 30)); // on General time a new entry is drawn
         Assert.Contains("15:30-16:00 G, 16:00-16:30 Support, 16:30-16:50 G", t.Show(Monday));
+        w.Close();
+    });
+
+    [Fact]
+    public Task Deleting_an_entry_asks_again_on_the_button() => On(t =>
+    {
+        var w = Open(t, "Week");
+        Drag(w, At(w, 0, 17 * 60), At(w, 0, 18 * 60 + 30));
+        Click(InPopup<Button>("Pick_3"));
+        Assert.EndsWith("17:00-18:30 Support", t.Show(Monday));
+        Drag(w, At(w, 0, 17 * 60 + 45), At(w, 0, 17 * 60 + 45)); // a click on the entry opens its popup
+        var delete = InPopup<Button>("EditDelete");
+        Click(delete);
+        Assert.EndsWith("17:00-18:30 Support", t.Show(Monday)); // the first click only asks
+        Assert.Equal("armed", delete.Tag);
+        Shot(w, "delete-asks");
+        Click(delete);
+        Assert.DoesNotContain("Support", t.Show(Monday));
         w.Close();
     });
 
@@ -359,8 +420,11 @@ public sealed class WindowTests
         Click(Find<Button>(w, "Day_22"));
         Click(Find<Button>(w, "PickVacation"));
         Assert.DoesNotContain(w.GetVisualDescendants(), c => c is CheckBox { Name: "PickHalf" }); // not every employer has half days
-        t.Tracker.SetHalfDaysOff(true);
+        t.Tracker.SetHalfDays(AbsenceKind.Vacation, true);
         Find<CheckBox>(w, "PickHalf").IsChecked = true;
+        Click(Find<Button>(w, "PickSick"));
+        Assert.DoesNotContain(w.GetVisualDescendants(), c => c is CheckBox { Name: "PickHalf" }); // sick days are still whole days
+        Click(Find<Button>(w, "PickVacation"));
         Assert.Equal("20.5", ((TextBlock)Find<StackPanel>(w, "Vacation_available").Children[0]).Text); // before it is set, the page already says what it will be
         Assert.Equal(21, t.Tracker.Vacation.Available);
         Click(Find<Button>(w, "PickApply"));
@@ -603,12 +667,14 @@ public sealed class WindowTests
         Assert.Equal(("christmas-eve", true), (string.Join(' ', t.Tracker.Goals.Half), t.Tracker.Goals.Free.Contains("new-years-eve")));
         Assert.Equal("15 holidays and 25 days of vacation a year", Answer());
         Assert.Equal(462, t.Tracker.ContractOn(new(2027, 1, 6)));
+        Find<CheckBox>(w, "HalfDaysVacation").IsChecked = true;
+        Find<CheckBox>(w, "HalfDaysTimeOff").IsChecked = true;
+        Find<CheckBox>(w, "HalfDaysVacation").IsChecked = false;
+        _ = Answer();
+        Assert.Equal([AbsenceKind.TimeOff], t.Tracker.HalfDays);
         Shot(w, "settings-daysoff");
         Find<ComboBox>(w, "Holiday_christmas-eve").BringIntoView();
         Shot(w, "settings-daysoff-end");
-        Find<CheckBox>(w, "HalfDaysOff").IsChecked = true;
-        _ = Answer();
-        Assert.True(t.Tracker.HalfDaysOff);
 
         Section(w, "Balance");
         Shot(w, "settings-balance");

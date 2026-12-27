@@ -69,6 +69,7 @@ internal static class DeckKeys
 
     public static JsonObject State(Tracker t, string action, JsonObject? options) => action switch
     {
+        Clock when t.Celebrating => Show("Feierabend!", color: Amber, icon: "sunset"),
         Clock => AtWork(t) ? Show("Clock out", color: Coral, icon: "log-out", busy: true) : Show("Clock in", color: Green, icon: "log-in"),
         Break => t.Status == Status.OnBreak ? Show("End break", $"{(int)t.Elapsed.TotalMinutes} min", Amber, busy: true) : Show("Break", color: AtWork(t) ? Amber : Grey),
         Work => WorkState(t, ProjectOf(t, Text(options, "project"))),

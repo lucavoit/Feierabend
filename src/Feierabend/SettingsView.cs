@@ -176,7 +176,13 @@ internal sealed class SettingsView : UserControl
         List<Control> parts =
         [
             Title("Vacation"), Setting("Vacation days per year", perYear), Setting("New days are added at the start of", month),
-            Check("HalfDaysOff", "Vacation, sick days and time off can be half days", _tracker.HalfDaysOff, _tracker.SetHalfDaysOff),
+            Title("Half days off"), Hint("Tick what your employer lets you take as half a day."),
+            Look.Side(new[] { ("Vacation", AbsenceKind.Vacation), ("Sick days", AbsenceKind.Sick), ("Time off for overtime", AbsenceKind.TimeOff) }.Select(k =>
+            {
+                var box = Check("HalfDays" + k.Item2, k.Item1, _tracker.HalfDays.Contains(k.Item2), on => _tracker.SetHalfDays(k.Item2, on));
+                box.Margin = new(0, 0, 24, 0);
+                return (Control)box;
+            })),
             Title("Public holidays in Austria"), Hint("Free by law for everyone. Take the tick away from a day you work. A change counts for past days, too, so it can move your balance."), Days(h => h.Kind == HolidayKind.Public),
             Title("Your state"), Hint("The day of your state is not free by law, but some employers give it. Tick it if yours does."), Setting("State", choice),
         ];
@@ -285,11 +291,17 @@ internal sealed class SettingsView : UserControl
         themes.SelectionChanged += (_, _) => _tracker.SetPreferences(_tracker.Preferences with { Theme = (Theme)themes.SelectedIndex });
         var autostart = Check("Autostart", "Start with Windows", Autostart.On, on => Autostart.On = on);
         autostart.IsVisible = Autostart.Available;
+        var lively = new ComboBox { Name = "Liveliness", ItemsSource = new[] { "Off", "Calm", "Normal", "Party" }, SelectedIndex = (int)_tracker.Preferences.Liveliness, MinWidth = 150, MinHeight = 38 }.Say("How lively");
+        lively.SelectionChanged += (_, _) => _tracker.SetPreferences(_tracker.Preferences with { Liveliness = (Liveliness)lively.SelectedIndex });
+        var show = Look.Button("ShowReward", "Show me", () => new RewardPopup(RewardPopup.Example(_tracker), _tracker.Preferences.Liveliness).Show());
+        (show.HorizontalAlignment, show.IsVisible) = (HorizontalAlignment.Left, _tracker.Preferences.Liveliness != Liveliness.Off);
         var again = Look.Button("SetUpAgain", "Go through it again", setUp);
         again.HorizontalAlignment = HorizontalAlignment.Left;
         return ($"Feierabend {typeof(Program).Assembly.GetName().Version?.ToString(3)}",
         [
             Setting("Colours", themes), autostart,
+            Title("Small rewards"), Hint("A little sunset when you clock out, and a short note when you reach your goal, get back into the plus, clock in or finish your break."),
+            Setting("How lively", lively), show,
             Title("First start"), Hint("Goes through hours, balance, vacation and projects once more. Nothing changes until the end."), again,
             Title("Your data"), Hint($"Your times and a backup copy for each of the last {Store.BackupsKept} days are in {Program.DataFolder}"),
         ]);

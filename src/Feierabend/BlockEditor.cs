@@ -44,9 +44,53 @@ internal static class BlockEditor
         var list = Projects(tracker, s.Project, p => { if (Save(p)) { picked(p); flyout.Hide(); } });
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
         if (tracker.CanDelete(date, s))
-            buttons.Children.Add(Look.Button("EditDelete", "Delete", () => { flyout.Hide(); tracker.Delete(date, s); }));
-        buttons.Children.Add(Look.Button("EditDone", "Done", () => { if (Save(null)) flyout.Hide(); }, true));
+            buttons.Children.Add(DeleteButton(() => { flyout.Hide(); tracker.Delete(date, s); }));
+        var done = Look.Button("EditDone", "Done", () => { if (Save(null)) flyout.Hide(); });
+        Look.Fill(done, Look.Petrol, Look.White);
+        done.Resources["ButtonBackgroundPointerOver"] = Look.PetrolOver;
+        buttons.Children.Add(done);
         Show(flyout, at, Look.Stack(10, times, error, list, buttons), () => { if (Save(null)) flyout.Hide(); });
+    }
+
+    /// <summary>A red button with a bin. The first click asks again on the button itself, the second one deletes.</summary>
+    private static Button DeleteButton(Action delete)
+    {
+        const string Bin = "M4,7h16M9,7V4h6v3M6,7l1,13h10l1,-13M10,11v5M14,11v5", Check = "M5,12.5l4.5,4.5L19,7.5";
+        var armed = false;
+        var timer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        Button? button = null;
+        void Show()
+        {
+            var ink = armed ? Look.White : Look.Paint("#C93F20");
+            var text = Look.Label(armed ? "Sure? Click again" : "Delete", 14, FontWeight.SemiBold);
+            text.Foreground = ink;
+            button!.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { Look.Line(armed ? Check : Bin, ink), text } };
+            Look.Fill(button, armed ? Look.Paint("#C93F20") : Brushes.Transparent, ink);
+            button.Resources["ButtonBackgroundPointerOver"] = armed ? Look.Paint("#A8341A") : Look.Paint("#1AC93F20");
+            button.BorderThickness = new(1);
+            button.BorderBrush = Look.Paint("#C93F20");
+            foreach (var state in new[] { "", "PointerOver", "Pressed" })
+                button.Resources["ButtonBorderBrush" + state] = button.BorderBrush;
+        }
+        button = Look.Button("EditDelete", "", () =>
+        {
+            if (armed)
+            {
+                timer.Stop();
+                delete();
+                return;
+            }
+            (armed, button!.Tag) = (true, "armed");
+            Show();
+            timer.Start();
+        });
+        timer.Tick += (_, _) => { timer.Stop(); armed = false; button.Tag = null; Show(); };
+        button.LostFocus += (_, _) => { if (armed) { timer.Stop(); armed = false; button.Tag = null; Show(); } };
+        button.DetachedFromVisualTree += (_, _) => timer.Stop();
+        (button.MinHeight, button.Padding, button.FontSize) = (32, new(10, 3), 14);
+        button.Say("Delete this entry");
+        Show();
+        return button;
     }
 
     public static void OpenNew(Tracker tracker, Control at, IReadOnlyList<DateOnly> dates)
