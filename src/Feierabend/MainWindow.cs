@@ -145,7 +145,7 @@ internal sealed class MainWindow : Window
     public void Tick()
     {
         _vital.Content = Vital();
-        if (BlockEditor.Current is not null || BalanceView.Current is not null || BalanceView.Picking || _calendar?.View.Dragging == true || FocusManager?.GetFocusedElement() is TextBox)
+        if (BlockEditor.Current is not null || BalanceView.Current is not null || BalanceView.Busy || _calendar?.View.Dragging == true || FocusManager?.GetFocusedElement() is TextBox)
             return; // not while something is being entered
         if (_current is "Today" or "Balance" or "WhatIf" || _shown != _tracker.Today)
             Build();

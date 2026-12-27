@@ -236,7 +236,7 @@ internal sealed class SetupView : UserControl
 
         var eves = Holidays.All.Where(h => h.CanBeHalf).Select(h =>
         {
-            var row = new Grid { ColumnDefinitions = new("*,Auto"), ColumnSpacing = 8, Children = { Look.Label(h.Name) } };
+            var row = new Grid { ColumnDefinitions = new("150,Auto"), ColumnSpacing = 8, Children = { Look.Label(h.Name) } };
             var choice = SettingsView.HalfChoice(h, () => _setup.Goals, g => _setup.Goals = g, "SetupHoliday_" + h.Id);
             row.Children.Add(choice);
             return (Control)row;

@@ -409,6 +409,62 @@ public sealed class WindowTests
     });
 
     [Fact]
+    public Task Days_are_picked_with_the_mouse_like_cells_in_Excel() => On(t =>
+    {
+        t.Tracker.SetStart(new(new(2027, 1, 4), 390, 25));
+        var w = Open(t, "Balance");
+        Point Day(int day) => Find<Button>(w, "Day_" + day) is var b ? b.TranslatePoint(new(b.Bounds.Width / 2, b.Bounds.Height / 2), w)!.Value : default;
+        string Picked() => string.Join(' ', Enumerable.Range(1, 31).Where(d => Find<Button>(w, "Day_" + d).Tag is true));
+        void Mouse(int from, int to, RawInputModifiers keys = RawInputModifiers.None)
+        {
+            var (a, b) = (Day(from), Day(to));
+            w.MouseDown(a, MouseButton.Left, keys);
+            w.MouseMove(new((a.X + b.X) / 2, (a.Y + b.Y) / 2), keys | RawInputModifiers.LeftMouseButton);
+            w.MouseMove(b, keys | RawInputModifiers.LeftMouseButton);
+            Settle();
+            w.MouseUp(b, MouseButton.Left, keys);
+            Settle();
+        }
+        Mouse(20, 26);
+        Assert.Equal("20 21 22 25 26", Picked()); // no weekend
+        Assert.Equal("20", ((TextBlock)Find<StackPanel>(w, "Vacation_available").Children[0]).Text);
+        Mouse(21, 22, RawInputModifiers.Control); // begins on a picked day, so it takes away
+        Assert.Equal("20 25 26", Picked());
+        Mouse(28, 29, RawInputModifiers.Control);
+        Assert.Equal("20 25 26 28 29", Picked());
+        Shot(w, "balance-dragged");
+        Mouse(19, 18); // a new selection, backwards
+        Assert.Equal("18 19", Picked());
+        Mouse(21, 21, RawInputModifiers.Shift);
+        Assert.Equal("19 20 21", Picked());
+        Mouse(20, 20);
+        Assert.Equal("20", Picked());
+        Mouse(20, 20); // clicked again
+        Assert.Equal("", Picked());
+
+        var start = Day(20);
+        w.MouseDown(start, MouseButton.Left);
+        w.MouseMove(Day(21), RawInputModifiers.LeftMouseButton);
+        t.At("14:21");
+        w.Tick(); // the minute must not end the drag
+        w.MouseMove(Day(22), RawInputModifiers.LeftMouseButton);
+        w.MouseUp(Day(22), MouseButton.Left);
+        Assert.Equal("20 21 22", Picked());
+        w.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        Assert.Equal("", Picked());
+        Mouse(20, 22);
+        Click(Find<Button>(w, "PickApply"));
+        Assert.Equal((3, 22m), (t.Tracker.Absences.Count, t.Tracker.Vacation.Available));
+        t.Tracker.SetGoals(t.Tracker.Goals.WithHoliday("christmas-eve", true, true).WithHoliday("new-years-eve", true, true));
+        for (var month = 1; month < 12; month++)
+            Click(Find<Button>(w, "NextMonth"));
+        Mouse(20, 31);
+        Assert.Equal("13", ((TextBlock)Find<StackPanel>(w, "Vacation_available").Children[0]).Text); // 8 whole days, and half of 24 and 31 December
+        Shot(w, "balance-december");
+        w.Close();
+    });
+
+    [Fact]
     public Task The_app_quits_when_the_installer_closes_the_taskbar_timer() => On(t =>
     {
         var bar = new TaskbarTimer(t.Tracker, () => { });

@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Feierabend.Core;
@@ -22,16 +23,25 @@ internal sealed class BalanceView : UserControl
     // The days that are picked for a day off stay while the month changes or the page is built anew.
     private static readonly SortedSet<DateOnly> Picked = [];
     private static AbsenceKind? _pickedKind = AbsenceKind.Vacation;
-    private static bool _pickedHalf, _shift;
+    private static bool _pickedHalf;
     private static DateOnly? _anchor;
+    private static Drag? _drag;
 
-    /// <summary>True while days are picked, so the page isn't built anew under the mouse.</summary>
+    /// <summary>A selection while the mouse is held down: what was picked before, and whether the days in between are added or taken away.</summary>
+    private sealed record Drag(DateOnly From, bool Add, IReadOnlySet<DateOnly> Before, bool Again);
+
+    private readonly UniformGrid _calendar = new() { Name = "Month", Columns = 7, ColumnSpacing = 5, RowSpacing = 5, Background = Brushes.Transparent };
+    private readonly StackPanel _aside = Look.Stack(18);
+    private readonly int _blanks;
+
     internal static bool Picking => Picked.Count > 0;
+    /// <summary>True while days are picked or the mouse is held down, so the page isn't built anew under it.</summary>
+    internal static bool Busy => Picking || _drag is not null;
 
     internal static void Reset()
     {
         Picked.Clear();
-        (_anchor, _pickedKind, _pickedHalf) = (null, AbsenceKind.Vacation, false);
+        (_anchor, _drag, _pickedKind, _pickedHalf) = (null, null, AbsenceKind.Vacation, false);
     }
 
     /// <summary>The popup that is open. The page isn't built anew while something is typed there.</summary>
@@ -66,19 +76,47 @@ internal sealed class BalanceView : UserControl
         Grid.SetColumn(actions, 1);
         var top = new Grid { ColumnDefinitions = new("Auto,*"), Children = { nav, actions } };
 
-        var (weekdays, calendar) = (new UniformGrid { Columns = 7, ColumnSpacing = 5 }, new UniformGrid { Columns = 7, ColumnSpacing = 5, RowSpacing = 5 });
+        var weekdays = new UniformGrid { Columns = 7, ColumnSpacing = 5 };
         foreach (var name in new[] { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" })
         {
             var label = Look.Label(name, 13, color: "Dim");
             label.HorizontalAlignment = HorizontalAlignment.Center;
             weekdays.Children.Add(label);
         }
-        for (var i = ((int)first.DayOfWeek + 6) % 7; i > 0; i--)
-            calendar.Children.Add(new Control());
+        _blanks = ((int)first.DayOfWeek + 6) % 7;
+        for (var i = _blanks; i > 0; i--)
+            _calendar.Children.Add(new Control());
         for (var date = first; date <= last; date = date.AddDays(1))
-            calendar.Children.Add(DayButton(date, openWeek));
+            _calendar.Children.Add(DayButton(date));
+        // The buttons only hear the keyboard; the mouse is for the whole month, so a selection can be drawn across the days.
+        _calendar.AddHandler(PointerPressedEvent, Press, RoutingStrategies.Tunnel);
+        _calendar.PointerMoved += (_, e) => { if (_drag is not null) Stretch(DateAt(e.GetPosition(_calendar))); };
+        _calendar.PointerReleased += (_, e) => { if (_drag is not null) { Release(DateAt(e.GetPosition(_calendar))); e.Pointer.Capture(null); } };
+        _calendar.PointerCaptureLost += (_, _) => _drag = null;
+        KeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Escape || !Busy)
+                return;
+            Reset();
+            Repaint();
+            e.Handled = true;
+        };
 
-        var aside = Look.Stack(18);
+        FillAside();
+        Grid.SetColumn(_aside, 1);
+        var columns = new Grid { ColumnDefinitions = new("*,215"), ColumnSpacing = 24, Children = { Look.Stack(5, weekdays, _calendar, Look.Label("Each day shows the hours you worked, and below how much that was over (+) or under (−) your standard hours. To take days off, click a day or drag across several. Ctrl adds more days, or takes picked ones away again.", 14, color: "Dim")), _aside } };
+        var page = Look.Stack(12, top, columns);
+        page.Margin = new(28, 20, 28, 24);
+        Content = Look.Stack(0, new Panel { MinHeight = 190, Children = { new Hill(days), hero } }, page);
+    }
+
+    /// <summary>The numbers next to the calendar, and what to do with the picked days.</summary>
+    private void FillAside()
+    {
+        var (tracker, month, aside) = (_tracker, _month, _aside);
+        var (last, today, start) = (month.AddMonths(1).AddDays(-1), tracker.Today, tracker.StartingPoint);
+        var first = month;
+        aside.Children.Clear();
         var counted = Enumerable.Range(0, last.DayNumber - first.DayNumber + 1).Select(first.AddDays).Where(d => d >= start.Date && d < today).ToList();
         if (counted.Count > 0)
         {
@@ -95,12 +133,6 @@ internal sealed class BalanceView : UserControl
         if (corrections.Count > 0)
             aside.Children.Add(Look.Stack(2, [Look.Label("Corrections", 14, color: "Dim"), .. corrections.Select(c =>
                 (Control)Look.Line(Look.Label($"{Signed(c.Minutes)} on {Date(c.Date)}{(c.Note.Length > 0 ? ", " + c.Note : "")}", 14), Remove(c)))]));
-
-        Grid.SetColumn(aside, 1);
-        var columns = new Grid { ColumnDefinitions = new("*,215"), ColumnSpacing = 24, Children = { Look.Stack(5, weekdays, calendar, Look.Label("Each day shows the hours you worked, and below how much that was over (+) or under (−) your standard hours. Click a day to pick it for a day off, hold Shift to pick all days up to it.", 14, color: "Dim")), aside } };
-        var page = Look.Stack(12, top, columns);
-        page.Margin = new(28, 20, 28, 24);
-        Content = Look.Stack(0, new Panel { MinHeight = 190, Children = { new Hill(days), hero } }, page);
     }
 
     private static string Date(DateOnly d) => d.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
@@ -137,7 +169,7 @@ internal sealed class BalanceView : UserControl
         return box;
     }
 
-    private Button DayButton(DateOnly date, Action<DateOnly> openWeek)
+    private Button DayButton(DateOnly date)
     {
         var (worked, off, holiday) = (_tracker.Worked(date), _tracker.AbsenceOn(date), _tracker.Goals.HolidayOn(date));
         var style = DayStyle.Of(_tracker, date);
@@ -151,7 +183,7 @@ internal sealed class BalanceView : UserControl
             texts.Children.Add(label);
         }
         if (holiday is not null)
-            Add(holiday.Name + (_tracker.Goals.IsHalfHoliday(date) ? " ½" : ""), "Holiday");
+            Add((_tracker.Goals.IsHalfHoliday(date) ? "½ " : "") + holiday.Name, "Holiday");
         if (off is { } a)
             Add(Words.DayOff(a), color);
         if (worked > 0)
@@ -166,9 +198,8 @@ internal sealed class BalanceView : UserControl
         if (mark is { } m)
             content.Children.Add(new Panel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Children = { DayStyle.Mark(m.Item2, m.Item1, 15) } });
 
-        var button = Look.Card("Day_" + date.Day, content, () => Pick(date), picked);
-        (button.MinHeight, button.Padding) = (74, new(8, 5));
-        button.AddHandler(PointerPressedEvent, (_, e) => _shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift), Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        var button = Look.Card("Day_" + date.Day, content, () => Toggle(date), picked);
+        (button.MinHeight, button.Padding, button.Tag) = (74, new(8, 5), picked);
         Avalonia.Automation.AutomationProperties.SetName(button, date.ToString("dddd, d MMMM", CultureInfo.InvariantCulture) + (off is { } o ? ", " + Words.DayOff(o) : holiday is not null ? ", " + holiday.Name : "") + (picked ? ", picked" : ""));
         var weekend = !_tracker.Goals.IsWeekday(date);
         if (!picked && (style is not null || holiday is not null || weekend))
@@ -176,6 +207,8 @@ internal sealed class BalanceView : UserControl
             button.Paint(BackgroundProperty, style is { } st ? st.Color + "Bg" : holiday is not null ? "HolidayBg" : "Side");
             button.BorderThickness = new(0);
         }
+        if (picked)
+            button.Resources["ButtonBorderBrushPointerOver"] = Look.Go; // the mouse is over it at the end of a drag
         if (date == _tracker.Today && !picked)
         {
             button.BorderThickness = new(2);
@@ -184,16 +217,83 @@ internal sealed class BalanceView : UserControl
         return button;
     }
 
-    /// <summary>A click picks a day or takes it away again; with Shift it picks all days up to it.</summary>
-    private void Pick(DateOnly date)
+    // Picking days works as with cells in Excel: a click or a drag begins a new selection, Shift stretches it, and Ctrl
+    // adds to it. Ctrl on a picked day takes away instead.
+
+    private void Press(object? sender, PointerPressedEventArgs e)
     {
-        if (_shift && _anchor is { } from)
-            for (var d = from < date ? from : date; d <= (from < date ? date : from); d = d.AddDays(1))
-                Picked.Add(d);
-        else if (!Picked.Remove(date))
+        if (!e.GetCurrentPoint(_calendar).Properties.IsLeftButtonPressed || _calendar.Children.FirstOrDefault(c => c is Button && c.Bounds.Contains(e.GetPosition(_calendar))) is not { } cell)
+            return;
+        var date = _month.AddDays(_calendar.Children.IndexOf(cell) - _blanks);
+        var (ctrl, shift) = (e.KeyModifiers.HasFlag(KeyModifiers.Control), e.KeyModifiers.HasFlag(KeyModifiers.Shift));
+        var again = !ctrl && !shift && Picked.Count == 1 && Picked.Contains(date);
+        _drag = new(shift ? _anchor ?? date : date, !ctrl || !Picked.Contains(date), ctrl ? Picked.ToHashSet() : [], again);
+        _anchor = _drag.From;
+        e.Pointer.Capture(_calendar);
+        e.Handled = true;
+        Stretch(date);
+        _calendar.Children[_blanks + date.Day - 1].Focus();
+    }
+
+    /// <summary>Picks from where the drag began up to this day. Days without work in between are left out.</summary>
+    private void Stretch(DateOnly to)
+    {
+        var (from, add, before, _) = _drag!;
+        var (a, b) = from < to ? (from, to) : (to, from);
+        var range = Enumerable.Range(0, b.DayNumber - a.DayNumber + 1).Select(a.AddDays).Where(d => a == b || _tracker.Goals.IsWorkday(d));
+        var next = (add ? before.Union(range) : before.Except(range)).ToHashSet();
+        if (Picked.SetEquals(next))
+            return;
+        Picked.Clear();
+        Picked.UnionWith(next);
+        Repaint();
+    }
+
+    private void Release(DateOnly at)
+    {
+        var drag = _drag!;
+        Stretch(at);
+        _drag = null;
+        if (drag.Again && at == drag.From) // a click on the only picked day
+        {
+            Picked.Clear();
+            Repaint();
+        }
+    }
+
+    /// <summary>The day under the mouse, or the nearest one while it is outside of the month.</summary>
+    private DateOnly DateAt(Point at)
+    {
+        var rows = (_calendar.Children.Count + 6) / 7;
+        var column = Math.Clamp((int)(at.X / _calendar.Bounds.Width * 7), 0, 6);
+        var row = Math.Clamp((int)Math.Floor(at.Y / _calendar.Bounds.Height * rows), 0, rows - 1);
+        return _month.AddDays(Math.Clamp(row * 7 + column, _blanks, _calendar.Children.Count - 1) - _blanks);
+    }
+
+    /// <summary>With the keyboard, each day is picked or taken away on its own.</summary>
+    private void Toggle(DateOnly date)
+    {
+        if (!Picked.Remove(date))
             Picked.Add(date);
-        (_anchor, _shift) = (Picked.Contains(date) ? date : null, false);
-        _show(_month);
+        _anchor = date;
+        Repaint();
+    }
+
+    /// <summary>Shows what is picked now without building the page anew, which would end a drag.</summary>
+    private void Repaint()
+    {
+        for (var i = _blanks; i < _calendar.Children.Count; i++)
+        {
+            var date = _month.AddDays(i - _blanks);
+            var old = _calendar.Children[i];
+            if (Equals(old.Tag, Picked.Contains(date)))
+                continue;
+            var focused = old.IsFocused;
+            _calendar.Children[i] = DayButton(date);
+            if (focused)
+                _calendar.Children[i].Focus();
+        }
+        FillAside();
     }
 
     /// <summary>What to do with the picked days, and what that would change, before it is done.</summary>

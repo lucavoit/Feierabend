@@ -358,7 +358,7 @@ internal sealed class Calendar : Panel
                 var worked = Tracker.Worked(date);
                 var (style, half) = (DayStyle.Of(Tracker, date), Tracker.Goals.IsHalfHoliday(date));
                 var mark = style ?? (Tracker.Goals.HolidayOn(date) is not null ? ("Holiday", DayStyle.HolidayIcon) : ((string, string)?)null);
-                var below = Tracker.Goals.HolidayOn(date) is { } holiday ? holiday.Name + (half ? " ½" : "") + (Tracker.AbsenceOn(date) is { } h && half ? ", " + Words.DayOff(h) : "") : (Tracker.AbsenceOn(date) is { } off ? Words.DayOff(off) + (worked > 0 ? ", " + Duration(worked) : "") : worked > 0 || (goal > 0 && date <= Tracker.Today) ? $"{Duration(worked)}{(goal > 0 ? " of " + Duration(goal) : "")}" : goal > 0 ? $"goal {Duration(goal)}" : "");
+                var below = Tracker.Goals.HolidayOn(date) is { } holiday ? (half ? "½ " : "") + holiday.Name + (Tracker.AbsenceOn(date) is { } h && half ? ", " + Words.DayOff(h) : "") : (Tracker.AbsenceOn(date) is { } off ? Words.DayOff(off) + (worked > 0 ? ", " + Duration(worked) : "") : worked > 0 || (goal > 0 && date <= Tracker.Today) ? $"{Duration(worked)}{(goal > 0 ? " of " + Duration(goal) : "")}" : goal > 0 ? $"goal {Duration(goal)}" : "");
                 var indent = mark is null ? 0 : 19;
                 if (mark is { } sign)
                     DrawIcon(g, sign.Item2, new(box.X + 2, 26), 14, new Pen(C(sign.Item1), 1.8));
