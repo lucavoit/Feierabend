@@ -2,6 +2,9 @@ using System.Globalization;
 
 namespace Feierabend.Core;
 
+/// <summary>What the timer in the taskbar shows.</summary>
+public enum TaskbarStyle { Full, Time, Off }
+
 public enum Status { NotIn, Working, OnBreak, Done }
 
 /// <summary>What the app does with time: the running day, changes to any day, projects and goals. Use it from one thread.</summary>
@@ -21,6 +24,7 @@ public sealed class Tracker
         Projects = store.LoadProjects();
         Goals = LoadGoals();
         RemindOfBreak = store.Setting("remind") != "0";
+        TaskbarTimer = Enum.TryParse<TaskbarStyle>(store.Setting("taskbar"), out var style) ? style : TaskbarStyle.Full;
     }
 
     /// <summary>After every change. The text says what happened when it can be undone.</summary>
@@ -30,6 +34,7 @@ public sealed class Tracker
     public IEnumerable<Project> ActiveProjects => Projects.Where(p => !p.Archived);
     public Goals Goals { get; private set; }
     public bool RemindOfBreak { get; private set; }
+    public TaskbarStyle TaskbarTimer { get; private set; }
 
     public TimeZoneInfo Zone => _time.LocalTimeZone;
     public DateTime Clock => _time.GetLocalNow().DateTime;
@@ -359,6 +364,13 @@ public sealed class Tracker
     {
         _store.SaveSetting("remind", on ? "1" : "0");
         RemindOfBreak = on;
+        Changed?.Invoke(null);
+    }
+
+    public void SetTaskbarTimer(TaskbarStyle style)
+    {
+        _store.SaveSetting("taskbar", style.ToString());
+        TaskbarTimer = style;
         Changed?.Invoke(null);
     }
 

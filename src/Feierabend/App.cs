@@ -17,6 +17,7 @@ internal sealed class App : Application
     private Exporter _exporter = null!;
     private ApiServer _api = null!;
     private MiniTimer _mini = null!;
+    private TaskbarTimer _taskbar = null!;
     private MainWindow? _window;
     private TrayIcon _tray = null!;
     private WindowIcon _iconOn = null!, _iconOff = null!;
@@ -46,6 +47,7 @@ internal sealed class App : Application
         if (_api.Enabled)
             _api.Start();
         _mini = new(_tracker, ShowWindow);
+        _taskbar = new(_tracker, () => _mini.Toggle());
         _iconOn = new(AssetLoader.Open(new("avares://Feierabend/Assets/tray-on.png")));
         _iconOff = new(AssetLoader.Open(new("avares://Feierabend/Assets/tray-off.png")));
 
@@ -85,11 +87,12 @@ internal sealed class App : Application
         _window.Activate();
     }
 
-    /// <summary>Every second for the mini timer while it is open, everything else once a minute.</summary>
+    /// <summary>Every second for the timers that are visible, everything else once a minute.</summary>
     private void Tick()
     {
         if (_mini.IsVisible)
             _mini.Tick();
+        _taskbar.Tick();
         if (_minute == _tracker.Now)
             return;
         _window?.Tick();
@@ -107,6 +110,7 @@ internal sealed class App : Application
         var atWork = _tracker.Status is Status.Working or Status.OnBreak;
         _tray.Icon = atWork ? _iconOn : _iconOff;
         _tray.ToolTipText = Words.Tray(_tracker);
+        _taskbar.Build();
         _clock.Header = atWork ? "Clock out" : "Clock in";
         _break.Header = _tracker.Status == Status.OnBreak ? "End break" : "Take a break";
         _break.IsEnabled = atWork;

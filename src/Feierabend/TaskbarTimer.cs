@@ -1,0 +1,232 @@
+using System.Runtime.InteropServices;
+using System.Text;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Styling;
+using Avalonia.Threading;
+using Feierabend.Core;
+using Microsoft.Win32;
+using static Feierabend.Core.TimeText;
+
+namespace Feierabend;
+
+/// <summary>
+/// The running time, always visible in the taskbar, left of the tray icons. A click opens the mini timer.
+/// Windows 11 has no way to put something into the taskbar, so this is a small window that stays on top of it.
+/// It makes room for full-screen apps, for a taskbar that hides itself, and for the buttons of open apps.
+/// </summary>
+internal sealed class TaskbarTimer : Window
+{
+    private readonly Tracker _tracker;
+    private readonly bool _windows = OperatingSystem.IsWindows();
+    private readonly Native.EventHandler _raise; // Windows keeps calling it, so it must not be collected
+    private TextBlock? _elapsed, _seconds;
+    private int _minute = -1;
+    private bool _short;
+
+    public TaskbarTimer(Tracker tracker, Action click)
+    {
+        _tracker = tracker;
+        Title = "Feierabend in the taskbar";
+        SizeToContent = SizeToContent.Width;
+        Height = 40;
+        WindowDecorations = WindowDecorations.None;
+        CanResize = false;
+        ShowInTaskbar = false;
+        ShowActivated = false;
+        Topmost = true;
+        TransparencyLevelHint = [WindowTransparencyLevel.Transparent];
+        Background = Brushes.Transparent;
+        var button = Look.Button("Taskbar", "", click);
+        (button.VerticalAlignment, button.CornerRadius, button.Padding) = (VerticalAlignment.Stretch, new(6), new(10, 0));
+        Content = button;
+        _raise = (_, _, _, _, _, _, _) =>
+        {
+            Place();
+            DispatcherTimer.RunOnce(Place, TimeSpan.FromMilliseconds(150)); // the taskbar comes to the front a moment later
+        };
+        if (!_windows)
+            return;
+        Opened += (_, _) =>
+        {
+            const int noActivate = 0x08000000, toolWindow = 0x80;
+            Native.SetWindowLongPtr(Handle, -20, Native.GetWindowLongPtr(Handle, -20) | noActivate | toolWindow);
+            Place();
+        };
+        SizeChanged += (_, _) => Place();
+        Native.SetWinEventHook(3, 3, 0, _raise, 0, 0, 0); // another window comes to the front
+    }
+
+    private nint Handle => TryGetPlatformHandle()?.Handle ?? 0;
+
+    /// <summary>Once a second.</summary>
+    public void Tick()
+    {
+        if (_minute != _tracker.Now)
+            Build();
+        else
+            ShowElapsed();
+        Place();
+    }
+
+    public void Build()
+    {
+        _minute = _tracker.Now;
+        RequestedThemeVariant = LightTaskbar() ? ThemeVariant.Light : ThemeVariant.Dark;
+        var (caption, color) = _tracker.Status switch
+        {
+            Status.Working => (_tracker.Find(_tracker.Running!.Value).Name, _tracker.Find(_tracker.Running!.Value).Color),
+            Status.OnBreak => ("On a break", null),
+            Status.Done => ("Feierabend!", null),
+            _ => ("Feierabend", (string?)null),
+        };
+        var live = _tracker.Status is Status.Working or Status.OnBreak;
+        (_elapsed, _seconds) = (null, null);
+        Control value;
+        if (live)
+        {
+            (_elapsed, _seconds) = (Value(""), Value(""));
+            _seconds.Width = 25; // so nothing moves while it counts
+            value = new StackPanel { Orientation = Orientation.Horizontal, Children = { _elapsed, _seconds } };
+        }
+        else
+            value = Value(_tracker.Status == Status.Done ? $"{Duration(_tracker.Worked(_tracker.Today))} worked" : "Not clocked in");
+
+        var parts = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
+        parts.Children.Add(new Border { Width = 4, CornerRadius = new(2), Margin = new(0, 5), Background = color is null ? Look.Sun : Look.Paint(color) });
+        parts.Children.Add(Pair(caption, value));
+        if (live && !_short && _tracker.TaskbarTimer == TaskbarStyle.Full)
+            parts.Children.Add(Pair("Feierabend", Value(_tracker.Worked(_tracker.Today) >= _tracker.Goals.OwnOn(_tracker.Today) ? "now" : Clock(_tracker.Feierabend % Day.Length))));
+        var button = (Button)Content!;
+        button.Content = parts;
+        Avalonia.Automation.AutomationProperties.SetName(button, Words.Tray(_tracker));
+        var light = ActualThemeVariant == ThemeVariant.Light;
+        foreach (var (state, alpha) in new[] { ("", light ? 0x90 : 0x18), ("PointerOver", light ? 0xD0 : 0x30), ("Pressed", light ? 0x70 : 0x10) })
+            button.Resources["ButtonBackground" + state] = Look.Paint($"#{alpha:X2}FFFFFF");
+        button.Background = Look.Paint($"#{(light ? 0x90 : 0x18):X2}FFFFFF");
+        button.BorderThickness = new(0);
+        ShowElapsed();
+    }
+
+    private static StackPanel Pair(string caption, Control value)
+    {
+        var name = Look.Label(caption, 12, color: "Ink");
+        (name.TextWrapping, name.TextTrimming, name.MaxWidth) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis, 130);
+        name.HorizontalAlignment = HorizontalAlignment.Left;
+        var pair = Look.Stack(0, name, value);
+        pair.VerticalAlignment = VerticalAlignment.Center;
+        return pair;
+    }
+
+    private static TextBlock Value(string text) => Look.Label(text, 14, FontWeight.Bold);
+
+    private void ShowElapsed()
+    {
+        if (_elapsed is null || _seconds is null)
+            return;
+        var e = _tracker.Elapsed;
+        _elapsed.Text = $"{(int)e.TotalHours}:{e.Minutes:00}";
+        _seconds.Text = $":{e.Seconds:00}";
+    }
+
+    /// <summary>Shows the timer in its place, or hides it when there is none.</summary>
+    private void Place()
+    {
+        if (!_windows)
+            return;
+        if (_tracker.TaskbarTimer == TaskbarStyle.Off || Room() is not { } room)
+        {
+            if (IsVisible)
+                Hide();
+            return;
+        }
+        if (_minute < 0)
+            Build();
+        if (!IsVisible)
+            Show();
+        var size = PixelSize.FromSize(Bounds.Size, RenderScaling);
+        if (size.Width > room.Width && !_short)
+        {
+            _short = true; // without the Feierabend time
+            Build();
+        }
+        else if (_short && room.Width > size.Width * 2)
+        {
+            _short = false;
+            Build();
+        }
+        const uint noSize = 1, noActivate = 0x10;
+        const nint topMost = -1;
+        Native.SetWindowPos(Handle, topMost, room.Right - size.Width, room.Y + (room.Height - size.Height) / 2, 0, 0, noSize | noActivate);
+    }
+
+    /// <summary>The free part of the taskbar left of the tray icons, in pixels.</summary>
+    private static PixelRect? Room()
+    {
+        var bar = Native.FindWindow("Shell_TrayWnd", null);
+        if (bar == 0 || !Native.IsWindowVisible(bar) || Screen(bar) is not { } b || b.Width < b.Height)
+            return null;
+        var monitor = new Native.MonitorInfo { Size = Marshal.SizeOf<Native.MonitorInfo>() };
+        Native.GetMonitorInfo(Native.MonitorFromWindow(bar, 2), ref monitor);
+        var screen = monitor.Bounds.ToPixels();
+        if (b.Intersect(screen).Height < b.Height / 2 || FullScreen(screen))
+            return null;
+        var right = Screen(Native.FindWindowEx(bar, 0, "TrayNotifyWnd", null)) is { Width: > 0 } tray ? tray.X : b.Right - 200;
+        var left = Screen(Native.FindWindowEx(Native.FindWindowEx(bar, 0, "ReBarWindow32", null), 0, "MSTaskSwWClass", null)) is { } apps && apps.Right < right ? apps.Right : b.X;
+        return new(left, b.Y, right - left, b.Height);
+    }
+
+    private static bool FullScreen(PixelRect screen)
+    {
+        var front = Native.GetForegroundWindow();
+        var name = new StringBuilder(64);
+        Native.GetClassName(front, name, name.Capacity);
+        return name.ToString() is not ("" or "Progman" or "WorkerW" or "Shell_TrayWnd") && Screen(front) is { } r && r.Contains(screen);
+    }
+
+    private static PixelRect? Screen(nint window) => window != 0 && Native.GetWindowRect(window, out var r) ? r.ToPixels() : null;
+
+    /// <summary>The taskbar has its own light or dark setting, apart from the one for apps.</summary>
+    private static bool LightTaskbar()
+    {
+        if (!OperatingSystem.IsWindows())
+            return true;
+        using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+        return key?.GetValue("SystemUsesLightTheme") is 1;
+    }
+
+    private static class Native
+    {
+        public delegate void EventHandler(nint hook, uint kind, nint window, int obj, int child, uint thread, uint time);
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct Rect
+        {
+            public int Left, Top, Right, Bottom;
+            public readonly PixelRect ToPixels() => new(Left, Top, Right - Left, Bottom - Top);
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct MonitorInfo
+        {
+            public int Size;
+            public Rect Bounds, WorkingArea;
+            public uint Flags;
+        }
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "FindWindowW")] public static extern nint FindWindow(string name, string? title);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "FindWindowExW")] public static extern nint FindWindowEx(nint parent, nint after, string name, string? title);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetClassNameW")] public static extern int GetClassName(nint window, StringBuilder name, int length);
+        [DllImport("user32.dll")] public static extern bool IsWindowVisible(nint window);
+        [DllImport("user32.dll")] public static extern bool GetWindowRect(nint window, out Rect rect);
+        [DllImport("user32.dll")] public static extern nint GetForegroundWindow();
+        [DllImport("user32.dll")] public static extern nint MonitorFromWindow(nint window, uint flags);
+        [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW")] public static extern bool GetMonitorInfo(nint monitor, ref MonitorInfo info);
+        [DllImport("user32.dll")] public static extern bool SetWindowPos(nint window, nint after, int x, int y, int width, int height, uint flags);
+        [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] public static extern nint GetWindowLongPtr(nint window, int index);
+        [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] public static extern nint SetWindowLongPtr(nint window, int index, nint value);
+        [DllImport("user32.dll")] public static extern nint SetWinEventHook(uint first, uint last, nint module, EventHandler handler, uint process, uint thread, uint flags);
+    }
+}

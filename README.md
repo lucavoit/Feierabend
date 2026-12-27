@@ -15,8 +15,8 @@ for the day.
 
 ## How to use it
 
-Feierabend lives next to the clock in the taskbar. Click its icon to open the small timer, or
-right-click it for the menu.
+Feierabend shows the running time in the taskbar, next to the clock. Click it to open the small timer,
+or right-click the tray icon for the menu. The settings say what the taskbar shows.
 
 1. **Clock in** when you start, and **clock out** when you leave.
 2. **Take a break** with one click. The project you were working on continues afterwards.

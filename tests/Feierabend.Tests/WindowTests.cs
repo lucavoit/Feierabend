@@ -111,6 +111,32 @@ public sealed class WindowTests
         w.CaptureRenderedFrame()!.Save(Path.Combine(folder, name + ".png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
     }
 
+    [Fact]
+    public Task The_taskbar_timer_shows_what_is_running() => On(t =>
+    {
+        var clicked = 0;
+        var bar = new TaskbarTimer(t.Tracker, () => clicked++);
+        string Texts() { Settle(); return string.Join("|", bar.GetVisualDescendants().OfType<TextBlock>().Select(b => b.Text)); }
+        bar.Build();
+        bar.Show();
+        Assert.Equal("Webshop relaunch|1:15|:12|Feierabend|16:20", Texts());
+        Shot(bar, "taskbar");
+        t.At("14:20:13");
+        bar.Tick();
+        Assert.Equal("Webshop relaunch|1:15|:13|Feierabend|16:20", Texts());
+        t.Tracker.SetTaskbarTimer(TaskbarStyle.Time);
+        t.Tracker.StartBreak();
+        bar.Build();
+        Assert.Equal("On a break|0:00|:00", Texts());
+        t.Tracker.ClockOut();
+        bar.Build();
+        Assert.Equal("Feierabend!|5:45 worked", Texts());
+        Click(Find<Button>(bar, "Taskbar"));
+        Assert.Equal(1, clicked);
+        Assert.Equal(TaskbarStyle.Time, new Tracker(t.Store).TaskbarTimer); // it is remembered
+        bar.Close();
+    });
+
     /// <summary>Writes the example week for the test on the desktop (.github/scripts/desktop-test.ps1) when that asks for it.</summary>
     [Fact]
     public void Example_for_the_desktop_test()

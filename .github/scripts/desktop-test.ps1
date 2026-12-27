@@ -11,6 +11,10 @@ public static class Native {
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(Point p);
+  [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint kind);
+  public struct Point { public int X, Y; }
+  public static IntPtr At(int x, int y) { return GetAncestor(WindowFromPoint(new Point { X = x, Y = y }), 2); }
   [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int a, out Rect r, int size);
 }
 '@
@@ -53,6 +57,8 @@ function Check([string] $what, $ok) {
 function By($property, $value) { [System.Windows.Automation.PropertyCondition]::new($property, $value) }
 function Window([string] $title) { $root.FindFirst($scope::Children, (By $auto::NameProperty $title)) }
 function Part($window, [string] $id) { Until $id { $window.FindFirst($scope::Descendants, (By $auto::AutomationIdProperty $id)) } }
+function Part-Class($window, [string] $class) { Until $class { $window.FindFirst($scope::Descendants, (By $auto::ClassNameProperty $class)) } }
+function Texts($window) { ($window.FindAll($scope::Descendants, (By $auto::ControlTypeProperty ([System.Windows.Automation.ControlType]::Text))) | ForEach-Object { $_.Current.Name }) -join ' ' }
 function Press($window, [string] $id) { (Part $window $id).GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep -Milliseconds 500 }
 function Mouse([double] $x, [double] $y) { [void][Native]::SetCursorPos([int]$x, [int]$y); Start-Sleep -Milliseconds 60 }
 function Click([double] $x, [double] $y) { Mouse $x $y; [Native]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60; [Native]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 500 }
@@ -139,6 +145,41 @@ foreach ($mode in 'light', 'dark') {
         [System.Windows.Forms.SendKeys]::SendWait('^z')
         Start-Sleep 1
         Check 'Ctrl+Z takes it back' ((Day '2027-01-11').duration -eq $before)
+    }
+
+    # The timer in the taskbar
+    $bar = Until 'the timer in the taskbar' { Window 'Feierabend in the taskbar' }
+    $handle = [IntPtr]$bar.Current.NativeWindowHandle
+    $at = $bar.Current.BoundingRectangle
+    $shell = $root.FindFirst($scope::Children, (By $auto::ClassNameProperty 'Shell_TrayWnd'))
+    $free = (Part-Class $shell 'TrayNotifyWnd').Current.BoundingRectangle
+    Check "it is in the taskbar, left of the tray icons ($at, tray $free)" ($at.Top -ge $shell.Current.BoundingRectangle.Top -and $at.Bottom -le $shell.Current.BoundingRectangle.Bottom -and [Math]::Abs($at.Right - $free.Left) -le 2 -and $at.Width -gt 100)
+    $middle = Center $bar
+    function On-Top { [Native]::At([int]$middle[0], [int]$middle[1]) -eq $handle }
+    Check 'nothing covers it' (On-Top)
+    $first = Texts $bar
+    Start-Sleep 2
+    Check "it counts ($first)" ((Texts $bar) -ne $first)
+    Click ($at.Left - 60) $middle[1] # an empty spot of the taskbar
+    Start-Sleep 1
+    Check 'it stays visible after a click on the taskbar' (On-Top)
+    Click $middle[0] $middle[1]
+    [void](Until 'the mini timer' { Window 'Feierabend timer' })
+    Mouse 2 2
+    Start-Sleep 1
+    Picture-Screen "taskbar-$mode"
+    Check 'a click opens the mini timer' $true
+    Click $middle[0] $middle[1]
+    [void](Until 'the mini timer closed again' { -not (Window 'Feierabend timer') })
+    Check 'and another click closes it' $true
+    if ($mode -eq 'light') {
+        $form = [System.Windows.Forms.Form]@{ FormBorderStyle = 'None'; WindowState = 'Maximized'; TopMost = $true; BackColor = 'Black' }
+        $form.Show(); $form.Activate(); [void][Native]::SetForegroundWindow($form.Handle)
+        foreach ($i in 1..20) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 100 }
+        Check 'it makes room for a full-screen app' (-not (Window 'Feierabend in the taskbar'))
+        $form.Close(); [System.Windows.Forms.Application]::DoEvents()
+        $bar = Until 'the timer in the taskbar again' { Window 'Feierabend in the taskbar' }
+        Check 'and comes back' $true
     }
 
     # Tray icon and mini timer

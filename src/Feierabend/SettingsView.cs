@@ -35,6 +35,9 @@ internal sealed class SettingsView : UserControl
         var autostart = Check("Autostart", "Start with Windows", Autostart.On, on => Autostart.On = on);
         autostart.IsVisible = Autostart.Available;
 
+        var taskbar = new ComboBox { Name = "TaskbarStyle", ItemsSource = new[] { "Project, time and Feierabend", "Project and time", "Only the tray icon" }, SelectedIndex = (int)tracker.TaskbarTimer, MinWidth = 260 }.Say("Timer in the taskbar");
+        taskbar.SelectionChanged += (_, _) => tracker.SetTaskbarTimer((TaskbarStyle)taskbar.SelectedIndex);
+
         var import = Look.Button("Import", "Import from Toggl", () => { if (TopLevel.GetTopLevel(this) is Window w) _ = new ImportWindow(tracker).ShowDialog(w); });
         import.HorizontalAlignment = HorizontalAlignment.Left;
 
@@ -44,6 +47,7 @@ internal sealed class SettingsView : UserControl
             new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { contract, Look.Label($"hours, that is {Duration(goals.Contract)} a day") } },
             Title("My own goals"), Look.Label("They decide when it is time for Feierabend. Type 8:30 or 8.5.", 14, color: "Dim"),
             own, Look.Label(week, weight: FontWeight.SemiBold),
+            Title("Timer in the taskbar"), Look.Label("Always visible next to the clock. Click it to switch projects or take a break.", 14, color: "Dim"), taskbar,
             Title("Export interface"), Look.Label("Lets other programs on this computer read your times, such as a helper that enters them somewhere else. It works like the API of Toggl.", 14, color: "Dim"), Interface(api),
             Title("Move over from Toggl"), import,
             Title("Everything else"), remind, autostart,
