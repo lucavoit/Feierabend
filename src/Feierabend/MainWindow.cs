@@ -414,7 +414,7 @@ internal sealed class MainWindow : Window
             };
         }
         var monday = MondayOf(_tracker.Today).AddDays(_scenario.Week * 7);
-        var (top, aside, dates) = WhatIfView.Build(_scenario, monday, Build, () =>
+        var (top, dates) = WhatIfView.Build(_scenario, monday, Build, () =>
         {
             _toastBox.IsVisible = false;
             var week = _scenario.Week;
@@ -425,8 +425,7 @@ internal sealed class MainWindow : Window
             Build();
         }, Tell);
         var calendar = CalendarFor(dates, _scenario.Tracker);
-        Grid.SetColumn(aside, 1);
-        return Page(top, Look.Stack(0), new Grid { ColumnDefinitions = new("*,190"), ColumnSpacing = 22, Children = { calendar, aside } });
+        return Page(top, Look.Stack(0), calendar);
     }
 
     private static Grid Page(Control top, StackPanel notes, Control body)
