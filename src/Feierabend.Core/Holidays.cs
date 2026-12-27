@@ -3,7 +3,7 @@ namespace Feierabend.Core;
 public enum HolidayKind { Public, State, Often }
 
 /// <summary>A day that can be free every year. The id is what gets saved.</summary>
-public sealed record Holiday(string Id, string Name, HolidayKind Kind, Func<int, DateOnly> In)
+public sealed record Holiday(string Id, string Name, HolidayKind Kind, Func<int, DateOnly> In, bool CanBeHalf = false)
 {
     /// <summary>The first time from this day on.</summary>
     public DateOnly Next(DateOnly from) => In(from.Year) is var d && d >= from ? d : In(from.Year + 1);
@@ -41,8 +41,8 @@ public static class Holidays
         On("st-martin", "St Martin's Day", 11, 11, HolidayKind.State),
         On("st-leopold", "St Leopold's Day", 11, 15, HolidayKind.State),
         AfterEaster("good-friday", "Good Friday", -2, HolidayKind.Often),
-        On("christmas-eve", "Christmas Eve", 12, 24, HolidayKind.Often),
-        On("new-years-eve", "New Year's Eve", 12, 31, HolidayKind.Often),
+        On("christmas-eve", "Christmas Eve", 12, 24, HolidayKind.Often, true),
+        On("new-years-eve", "New Year's Eve", 12, 31, HolidayKind.Often, true),
     ];
 
     public static IReadOnlyList<State> States { get; } =
@@ -61,7 +61,7 @@ public static class Holidays
     /// <summary>The 13 days that are free for everyone.</summary>
     public static IReadOnlySet<string> ByLaw { get; } = All.Where(h => h.Kind == HolidayKind.Public).Select(h => h.Id).ToHashSet();
 
-    private static Holiday On(string id, string name, int month, int day, HolidayKind kind = HolidayKind.Public) => new(id, name, kind, year => new(year, month, day));
+    private static Holiday On(string id, string name, int month, int day, HolidayKind kind = HolidayKind.Public, bool half = false) => new(id, name, kind, year => new(year, month, day), half);
     private static Holiday AfterEaster(string id, string name, int days, HolidayKind kind = HolidayKind.Public) => new(id, name, kind, year => Easter(year).AddDays(days));
 
     /// <summary>Easter Sunday in the Gregorian calendar (Meeus/Jones/Butcher).</summary>

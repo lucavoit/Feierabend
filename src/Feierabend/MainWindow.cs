@@ -132,6 +132,8 @@ internal sealed class MainWindow : Window
 
     internal void Go(string page)
     {
+        if (page != _current)
+            BalanceView.Reset();
         _current = page;
         _week = 0;
         _month = new(_tracker.Today.Year, _tracker.Today.Month, 1);
@@ -146,7 +148,7 @@ internal sealed class MainWindow : Window
     public void Tick()
     {
         _vital.Content = Vital();
-        if (BlockEditor.Current is not null || BalanceView.Current is not null || _calendar?.View.Dragging == true || FocusManager?.GetFocusedElement() is TextBox)
+        if (BlockEditor.Current is not null || BalanceView.Current is not null || BalanceView.Busy || _calendar?.View.Dragging == true || FocusManager?.GetFocusedElement() is TextBox)
             return; // not while something is being entered
         if (_current is "Today" or "Balance" or "WhatIf" || _shown != _tracker.Today)
             Build();

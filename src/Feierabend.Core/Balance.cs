@@ -19,6 +19,9 @@ public sealed record StartingPoint(DateOnly Date, int Balance, decimal Vacation)
 /// <summary>Vacation days of one vacation year. Days that are left over move on to the next year.</summary>
 public readonly record struct VacationDays(decimal Available, decimal Planned, decimal Used);
 
+/// <summary>The change of vacation days and balance (in minutes) that some days off would bring.</summary>
+public readonly record struct AbsencePreview(int Days, decimal Available, decimal Planned, decimal Used, int Balance);
+
 /// <summary>The hour balance runs on forever: hours worked minus contract hours, from the starting point on.</summary>
 public sealed partial class Tracker
 {
@@ -44,7 +47,10 @@ public sealed partial class Tracker
     public int OwnOn(DateOnly date) => Share(date, true, Goals.OwnOn(date));
 
     private int Share(DateOnly date, bool timeOffCounts, int minutes) =>
-        AbsenceOn(date) is not { } a || (a.Kind == AbsenceKind.TimeOff && !timeOffCounts) ? minutes : a.Half ? minutes / 2 : 0;
+        AbsenceOn(date) is not { } a || (a.Kind == AbsenceKind.TimeOff && !timeOffCounts) ? minutes : a.Half && !Goals.IsHalfHoliday(date) ? minutes / 2 : 0;
+
+    /// <summary>How much of a vacation day an absence uses. On a half holiday only the other half is left to take.</summary>
+    public decimal DaysOf(DateOnly date, Absence absence) => Goals.IsHalfHoliday(date) ? 0.5m : absence.Days;
 
     /// <summary>The balance at this moment. Today counts from the moment of clocking in.</summary>
     public int Balance => _start?.Date > Today ? _start.Balance : UntilYesterday + CorrectionsOn(Today) + (this[Today].IsEmpty ? 0 : Worked(Today) - ContractOn(Today));
@@ -98,12 +104,35 @@ public sealed partial class Tracker
         var taken = VacationTaken.Where(a => a.Key >= start.Date && VacationYear(a.Key) <= year).ToList();
         var thisYear = taken.Where(a => VacationYear(a.Key) == year).ToList();
         return new(
-            start.Vacation + VacationPerYear * Math.Max(0, year - VacationYear(start.Date)) - taken.Sum(a => a.Value.Days),
-            thisYear.Where(a => a.Key > Today).Sum(a => a.Value.Days),
-            thisYear.Where(a => a.Key <= Today).Sum(a => a.Value.Days));
+            start.Vacation + VacationPerYear * Math.Max(0, year - VacationYear(start.Date)) - taken.Sum(a => DaysOf(a.Key, a.Value)),
+            thisYear.Where(a => a.Key > Today).Sum(a => DaysOf(a.Key, a.Value)),
+            thisYear.Where(a => a.Key <= Today).Sum(a => DaysOf(a.Key, a.Value)));
     }
 
     public VacationDays Vacation => VacationIn(VacationYear(Today));
+
+    /// <summary>What setting days off would change, before it is done: vacation days of one vacation year and the balance.</summary>
+    public AbsencePreview Preview(IEnumerable<DateOnly> days, Absence? absence, int year)
+    {
+        var (available, planned, used, balance, count) = (0m, 0m, 0m, 0, 0);
+        var start = StartingPoint.Date;
+        foreach (var date in days.Distinct().Where(d => Goals.IsWorkday(d) && AbsenceOn(d) != absence))
+        {
+            count++;
+            var (before, after) = (AbsenceOn(date), absence);
+            var (was, will) = (before is { Kind: AbsenceKind.Vacation } b ? DaysOf(date, b) : 0m, after is { Kind: AbsenceKind.Vacation } a ? DaysOf(date, a) : 0m);
+            if (date >= start && VacationYear(date) <= year)
+                available -= will - was;
+            if (date >= start && VacationYear(date) == year)
+                (date > Today ? ref planned : ref used) += will - was;
+            if (date >= start && (date < Today || (date == Today && !this[date].IsEmpty)))
+                balance += Share(date, false, Goals.ContractOn(date)) - ContractAfter(date, after);
+        }
+        return new(count, available, planned, used, balance);
+
+        int ContractAfter(DateOnly date, Absence? absence) =>
+            absence is not { } x || x.Kind == AbsenceKind.TimeOff ? Goals.ContractOn(date) : x.Half && !Goals.IsHalfHoliday(date) ? Goals.ContractOn(date) / 2 : 0;
+    }
 
     /// <summary>Weekends and holidays in between are skipped. Returns how many days were set.</summary>
     public int SetAbsence(DateOnly from, DateOnly to, Absence? absence)
@@ -112,6 +141,13 @@ public sealed partial class Tracker
         for (var date = from; date <= to; date = date.AddDays(1))
             if (Goals.IsWorkday(date) && AbsenceOn(date) != absence)
                 dates.Add(date);
+        return SetAbsence(dates, absence);
+    }
+
+    /// <summary>Sets the same day off on several days that need not follow each other. Returns how many days were set.</summary>
+    public int SetAbsence(IEnumerable<DateOnly> days, Absence? absence)
+    {
+        var dates = days.Distinct().Where(d => Goals.IsWorkday(d) && AbsenceOn(d) != absence).Order().ToList();
         if (dates.Count == 0)
             return 0;
         var before = dates.Select(d => (d, AbsenceOn(d))).ToList();
