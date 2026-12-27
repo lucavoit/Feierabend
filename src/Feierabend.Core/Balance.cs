@@ -115,8 +115,21 @@ public sealed partial class Tracker
         if (dates.Count == 0)
             return 0;
         var before = dates.Select(d => (d, AbsenceOn(d))).ToList();
+        // In a scenario the days to come are planned with the goal, so a day off takes that away and taking it back plans it again.
+        var drawn = IsScenario ? dates.Where(d => d > Today).Select(d => this[d].Clone()).ToArray() : [];
         Save([.. dates.Select(d => (d, absence))]);
-        _undo.Push(() => Save(before));
+        if (drawn.Length > 0)
+            Replan(drawn.Select(d => d.Date));
+        _undo.Push(() =>
+        {
+            Save(before);
+            if (drawn.Length > 0)
+            {
+                foreach (var day in drawn)
+                    _days[day.Date] = day;
+                _store.SaveDays(drawn);
+            }
+        });
         Raise(absence is null ? "Day off removed" : dates.Count == 1 ? "Day off added" : $"{dates.Count} days off added");
         return dates.Count;
 

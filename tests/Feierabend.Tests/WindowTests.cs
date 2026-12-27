@@ -391,32 +391,30 @@ public sealed class WindowTests
     });
 
     [Fact]
-    public Task A_scenario_is_drawn_into_days_to_come() => On(t =>
+    public Task A_scenario_starts_from_what_happened_and_the_goal() => On(t =>
     {
         t.Tracker.SetStart(new(Monday, 390, 25));
         var w = Open(t, "WhatIf");
         string Value(string name) => Find<TextBlock>(w, name).Text!;
-        Assert.Equal(("31:55", "6:35"), (Value("PlanWorked"), Value("PlanLeftWeek")));
         var balance = Value("PlanBalanceWeek");
-        Drag(w, At(w, 4, 8 * 60), At(w, 4, 16 * 60));
-        BlockEditor.Current!.Hide();
-        Assert.Equal(("39:25", "Done"), (Value("PlanWorked"), Value("PlanLeftWeek")));
-        Assert.NotEqual(balance, Value("PlanBalanceWeek"));
+        var (scenario, store) = t.Tracker.Scenario();
+        using (store)
+        {
+            var next = Enumerable.Range(1, 7).Select(Today.AddDays).First(d => scenario.OwnOn(d) > 0);
+            Assert.Equal(scenario.OwnOn(next), scenario.Worked(next)); // filled up to the goal
+            Assert.True(t.Tracker[next].IsEmpty); // the real days stay as they are
+        }
+        Assert.False(Find<Button>(w, "StartOver").IsEnabled);
+        Assert.StartsWith("+", balance);
         Shot(w, "whatif");
-        t.At("14:30");
-        w.Tick();
-        Assert.Equal("39:25", Value("PlanWorked")); // what was drawn stays
-        w.Go("Today");
-        w.Go("WhatIf");
-        Assert.Equal("39:25", Value("PlanWorked"));
-        w.KeyPress(Key.Z, RawInputModifiers.Control, PhysicalKey.Z, "z");
-        Assert.Equal(balance, Value("PlanBalanceWeek"));
-        Click(Find<Button>(w, "PlanNext"));
-        Click(Find<Button>(w, "FillGoals"));
-        Assert.Equal("38:30", Value("PlanWorked"));
-        Click(Find<Button>(w, "StartOver"));
-        Assert.Equal("0:00", Value("PlanWorked"));
-        Assert.True(t.Tracker[Today.AddDays(1)].IsEmpty);
+        var before = Find<TextBlock>(w, "PlanBalanceWeek").Text;
+        Drag(w, At(w, 4, 13 * 60 + 28), At(w, 4, 16 * 60)); // the sun of Friday moves to 16:00
+        BlockEditor.Current?.Hide();
+        Assert.NotEqual(before, Find<TextBlock>(w, "PlanBalanceWeek").Text);
+        Assert.True(Find<Button>(w, "StartOver").IsEnabled);
+        Shot(w, "whatif-moved");
+        Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
+        Shot(w, "whatif-dark");
         w.Close();
     });
 
@@ -536,7 +534,7 @@ public sealed class WindowTests
         string Text(string name) => Find<TextBlock>(w, name).Text!;
         Assert.Equal("29 h 55 min worked, 8 h 35 min to go", Text("WeekAnswer"));
         w.Go("WhatIf");
-        Assert.StartsWith("You would end this week 5 h ", Text("PlanAnswer"));
+        Assert.StartsWith("+", Text("PlanBalanceWeek"));
         w.Go("Projects");
         Assert.Equal("4 projects, 2 without a cost centre", Text("ProjectsAnswer"));
         w.Go("Export");

@@ -28,29 +28,39 @@ public sealed partial class Tracker
             copy._days[Today] = day;
             store.SaveDays(day);
         }
+        copy.Prefill();
         return (copy, store);
     }
 
-    /// <summary>Draws the own goal into the empty days from today on. Returns how many days that were.</summary>
-    public int FillWithGoals(IEnumerable<DateOnly> dates)
+    private void DrawGoal(DateOnly date)
     {
-        var empty = dates.Where(d => d >= Today && OwnOn(d) > 0 && this[d].IsEmpty).ToList();
-        if (empty.Count == 0)
-            return 0;
-        Try("Empty days filled", [.. empty], () =>
+        var (goal, from) = (OwnOn(date), date == Today ? Math.Max(Preferences.UsualStart, Now) : Preferences.UsualStart);
+        var pause = Goals.MissingBreak(goal, 0);
+        var to = Math.Min(from + goal + pause, Day.Length);
+        _days[date].Put(Project.General, from, to);
+        if (pause > 0)
+            _days[date].Put(Project.Break, Preferences.BreakStart(from, to, pause), Preferences.BreakStart(from, to, pause) + pause);
+    }
+
+    private void Replan(IEnumerable<DateOnly> dates)
+    {
+        foreach (var date in dates)
         {
-            foreach (var date in empty)
-            {
-                var (goal, from) = (OwnOn(date), Preferences.UsualStart);
-                var pause = Goals.MissingBreak(goal, 0);
-                var to = Math.Min(from + goal + pause, Day.Length);
-                _days[date].Put(Project.General, from, to);
-                if (pause > 0)
-                    _days[date].Put(Project.Break, Preferences.BreakStart(from, to, pause), Preferences.BreakStart(from, to, pause) + pause);
-            }
-            return true;
-        });
-        return empty.Count;
+            _days[date].Clear();
+            if (OwnOn(date) > 0)
+                DrawGoal(date);
+            _store.SaveDays(_days[date]);
+        }
+    }
+
+    /// <summary>A scenario begins with what happened, and the days to come filled up to the own goal. This is no change to undo.</summary>
+    private void Prefill()
+    {
+        foreach (var date in Enumerable.Range(0, 150).Select(Today.AddDays).Where(d => OwnOn(d) > 0 && this[d].IsEmpty))
+        {
+            DrawGoal(date);
+            _store.SaveDays(_days[date]);
+        }
     }
 
     /// <summary>A scenario takes the break that is needed on a long day by itself.</summary>

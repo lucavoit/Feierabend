@@ -30,6 +30,8 @@ internal static class Look
         ["Good"] = ("#1F7A4D", "#6FD3A0"),
         ["Filled"] = ("#CDD8DA", "#405A66"),
         ["Plan"] = ("#FDF3E3", "#2B2F2A"),
+        ["Clocked"] = ("#1B6F8A", "#3B9DB9"),
+        ["Planned"] = ("#DCE9EE", "#1B3A47"),
         ["Off"] = ("#FCE8C3", "#4C3F20"),
         ["Nav"] = ("#0F4152", "#0B2C39"),
         ["NavOn"] = ("#1C1210", "#1C1210"),

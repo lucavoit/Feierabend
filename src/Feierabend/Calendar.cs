@@ -363,16 +363,16 @@ internal sealed class Calendar : Panel
 
                 using (g.PushOpacity(future ? 0.45 : 1))
                 {
-                    g.DrawRectangle(C(Tracker.IsScenario ? "Plan" : "Side"), null, new RoundedRect(box, 8));
+                    g.DrawRectangle(C("Side"), null, new RoundedRect(box, 8));
                     for (var m = first + 60; m < last; m += 60)
                         g.DrawLine(line, new(box.X, Math.Floor(Y(m)) + .5), new(box.Right, Math.Floor(Y(m)) + .5));
                 }
 
-                foreach (var s in Segments(i))
+                foreach (var s in Shown(i))
                 {
                     var hidden = _drag is { Moving: true, Part: Part.Body, Block: { Project: not Project.General } m } && _drag.Day == i && m == s;
                     using (g.PushOpacity(hidden ? 0.35 : 1))
-                        DrawBlock(g, Box(i, s.From, s.To), s, C);
+                        DrawBlock(g, Box(i, s.From, s.To), s, C, PlanFrom(date), Segments(i).Where(o => o.Project != Project.Break).Max(o => o.To) == s.To);
                     if (IsFocused && _chosen is { } c && c.Day == i && c.From == s.From)
                         g.DrawRectangle(null, new Pen(Look.Sun, 3), new RoundedRect(Box(i, s.From, s.To).Inflate(1), 7));
                 }
@@ -399,8 +399,55 @@ internal sealed class Calendar : Panel
             }
         }
 
-        private void DrawBlock(DrawingContext g, Rect box, Segment s, Func<string, IBrush> C)
+        /// <summary>A what-if is one block of clocked-in time, whatever the project.</summary>
+        private IEnumerable<Segment> Shown(int day)
         {
+            var merged = new List<Segment>();
+            foreach (var s in Segments(day))
+            {
+                if (Tracker.IsScenario && s.Project != Project.Break && merged.Count > 0 && merged[^1] is { Project: not Project.Break } last && last.To == s.From)
+                    merged[^1] = last with { To = s.To };
+                else
+                    merged.Add(s);
+            }
+            return merged;
+        }
+
+        /// <summary>In a what-if, everything from this minute on is still to come.</summary>
+        private int PlanFrom(DateOnly date) => !Tracker.IsScenario || date < Tracker.Today ? int.MaxValue : date == Tracker.Today ? Tracker.Now : 0;
+
+        /// <summary>A what-if draws all clocked-in time as one block: solid for what happened, dashed for what is planned, with the sun where Feierabend is.</summary>
+        private void DrawScenarioBlock(DrawingContext g, Rect box, Segment s, Func<string, IBrush> C, int planFrom, bool last)
+        {
+            var split = Math.Clamp(planFrom, s.From, s.To);
+            if (split > s.From)
+                DrawPart(box.WithHeight(Y(split) - box.Y), s.From, split, false);
+            if (s.To > split)
+            {
+                var part = new Rect(box.X, Y(split), box.Width, Y(s.To) - Y(split));
+                DrawPart(split > s.From ? new(box.X, part.Y, box.Width, part.Height) : box, split, s.To, true);
+                if (last && part.Height >= 24 && box.Width > 90)
+                    using (g.PushClip(new Rect(box.X, part.Bottom - 15, box.Width - 4, 15)))
+                        g.DrawEllipse(Look.Sun, null, new Point(box.Right - 22, part.Bottom - 1), 14, 14);
+            }
+
+            void DrawPart(Rect r, int from, int to, bool plan)
+            {
+                var round = new RoundedRect(r, Math.Min(8, r.Height / 3));
+                g.DrawRectangle(C(plan ? "Planned" : "Clocked"), plan ? new Pen(C("Clocked"), 2, new DashStyle([4, 3], 0)) : null, round);
+                var text = Write($"{Clock(from)}–{Clock(to % Day.Length)}", 13, plan ? C("Ink") : Look.White, FontWeight.SemiBold, r.Width - 12);
+                if (r.Height >= text.Height + 4)
+                    g.DrawText(text, new(r.X + 6, r.Height < text.Height + 8 ? r.Y + (r.Height - text.Height) / 2 : r.Y + 4));
+            }
+        }
+
+        private void DrawBlock(DrawingContext g, Rect box, Segment s, Func<string, IBrush> C, int planFrom = int.MaxValue, bool last = false)
+        {
+            if (Tracker.IsScenario && s.Project != Project.Break)
+            {
+                DrawScenarioBlock(g, box, s, C, planFrom, last);
+                return;
+            }
             var round = new RoundedRect(box, Math.Min(8, box.Height / 3));
             var ink = s.Project is Project.Break or Project.General ? C("Ink") : Look.White;
             if (s.Project == Project.Break)
