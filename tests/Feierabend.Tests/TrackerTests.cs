@@ -98,7 +98,7 @@ public sealed class TrackerTests : IDisposable
     [Fact]
     public void A_goal_of_six_hours_needs_no_break()
     {
-        T.SetGoals(new(462, [540, 480, 480, 360, 330]));
+        T.SetGoals(new(Goals.Week(462), [540, 480, 480, 360, 330]));
         T.ClockIn();
         Assert.Equal("14:00", Clock(T.Feierabend));
         Assert.Equal("16:12", Clock(T.ContractReached));

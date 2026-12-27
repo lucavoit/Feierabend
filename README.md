@@ -49,7 +49,7 @@ or add several days at once. When overtime is paid out, use *Correct balance*.
 
 Most rules can be changed in the settings:
 
-- **Work hours:** your standard hours, your workdays, your goal for each day, and the break you need.
+- **Work hours:** your workdays, the standard hours and your own goal for each of them, and the break you need.
 - **Days off:** vacation days per year, the month they are added in, and which holidays are free. The 13
   public holidays of Austria are ticked at first. Choose your state to see its own day, and tick it if
   your employer gives it, just like Good Friday, Christmas Eve or New Year's Eve.

@@ -8,7 +8,7 @@ public sealed class BalanceTests : IDisposable
     private readonly TestTracker _t = new();
     private Tracker T => _t.Tracker;
 
-    public BalanceTests() => T.SetGoals(new(480, [540, 540, 540, 480, 300]));
+    public BalanceTests() => T.SetGoals(new(Goals.Week(480), [540, 540, 540, 480, 300]));
 
     public void Dispose() => _t.Dispose();
 
@@ -119,14 +119,14 @@ public sealed class BalanceTests : IDisposable
         Work(Monday, 8);
         Work(Monday.AddDays(1), 8);
         Work(Monday.AddDays(2), 8);
-        T.SetGoals(T.Goals.WithContract(360, Monday.AddDays(1)));
+        T.SetGoals(T.Goals.WithContract(Goals.Week(360), Monday.AddDays(1)));
         Assert.Equal(240, T.Balance);
-        T.SetGoals(T.Goals.WithContract(420, Monday.AddDays(2)));
+        T.SetGoals(T.Goals.WithContract(Goals.Week(420), Monday.AddDays(2)));
         _t.Restart();
         Assert.Equal([480, 360, 420], Enumerable.Range(0, 3).Select(i => T.ContractOn(Monday.AddDays(i))));
-        T.SetGoals(T.Goals.WithContract(300, Monday.AddDays(1))); // replaces the later change
+        T.SetGoals(T.Goals.WithContract(Goals.Week(300), Monday.AddDays(1))); // replaces the later change
         Assert.Equal([480, 300, 300], Enumerable.Range(0, 3).Select(i => T.ContractOn(Monday.AddDays(i))));
-        T.SetGoals(T.Goals.WithContract(450, null));
+        T.SetGoals(T.Goals.WithContract(Goals.Week(450), null));
         Assert.Equal(90, T.Balance);
     }
 
@@ -134,11 +134,11 @@ public sealed class BalanceTests : IDisposable
     public void New_workdays_leave_earlier_days_alone()
     {
         T.SetStart(new(Monday, 0, 25));
-        T.SetGoals(T.Goals.WithContract(480, Today, Weekdays.Thursday | Weekdays.Saturday));
+        T.SetGoals(T.Goals.WithContract([0, 0, 0, 480, 0, 300, 0], Today));
         _t.Restart();
-        Assert.Equal([480, 480, 480, 480, 0, 480, 0], Enumerable.Range(0, 7).Select(i => T.ContractOn(Monday.AddDays(i))));
-        Assert.Equal(T.Goals.OwnFor(5), T.OwnOn(Monday.AddDays(5)));
-        Assert.Equal((960, 2), (T.Goals.ContractPerWeek, T.SetAbsence(Today, Today.AddDays(6), new(AbsenceKind.Vacation, false))));
+        Assert.Equal([480, 480, 480, 480, 0, 300, 0], Enumerable.Range(0, 7).Select(i => T.ContractOn(Monday.AddDays(i))));
+        Assert.Equal(300, T.OwnOn(Monday.AddDays(5))); // the same as the standard hours, as nothing else is set
+        Assert.Equal((780, 2), (T.Goals.ContractPerWeek, T.SetAbsence(Today, Today.AddDays(6), new(AbsenceKind.Vacation, false))));
     }
 
     [Fact]

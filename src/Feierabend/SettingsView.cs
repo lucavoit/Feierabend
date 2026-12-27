@@ -62,26 +62,67 @@ internal sealed class SettingsView : UserControl
     private (string, Control[]) WorkHours()
     {
         var goals = Goals;
-        var contract = Hours("Contract", ((decimal)goals.Contract / 60).ToString("0.##", CultureInfo.InvariantCulture), "Standard hours per workday", m => AskSince(m, goals.Days));
-        var days = new WrapPanel { ItemSpacing = 16 };
-        var boxes = new List<CheckBox>();
-        for (var i = 0; i < 7; i++)
-            boxes.Add(Check("Workday" + i, Weekday[i], Goals.Has(goals.Days, i), _ => AskSince(goals.Contract, (Weekdays)boxes.Select((b, n) => b.IsChecked == true ? 1 << n : 0).Sum())));
-        days.Children.AddRange(boxes);
-
-        var workdays = Enumerable.Range(0, 7).Where(i => Goals.Has(goals.Days, i)).ToList();
-        var own = new UniformGrid { Columns = Math.Max(5, workdays.Count), ColumnSpacing = 8 };
-        foreach (var day in workdays)
-            own.Children.Add(Look.Stack(4, Look.Label(Weekday[day], 14), Hours("Own" + day, Duration(goals.OwnFor(day)), Weekday[day], m => _tracker.SetGoals(Goals with { Own = [.. Enumerable.Range(0, 7).Select(n => n == day ? m : Goals.OwnFor(n))] }))));
+        var week = goals.Contract.ToArray(); // what is typed here, until it is saved
+        var usual = week.Where(m => m > 0).GroupBy(m => m).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault(Goals.Default.Contract[0]);
+        var table = new Grid { ColumnDefinitions = new("170,150,150"), ColumnSpacing = 16, RowSpacing = 6 };
+        void Row(params Control[] cells)
+        {
+            table.RowDefinitions.Add(new(GridLength.Auto));
+            foreach (var (column, cell) in cells.Index())
+            {
+                Grid.SetRow(cell, table.RowDefinitions.Count - 1);
+                Grid.SetColumn(cell, column);
+                table.Children.Add(cell);
+            }
+        }
+        Row(Look.Label("Workday", 14, FontWeight.SemiBold), Look.Label("Standard hours", 14, FontWeight.SemiBold), Look.Label("Your goal", 14, FontWeight.SemiBold));
+        var (standard, own) = (new TextBox[7], new TextBox[7]);
         var difference = goals.OwnPerWeek - goals.ContractPerWeek;
+        var sum = Look.Label(difference == 0 ? "Your goals add up to your standard hours." : $"Your goals add up to {Long(goals.OwnPerWeek)}, {Long(difference)} {(difference > 0 ? "more" : "less")} than your standard hours.", weight: FontWeight.SemiBold);
+        Button same = null!;
+        same = Look.Button("SameHours", "", () =>
+        {
+            var hours = week.First(m => m > 0);
+            foreach (var i in Enumerable.Range(0, 7).Where(i => week[i] > 0))
+                (week[i], standard[i].Text) = (hours, Duration(hours));
+            Changed();
+        });
+        same.HorizontalAlignment = HorizontalAlignment.Left;
+        void OfferSame()
+        {
+            same.IsVisible = week.Where(m => m > 0).Distinct().Count() > 1;
+            same.Content = $"{Weekday[Math.Max(0, Array.FindIndex(week, m => m > 0))]}'s hours on every workday";
+        }
+        void Changed()
+        {
+            OfferSame();
+            sum.IsVisible = false; // it is about what was saved
+            foreach (var box in own)
+                box.IsEnabled = false; // saving one would throw away what is typed in the other column
+            AskSince([.. week]);
+        }
+        for (var i = 0; i < 7; i++)
+        {
+            var day = i;
+            standard[day] = Box("Contract" + day, week[day] > 0 ? Duration(week[day]) : "", Weekday[day] + ", standard hours", t => ParseHours(t) is { } m and > 0 && Do(() => { week[day] = m; Changed(); }));
+            own[day] = Box("Own" + day, week[day] > 0 ? Duration(goals.OwnFor(day)) : "", Weekday[day] + ", your goal", t => ParseHours(t) is { } m && Do(() => _tracker.SetGoals(Goals.WithOwn(day, m))));
+            standard[day].IsEnabled = own[day].IsEnabled = week[day] > 0;
+            Row(Check("Workday" + day, Weekday[day], week[day] > 0, on =>
+            {
+                week[day] = on ? usual : 0;
+                standard[day].IsEnabled = on;
+                standard[day].Text = on ? Duration(usual) : "";
+                Changed();
+            }), standard[day], own[day]);
+        }
+        OfferSame();
+        var days = week.Count(m => m > 0);
 
-        return ($"{Long(goals.ContractPerWeek)} a week, on {Words.Count(workdays.Count, "day")}",
+        return ($"{Long(goals.ContractPerWeek)} a week, on {Words.Count(days, "day")}",
         [
-            Title("Standard hours"), Hint("The hours in your contract, the same every workday. Your balance is measured against them."),
-            new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { contract, Look.Label($"hours, that is {Long(goals.Contract)} a day") } },
-            Hint("Your workdays"), days, _newContract,
-            Title("Your goals"), Hint("They decide when it is time for Feierabend. Type 8:30 or 8.5."),
-            own, Look.Label($"{Long(goals.OwnPerWeek)} a week, " + (difference == 0 ? "the same as your standard hours." : $"{Long(difference)} {(difference > 0 ? "more" : "less")} than your standard hours."), weight: FontWeight.SemiBold),
+            Title("Your week"), Hint("Standard hours are the ones in your contract. Your balance is measured against them. Your goal decides when it is time for Feierabend. Type 7:42 or 7.7."),
+            table, same, _newContract,
+            sum,
             Title("Break"), Hint("The break you need on long days. In Austria that is 30 minutes when you work more than 6 hours. Type 0 minutes for no break."),
             Setting("Needed when you work more than, in hours", Hours("BreakAfter", Duration(goals.BreakAfter), "Hours of work without a break", m => _tracker.SetGoals(Goals with { BreakAfter = m }), 150)),
             Setting("Minutes of break", Box("BreakMinutes", Text(goals.Break), "Minutes of break", t => Number(t, 0, 240) is { } n && Do(() => _tracker.SetGoals(Goals with { Break = n })))),
@@ -90,20 +131,19 @@ internal sealed class SettingsView : UserControl
     }
 
     /// <summary>New standard hours must not change the balance of earlier days by accident, so this asks from when they apply.</summary>
-    private void AskSince(int minutes, Weekdays days)
+    private void AskSince(IReadOnlyList<int> week)
     {
         if (_tracker.StartingPoint.Date >= _tracker.Today)
         {
-            _tracker.SetGoals(Goals.WithContract(minutes, null, days));
+            _tracker.SetGoals(Goals.WithContract(week, null));
             return;
         }
         var from = new CalendarDatePicker { Name = "ContractFrom", SelectedDate = _tracker.Today.ToDateTime(TimeOnly.MinValue), MinWidth = 150 }.Say("From this day");
-        var count = Enumerable.Range(0, 7).Count(i => Goals.Has(days, i));
         _newContract.Children.Clear();
-        _newContract.Children.Add(Look.Label($"From when do {Long(minutes)} a day on {Words.Count(count, "day")} a week apply?", weight: FontWeight.SemiBold));
+        _newContract.Children.Add(Look.Label($"From when do you work {Long(week.Sum())} a week, on {Words.Count(week.Count(m => m > 0), "day")}?", weight: FontWeight.SemiBold));
         _newContract.Children.Add(Look.Side(from,
-            Look.Button("ContractFromDay", "From this day", () => _tracker.SetGoals(Goals.WithContract(minutes, DateOnly.FromDateTime(from.SelectedDate ?? _tracker.Clock), days)), true),
-            Look.Button("ContractAlways", "For all days", () => _tracker.SetGoals(Goals.WithContract(minutes, null, days))),
+            Look.Button("ContractFromDay", "From this day", () => _tracker.SetGoals(Goals.WithContract(week, DateOnly.FromDateTime(from.SelectedDate ?? _tracker.Clock))), true),
+            Look.Button("ContractAlways", "For all days", () => _tracker.SetGoals(Goals.WithContract(week, null))),
             Look.Button("ContractCancel", "Cancel", _reset)));
         _newContract.IsVisible = true;
     }
@@ -299,7 +339,7 @@ internal sealed class SettingsView : UserControl
         return title;
     }
 
-    private TextBox Hours(string name, string value, string label, Action<int> change, double width = double.NaN)
+    private TextBox Hours(string name, string value, string label, Action<int> change, double width)
     {
         var box = Box(name, value, label, text =>
         {
@@ -308,7 +348,7 @@ internal sealed class SettingsView : UserControl
             change(minutes);
             return true;
         });
-        box.Width = name == "Contract" ? 90 : width;
+        box.Width = width;
         return box;
     }
 

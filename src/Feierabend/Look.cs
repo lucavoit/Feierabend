@@ -60,7 +60,7 @@ internal static class Look
             ("ToggleButtonBackground", "Bg"), ("ToggleButtonBackgroundPointerOver", "Soft"), ("ToggleButtonBackgroundPressed", "Line"),
             ("ToggleButtonBackgroundChecked", "Soft"), ("ToggleButtonBackgroundCheckedPointerOver", "Soft"), ("ToggleButtonBackgroundCheckedPressed", "Line"),
             ("ToggleButtonBorderBrush", "Line"), ("ToggleButtonBorderBrushPointerOver", "Line"), ("ToggleButtonBorderBrushChecked", "Hot"), ("ToggleButtonBorderBrushCheckedPointerOver", "Hot"),
-            ("TextControlBackground", "Bg"), ("TextControlBackgroundPointerOver", "Bg"), ("TextControlBackgroundFocused", "Bg"),
+            ("TextControlBackground", "Bg"), ("TextControlBackgroundPointerOver", "Bg"), ("TextControlBackgroundFocused", "Bg"), ("TextControlBackgroundDisabled", "Side"), ("TextControlBorderBrushDisabled", "Line"), ("TextControlForegroundDisabled", "Dim"),
             ("TextControlBorderBrush", "Dim"), ("TextControlForeground", "Ink"), ("TextControlForegroundPointerOver", "Ink"), ("TextControlForegroundFocused", "Ink"),
             ("TextControlPlaceholderForeground", "Dim"), ("TextControlPlaceholderForegroundPointerOver", "Dim"), ("TextControlPlaceholderForegroundFocused", "Dim"),
             ("FlyoutPresenterBackground", "Bg"), ("FlyoutBorderThemeBrush", "Line"),
