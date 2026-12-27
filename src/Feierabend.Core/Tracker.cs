@@ -381,10 +381,9 @@ public sealed partial class Tracker
 
     public void SetGoals(Goals goals)
     {
-        _store.SaveSetting("contract", goals.Contract.ToString(CultureInfo.InvariantCulture));
-        _store.SaveSetting("contract-before", string.Join(' ', goals.Before.Select(b => string.Create(CultureInfo.InvariantCulture, $"{b.Until:yyyy-MM-dd}={b.Minutes}={(int)b.Days}"))));
-        _store.SaveSetting("own", string.Join(' ', goals.Own));
-        _store.SaveSetting("weekdays", ((int)goals.Days).ToString(CultureInfo.InvariantCulture));
+        _store.SaveSetting("contract", string.Join(' ', goals.Contract));
+        _store.SaveSetting("contract-before", string.Join(' ', goals.Before.Select(b => string.Create(CultureInfo.InvariantCulture, $"{b.Until:yyyy-MM-dd}={string.Join(',', b.Week)}"))));
+        _store.SaveSetting("own", string.Join(' ', goals.Own.Select(m => m ?? -1)));
         _store.SaveSetting("holidays", string.Join(' ', goals.Free.Order(StringComparer.Ordinal)));
         _store.SaveSetting("state", goals.State ?? "");
         _store.SaveSetting("break", string.Create(CultureInfo.InvariantCulture, $"{goals.BreakAfter} {goals.Break}"));
@@ -417,18 +416,19 @@ public sealed partial class Tracker
 
     private Goals LoadGoals()
     {
-        var contract = int.TryParse(_store.Setting("contract"), CultureInfo.InvariantCulture, out var c) ? c : Goals.Default.Contract;
-        var own = (_store.Setting("own") ?? "").Split(' ').Select(s => int.TryParse(s, CultureInfo.InvariantCulture, out var m) ? m : -1).ToArray();
+        var own = (_store.Setting("own") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(m => int.Parse(m, CultureInfo.InvariantCulture)).Select(m => m < 0 ? (int?)null : m);
         var pause = _store.Setting("break")?.Split(' ').Select(n => int.Parse(n, CultureInfo.InvariantCulture)).ToArray();
-        return new(contract, own.Length is >= 5 and <= 7 && own.All(m => m >= 0) ? own : Goals.Default.Own)
+        return new(_store.Setting("contract") is { } contract ? Week(contract) : Goals.Default.Contract, [.. own])
         {
             Before = [.. (_store.Setting("contract-before") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(b => b.Split('='))
-                .Select(b => new EarlierContract(DateOnly.ParseExact(b[0], "yyyy-MM-dd", CultureInfo.InvariantCulture), int.Parse(b[1], CultureInfo.InvariantCulture), b.Length > 2 ? (Weekdays)int.Parse(b[2], CultureInfo.InvariantCulture) : Weekdays.MondayToFriday))],
-            Days = int.TryParse(_store.Setting("weekdays"), CultureInfo.InvariantCulture, out var days) ? (Weekdays)days : Weekdays.MondayToFriday,
+                .Select(b => new EarlierContract(DateOnly.ParseExact(b[0], "yyyy-MM-dd", CultureInfo.InvariantCulture), Week(b[1])))],
             Free = _store.Setting("holidays") is { } free ? free.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet() : Holidays.ByLaw,
             State = _store.Setting("state") is { Length: > 0 } state ? state : null,
             BreakAfter = pause?[0] ?? Goals.Default.BreakAfter,
             Break = pause?[1] ?? Goals.Default.Break,
         };
+
+        // The first version saved one number, the same from Monday to Friday.
+        static IReadOnlyList<int> Week(string text) => text.Split(' ', ',').Select(m => int.Parse(m, CultureInfo.InvariantCulture)).ToArray() is { Length: 7 } week ? week : Goals.Week(int.Parse(text, CultureInfo.InvariantCulture));
     }
 }

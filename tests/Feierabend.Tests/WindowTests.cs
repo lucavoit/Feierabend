@@ -26,7 +26,7 @@ public sealed class WindowTests
     {
         var t = new TestTracker();
         var (a, b, c) = (t.Tracker.AddProject("Webshop relaunch", Look.Palette[0], "4711"), t.Tracker.AddProject("Customer portal", Look.Palette[1], "4820"), t.Tracker.AddProject("Support", Look.Palette[2], null));
-        t.Tracker.SetGoals(new(462, [525, 510, 480, 465, 330]));
+        t.Tracker.SetGoals(new(Goals.Week(462), [525, 510, 480, 465, 330]));
         void Draw(int day, int project, int from, int to) => Assert.Null(t.Tracker.Draw(Monday.AddDays(day), project, from, to));
         t.At("20:00", -1);
         Draw(0, a, 480, 720); Draw(0, b, 755, 930); Draw(0, 0, 930, 1010);
@@ -297,10 +297,10 @@ public sealed class WindowTests
         Shot(w, "settings");
         Find<TextBox>(w, "Own4").Focus();
         Find<TextBox>(w, "Own4").Text = "5";
-        Find<TextBox>(w, "Contract").Focus();
+        Find<TextBox>(w, "Contract0").Focus();
         Settle();
-        Assert.Equal(300, t.Tracker.Goals.Own[4]);
-        Assert.Equal(462, t.Tracker.Goals.Contract);
+        Assert.Equal(300, t.Tracker.Goals.OwnFor(4));
+        Assert.Equal(462, t.Tracker.Goals.Contract[0]);
         w.Close();
     });
 
@@ -423,14 +423,19 @@ public sealed class WindowTests
         Assert.True(heights[0] < heights[1] && heights[1] < heights[2]);
         Section(w, "Hours");
 
-        Find<TextBox>(w, "Contract").Focus();
-        Find<TextBox>(w, "Contract").Text = "6";
-        Find<TextBox>(w, "Own0").Focus();
+        Find<TextBox>(w, "Contract0").Focus();
+        Find<TextBox>(w, "Contract0").Text = "6";
+        Find<TextBox>(w, "Contract3").Focus();
+        Find<TextBox>(w, "Contract3").Text = "5.5";
+        Find<TextBox>(w, "Contract0").Focus();
         Settle();
-        Assert.Equal(462, t.Tracker.Goals.Contract);
+        Assert.Equal(462, t.Tracker.Goals.Contract[0]);
         Shot(w, "settings-top");
         Click(Find<Button>(w, "ContractFromDay"));
-        Assert.Equal((462, 360), (t.Tracker.ContractOn(Monday), t.Tracker.ContractOn(Today)));
+        Assert.Equal((462, 330, 360), (t.Tracker.ContractOn(Monday), t.Tracker.ContractOn(Today), t.Tracker.ContractOn(Monday.AddDays(7))));
+        Click(Find<Button>(w, "SameHours"));
+        Click(Find<Button>(w, "ContractFromDay"));
+        Assert.Equal(Goals.Week(360), t.Tracker.Goals.Contract);
         w.Close();
     });
 
@@ -460,7 +465,7 @@ public sealed class WindowTests
         Find<CheckBox>(w, "Workday5").IsChecked = true;
         Settle();
         Shot(w, "settings-hours");
-        Assert.Equal(Weekdays.MondayToFriday, t.Tracker.Goals.Days); // it asks first
+        Assert.Equal(Goals.Week(462), t.Tracker.Goals.Contract); // it asks first
         Find<CheckBox>(w, "Workday5").IsChecked = false;
         Click(Find<Button>(w, "ContractFromDay"));
         Assert.Equal("30 h 48 min a week, on 4 days", Answer());

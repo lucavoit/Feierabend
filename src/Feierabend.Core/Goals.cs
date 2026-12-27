@@ -1,23 +1,15 @@
 namespace Feierabend.Core;
 
-[Flags]
-public enum Weekdays
-{
-    None = 0, Monday = 1, Tuesday = 2, Wednesday = 4, Thursday = 8, Friday = 16, Saturday = 32, Sunday = 64,
-    MondayToFriday = Monday | Tuesday | Wednesday | Thursday | Friday,
-}
-
 /// <summary>Standard hours that no longer apply. <see cref="Until"/> is the first day with other hours.</summary>
-public sealed record EarlierContract(DateOnly Until, int Minutes, Weekdays Days = Weekdays.MondayToFriday);
+public sealed record EarlierContract(DateOnly Until, IReadOnlyList<int> Week);
 
 /// <summary>
-/// Two goals: the standard hours of the contract are the same every workday and are what the balance is measured against.
-/// The own goal can differ per weekday, from Monday on, and decides when it is time for Feierabend.
+/// Two goals for each weekday, in minutes and from Monday on. The standard hours of the contract are what the balance is
+/// measured against; a day without any is no workday. The own goal decides when it is time for Feierabend; null is the
+/// same as the standard hours.
 /// </summary>
-public sealed record Goals(int Contract, IReadOnlyList<int> Own)
+public sealed record Goals(IReadOnlyList<int> Contract, IReadOnlyList<int?> Own)
 {
-    public Weekdays Days { get; init; } = Weekdays.MondayToFriday;
-
     /// <summary>Standard hours of earlier times, so a new contract doesn't change the balance of days gone by.</summary>
     public IReadOnlyList<EarlierContract> Before { get; init; } = [];
 
@@ -31,12 +23,15 @@ public sealed record Goals(int Contract, IReadOnlyList<int> Own)
     public int Break { get; init; } = 30;
 
     /// <summary>7.7 hours a day, a 38.5-hour week.</summary>
-    public static Goals Default { get; } = new(462, [462, 462, 462, 462, 462]);
+    public static Goals Default { get; } = new(Week(462), []);
 
-    /// <summary>New standard hours and workdays from a day on, or for all days when there is none.</summary>
-    public Goals WithContract(int minutes, DateOnly? from, Weekdays? days = null)
+    /// <summary>The same hours from Monday to Friday.</summary>
+    public static IReadOnlyList<int> Week(int minutes) => [minutes, minutes, minutes, minutes, minutes, 0, 0];
+
+    /// <summary>New standard hours from a day on, or for all days when there is none.</summary>
+    public Goals WithContract(IReadOnlyList<int> week, DateOnly? from)
     {
-        var next = this with { Contract = minutes, Days = days ?? Days, Before = [] };
+        var next = this with { Contract = week, Before = [] };
         return from is { } date ? next with { Before = [.. Before.Where(b => b.Until < date), On(date.AddDays(-1)) with { Until = date }] } : next;
     }
 
@@ -49,25 +44,28 @@ public sealed record Goals(int Contract, IReadOnlyList<int> Own)
 
     public Goals WithHoliday(string id, bool free) => this with { Free = (free ? Free.Append(id) : Free.Where(f => f != id)).ToHashSet() };
 
-    private EarlierContract On(DateOnly date) => Before.Where(b => date < b.Until).MinBy(b => b.Until) ?? new(DateOnly.MaxValue, Contract, Days);
+    /// <summary>The own goal of a weekday, 0 being Monday. The standard hours need none of their own.</summary>
+    public Goals WithOwn(int weekday, int? minutes) =>
+        this with { Own = [.. Enumerable.Range(0, 7).Select(i => (i == weekday ? minutes : Own.ElementAtOrDefault(i)) is { } own && own != Contract[i] ? own : (int?)null)] };
 
-    public int ContractOn(DateOnly date) => IsWorkday(date) ? On(date).Minutes : 0;
-    public int OwnOn(DateOnly date) => IsWorkday(date) ? OwnFor(Index(date)) : 0;
+    private EarlierContract On(DateOnly date) => Before.Where(b => date < b.Until).MinBy(b => b.Until) ?? new(DateOnly.MaxValue, Contract);
 
-    /// <summary>0 is Monday. Without a goal of its own, a day has the standard hours.</summary>
-    public int OwnFor(int weekday) => weekday < Own.Count ? Own[weekday] : Contract;
+    public int ContractOn(DateOnly date) => IsWorkday(date) ? On(date).Week[Index(date)] : 0;
+    public int OwnOn(DateOnly date) => IsWorkday(date) ? Own.ElementAtOrDefault(Index(date)) ?? ContractOn(date) : 0;
 
-    public int OwnPerWeek => Enumerable.Range(0, 7).Where(i => Has(Days, i)).Sum(OwnFor);
-    public int ContractPerWeek => Enumerable.Range(0, 7).Count(i => Has(Days, i)) * Contract;
+    /// <summary>0 is Monday.</summary>
+    public int OwnFor(int weekday) => Contract[weekday] == 0 ? 0 : Own.ElementAtOrDefault(weekday) ?? Contract[weekday];
+
+    public int OwnPerWeek => Enumerable.Range(0, 7).Sum(OwnFor);
+    public int ContractPerWeek => Contract.Sum();
 
     public Holiday? HolidayOn(DateOnly date) => Holidays.All.FirstOrDefault(h => Free.Contains(h.Id) && h.In(date.Year) == date);
 
     /// <summary>Usually a workday, holidays not considered.</summary>
-    public bool IsWeekday(DateOnly date) => Has(On(date).Days, Index(date));
+    public bool IsWeekday(DateOnly date) => On(date).Week[Index(date)] > 0;
 
     public bool IsWorkday(DateOnly date) => IsWeekday(date) && HolidayOn(date) is null;
 
-    public static bool Has(Weekdays days, int weekday) => ((int)days >> weekday & 1) == 1;
     private static int Index(DateOnly date) => ((int)date.DayOfWeek + 6) % 7;
 
     /// <summary>Break minutes still to be taken on a day with this much work.</summary>

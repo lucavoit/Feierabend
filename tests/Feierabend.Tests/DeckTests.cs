@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json.Nodes;
+using Feierabend.Core;
 using Feierabend.Core.Dockhand;
 
 namespace Feierabend.Tests;
@@ -15,7 +16,7 @@ public sealed class DeckTests : IDisposable
     public DeckTests()
     {
         _a = _t.Tracker.AddProject("A", "#C2452A", null);
-        _t.Tracker.SetGoals(new(462, [480, 480, 480, 480, 480]));
+        _t.Tracker.SetGoals(new(Goals.Week(462), [480, 480, 480, 480, 480]));
     }
 
     public void Dispose() => _t.Dispose();
