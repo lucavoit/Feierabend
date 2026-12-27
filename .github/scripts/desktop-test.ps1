@@ -90,9 +90,9 @@ function Picture($window, [string] $name) {
     [void][Native]::DwmGetWindowAttribute($h, 9, [ref]$r, 16)
     Save $r.Left $r.Top ($r.Right - $r.Left) ($r.Bottom - $r.Top) $name
 }
-$login = @{ Authorization = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes('desktop-test:api_token')) }
-function Api([string] $path) { Invoke-RestMethod "http://127.0.0.1:8767/api/v9$path" -Headers $login }
-function Day([string] $date) { Api "/me/days?start_date=$date&end_date=$(([datetime]$date).AddDays(1).ToString('yyyy-MM-dd'))" }
+$login = @{ Authorization = 'Bearer desktop-test' }
+function Api([string] $path) { Invoke-RestMethod "http://127.0.0.1:8767$path" -Headers $login }
+function Day([string] $date) { Api "/days?from=$date&to=$date" }
 function Start-App([string[]] $arguments = @()) {
     if ($arguments) { Start-Process $Exe -ArgumentList $arguments -PassThru } else { Start-Process $Exe -PassThru }
 }
@@ -139,7 +139,7 @@ foreach ($mode in 'light', 'dark') {
 
     if ($mode -eq 'light') {
         # Draw an entry on Monday from 17:00 to 18:30 with the real mouse. The calendar shows 6:00 to 21:00.
-        Check 'the interface answers' ((Api '/me/projects').Count -eq 4)
+        Check 'the interface answers' ((Api '/projects').Count -eq 4)
         $before = (Day '2027-01-11').duration
         Press $w 'NavWeek'
         [void][Native]::SetForegroundWindow([IntPtr]$w.Current.NativeWindowHandle)
@@ -247,9 +247,9 @@ foreach ($mode in 'light', 'dark') {
     Check "the mini timer is in the corner at the tray ($box in $area)" ([Math]::Abs($box.Right - $area.Right) -le 2 -and [Math]::Abs($box.Bottom - $area.Bottom) -le 2)
     if ($mode -eq 'light') {
         Press $mini 'Mini_2'
-        Check 'the mini timer switches the project' ((Api '/me/time_entries/current').project_name -eq 'Customer portal')
+        Check 'the mini timer switches the project' ((Api '/running').project_name -eq 'Customer portal')
         Press $mini 'MiniBreak'
-        Check 'the mini timer starts a break' ($null -eq (Api '/me/time_entries/current'))
+        Check 'the mini timer starts a break' ($null -eq (Api '/running'))
         Press $mini 'MiniMain'
         Click ($area.Width / 2) ($area.Height / 3)
         [void](Until 'the mini timer closed after a click elsewhere' { -not (Window 'Feierabend timer') })
@@ -262,7 +262,7 @@ foreach ($mode in 'light', 'dark') {
         $app.Kill(); $app.WaitForExit()
         $env:FEIERABEND_NOW = '2027-01-14T14:40:00'
         $app = Start-App @('--tray')
-        $running = Until 'the interface after a restart' { Api '/me/time_entries/current' } 40
+        $running = Until 'the interface after a restart' { Api '/running' } 40
         Check 'the running project survives a crash' ($running.project_name -eq 'Customer portal')
         Check 'starting with Windows opens no window' (-not (Window 'Feierabend'))
     }

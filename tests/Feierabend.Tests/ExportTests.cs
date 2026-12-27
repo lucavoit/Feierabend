@@ -78,31 +78,29 @@ public sealed class ExportTests : IDisposable
         Assert.Contains("2027-01-13,B,,2.55,153\r\n", Exporter.ToCsv(days, CultureInfo.GetCultureInfo("en-US")));
     }
 
-    private static AuthenticationHeaderValue Basic(string key) => new("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(key + ":api_token")));
+    private static AuthenticationHeaderValue Login(string key) => new("Bearer", key);
 
     private async Task<(HttpClient Client, ApiServer Server)> Serve()
     {
         var gate = new SemaphoreSlim(1);
         var server = new ApiServer(_t.Tracker, _e, _t.Store, async f => { await gate.WaitAsync(); try { return f(); } finally { gate.Release(); } });
         server.Start(0);
-        var client = new HttpClient { BaseAddress = new($"http://127.0.0.1:{server.Port}/api/v9/") };
-        client.DefaultRequestHeaders.Authorization = Basic(server.Key);
+        var client = new HttpClient { BaseAddress = new($"http://127.0.0.1:{server.Port}/") };
+        client.DefaultRequestHeaders.Authorization = Login(server.Key);
         await Task.Yield();
         return (client, server);
     }
 
     [Fact]
-    public async Task A_program_for_Toggl_reads_entries_and_projects()
+    public async Task Entries_and_projects_look_like_in_Toggl()
     {
         var (client, server) = await Serve();
         using var _ = server;
-        var me = await client.GetFromJsonAsync<JsonElement>("me");
-        var workspace = me.GetProperty("default_workspace_id").GetInt32();
-        var projects = await client.GetFromJsonAsync<JsonElement>($"workspaces/{workspace}/projects");
+        var projects = await client.GetFromJsonAsync<JsonElement>("projects");
         var names = projects.EnumerateArray().ToDictionary(p => p.GetProperty("id").GetInt32(), p => p.GetProperty("name").GetString());
         Assert.DoesNotContain(0, names.Keys);
 
-        var entries = (await client.GetFromJsonAsync<JsonElement>("me/time_entries?start_date=2027-01-13&end_date=2027-01-14")).EnumerateArray().ToList();
+        var entries = (await client.GetFromJsonAsync<JsonElement>("entries?from=2027-01-13&to=2027-01-13")).EnumerateArray().ToList();
         Assert.Equal(510 * 60, entries.Sum(e => e.GetProperty("duration").GetInt32())); // breaks are not entries
         Assert.Equal(["General", "B", "General", "A; \"quoted\"", "General"], entries.Select(e => names[e.GetProperty("project_id").GetInt32()]));
         var a = entries[3];
@@ -111,24 +109,23 @@ public sealed class ExportTests : IDisposable
         Assert.Equal(entries.Count, entries.Select(e => e.GetProperty("id").GetInt64()).Distinct().Count());
 
         _t.At("09:00");
-        var current = await client.GetFromJsonAsync<JsonElement>("me/time_entries/current");
+        var current = await client.GetFromJsonAsync<JsonElement>("running");
         Assert.Equal((-1, JsonValueKind.Null), (current.GetProperty("duration").GetInt32(), current.GetProperty("stop").ValueKind));
-        Assert.Equal(6, (await client.GetFromJsonAsync<JsonElement>("me/time_entries")).GetArrayLength());
-        Assert.Equal(1, (await client.GetFromJsonAsync<JsonElement>("me/time_entries?start_date=2027-01-13T12:00:00%2B01:00&end_date=2027-01-13T12:00:00Z")).GetArrayLength());
+        Assert.Equal(6, (await client.GetFromJsonAsync<JsonElement>("entries")).GetArrayLength());
         _t.Tracker.Start(2);
-        current = await client.GetFromJsonAsync<JsonElement>("me/time_entries/current"); // in its first minute
+        current = await client.GetFromJsonAsync<JsonElement>("running"); // in its first minute
         Assert.Equal(("B", "2027-01-14T09:00:00+00:00"), (current.GetProperty("project_name").GetString(), current.GetProperty("start").GetString()));
         _t.Tracker.StartBreak();
-        Assert.Equal("null", await client.GetStringAsync("me/time_entries/current"));
+        Assert.Equal("null", await client.GetStringAsync("running"));
     }
 
     [Fact]
     public async Task The_client_of_the_import_can_read_Feierabend()
     {
-        // The same requests a Toggl program makes, read with the same code that reads Toggl.
+        // The answers, read with the same code that reads Toggl.
         var (client, server) = await Serve();
         using var _ = server;
-        var entries = await client.GetFromJsonAsync<JsonElement>("me/time_entries?start_date=2027-01-13&end_date=2027-01-14");
+        var entries = await client.GetFromJsonAsync<JsonElement>("entries?from=2027-01-13&to=2027-01-13");
         var read = entries.EnumerateArray().Select(e => new TogglEntry(e.GetProperty("project_name").GetString(), e.GetProperty("start").GetDateTimeOffset().UtcDateTime, e.GetProperty("stop").GetDateTimeOffset().UtcDateTime)).ToList();
         using var other = new TestTracker();
         var import = new TogglImport(other.Tracker, new(), TimeZoneInfo.Utc);
@@ -142,7 +139,7 @@ public sealed class ExportTests : IDisposable
         _e.SetRounding(15);
         var (client, server) = await Serve();
         using var _ = server;
-        var days = await client.GetFromJsonAsync<JsonElement>("me/days?start_date=2027-01-01&end_date=2027-02-01");
+        var days = await client.GetFromJsonAsync<JsonElement>("days?from=2027-01-01&to=2027-01-31");
         var day = Assert.Single(days.EnumerateArray());
         Assert.Equal(("2027-01-13", "new", 510 * 60), (day.GetProperty("date").GetString(), day.GetProperty("status").GetString(), day.GetProperty("duration").GetInt32()));
         var pause = Assert.Single(day.GetProperty("breaks").EnumerateArray());
@@ -150,12 +147,12 @@ public sealed class ExportTests : IDisposable
         Assert.Equal(5, day.GetProperty("time_entries").GetArrayLength());
         Assert.Equal([195, 150, 165], day.GetProperty("totals").EnumerateArray().Select(t => t.GetProperty("duration").GetInt32() / 60));
 
-        var answer = await client.PostAsJsonAsync("me/days/sent", new[] { new { date = "2027-01-13", revision = day.GetProperty("revision").GetString() } }); // chunked
+        var answer = await client.PostAsJsonAsync("days/sent", new[] { new { date = "2027-01-13", revision = day.GetProperty("revision").GetString() } }); // chunked
         Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
         Assert.Equal(SentStatus.Sent, _e.Days(Yesterday, Yesterday)[0].Status);
-        answer = await client.PostAsync("me/days/sent", new StringContent("[{\"date\":\"2027-01-13\"}]", Encoding.UTF8, "application/json")); // with a length
+        answer = await client.PostAsync("days/sent", new StringContent("[{\"date\":\"2027-01-13\"}]", Encoding.UTF8, "application/json")); // with a length
         Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
-        await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => client.GetStringAsync("me/days?start_date=2027-01-01&end_date=2027-02-01")));
+        await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => client.GetStringAsync("days?from=2027-01-01&to=2027-01-31")));
     }
 
     [Fact]
@@ -164,27 +161,27 @@ public sealed class ExportTests : IDisposable
         var (client, server) = await Serve();
         using var _ = server;
         async Task<HttpStatusCode> Get(string path) => (await client.GetAsync(path)).StatusCode;
-        Assert.Equal(HttpStatusCode.BadRequest, await Get("me/days"));
-        Assert.Equal(HttpStatusCode.BadRequest, await Get("me/days?start_date=2027-01-31&end_date=2027-01-01"));
-        Assert.Equal(HttpStatusCode.BadRequest, await Get("me/time_entries?start_date=yesterday"));
-        Assert.Equal(HttpStatusCode.BadRequest, await Get("me/time_entries?since=1"));
+        Assert.Equal(HttpStatusCode.BadRequest, await Get("days?from=2027-01"));
+        Assert.Equal(HttpStatusCode.BadRequest, await Get("days?from=2027-01-31&to=2027-01-01"));
+        Assert.Equal(HttpStatusCode.BadRequest, await Get("entries?from=yesterday"));
+        Assert.Equal(HttpStatusCode.BadRequest, await Get("entries?from=2020-01-01&to=2027-01-01"));
         Assert.Equal(HttpStatusCode.NotFound, await Get("/"));
-        Assert.Equal(HttpStatusCode.NotFound, await Get("me/clients"));
-        Assert.Equal(HttpStatusCode.MethodNotAllowed, await Get("me/days/sent"));
-        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await client.PostAsync("workspaces/1/time_entries", new StringContent("{}"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, await Get("me/time_entries"));
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, await Get("days/sent"));
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await client.PostAsync("entries", new StringContent("{}"))).StatusCode);
         foreach (var bad in new[] { "", "{}", "[null]", "[{\"date\":\"2027-01-14\"}]" }) // today isn't finished
-            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync("me/days/sent", new StringContent(bad))).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync("days/sent", new StringContent(bad))).StatusCode);
         client.DefaultRequestHeaders.Add("Origin", "https://example.com");
-        Assert.Equal(HttpStatusCode.Forbidden, await Get("me"));
+        Assert.Equal(HttpStatusCode.Forbidden, await Get("projects"));
         client.DefaultRequestHeaders.Remove("Origin");
         client.DefaultRequestHeaders.Host = "example.com";
-        Assert.Equal(HttpStatusCode.Forbidden, await Get("me"));
+        Assert.Equal(HttpStatusCode.Forbidden, await Get("projects"));
         client.DefaultRequestHeaders.Host = null;
-        Assert.Equal(HttpStatusCode.OK, await Get("me"));
-        client.DefaultRequestHeaders.Authorization = Basic("wrong");
-        Assert.Equal(HttpStatusCode.Forbidden, await Get("me"));
+        Assert.Equal(HttpStatusCode.OK, await Get("projects"));
+        client.DefaultRequestHeaders.Authorization = Login("wrong");
+        Assert.Equal(HttpStatusCode.Unauthorized, await Get("projects"));
         client.DefaultRequestHeaders.Authorization = null;
-        Assert.Equal(HttpStatusCode.Forbidden, await Get("me"));
+        Assert.Equal(HttpStatusCode.Unauthorized, await Get("projects"));
     }
 
     /// <summary>Answers like Toggl's documentation describes it, two pages of entries.</summary>

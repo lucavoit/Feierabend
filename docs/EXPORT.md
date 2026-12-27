@@ -1,60 +1,30 @@
 # Export interface
 
-A program on the same computer can read your times from Feierabend. The interface works like the
-[Toggl Track API v9](https://engineering.toggl.com/docs/track/), so a program that reads Toggl needs
-a new address and a new key.
+A program on the same computer can read your times from Feierabend, for example a helper that enters
+them somewhere else. The answers have the same field names as the
+[Toggl Track API](https://engineering.toggl.com/docs/track/), so a program that reads Toggl needs few
+changes.
 
-Switch it on under **Settings, Export interface**, and copy the key from there.
+Switch it on under **Settings, Export interface**, and copy the key from there. The key makes sure that
+only programs you gave it to can read your times. Send it with every request:
 
-| | Toggl | Feierabend |
-| --- | --- | --- |
-| Address | `https://api.track.toggl.com/api/v9` | `http://127.0.0.1:8767/api/v9` |
-| User name | your API token | the key from the settings |
-| Password | `api_token` | `api_token` |
+```
+curl -H "Authorization: Bearer YOUR_KEY" "http://127.0.0.1:8767/days?from=2027-01-01&to=2027-01-31"
+```
 
-It can't be reached from other computers, and it only reads. Times are changed in the app.
-
-## What is the same as in Toggl
+The interface can't be reached from other computers, and it only reads. Times are changed in the app.
 
 | Request | Answer |
 | --- | --- |
-| `GET /me` | The user, with `default_workspace_id` |
-| `GET /me/time_entries?start_date=…&end_date=…` | A list of time entries, newest first |
-| `GET /me/time_entries/current` | The running entry, or `null` |
-| `GET /me/projects` | Projects. Add `include_archived=true` for all. |
-| `GET /workspaces`, `GET /workspaces/1/projects` | The one workspace, and all projects |
+| `GET /days?from=…&to=…` | Finished days with their entries, breaks and hours per project |
+| `POST /days/sent` | Tells Feierabend which days your program has entered |
+| `GET /entries?from=…&to=…` | All entries, newest first, also of a day that isn't finished |
+| `GET /running` | The running entry, or `null` |
+| `GET /projects` | All projects with their cost centres |
 
-```json
-{
-  "id": 7399770490,
-  "workspace_id": 1,
-  "project_id": 2,
-  "project_name": "Project A",
-  "cost_centre": "1234",
-  "description": "",
-  "start": "2027-01-11T07:10:00+00:00",
-  "stop": "2027-01-11T10:23:00+00:00",
-  "duration": 11580,
-  "billable": false,
-  "tags": []
-}
-```
+`from` and `to` are dates, and both days are included. Without them you get the last 30 days.
 
-- Times are in UTC and `duration` is in seconds. A running entry has no `stop` and a `duration` of -1.
-- `start_date` and `end_date` are dates or times such as `2027-01-11T00:00:00Z`. An `end_date` without
-  a time is not included, so a whole January is `start_date=2027-01-01&end_date=2027-02-01`.
-- Without dates you get the last nine days.
-- `since` is not supported.
-
-## What is different
-
-- Entries and projects have a `cost_centre`. It is the one that was valid on that day, or `null`.
-- Time without a project is an entry of the project *General*.
-- Breaks are not time entries. They are in the days below.
-
-## Finished days, with breaks
-
-`GET /me/days?start_date=2027-01-01&end_date=2027-02-01`
+## Days
 
 ```json
 [
@@ -76,15 +46,17 @@ It can't be reached from other computers, and it only reads. Times are changed i
 ]
 ```
 
-- Only days with a clock-out are included.
-- `duration` is the time at work without breaks. `time_entries` has the entries of the day as above.
+- Times are in UTC and `duration` is in seconds.
+- Only days with a clock-out are included. `duration` is the time at work without breaks.
+- `time_entries` has the entries of the day, as below.
 - `totals` has the hours per project, with the rounding chosen on the export page. They add up to the
   whole day.
+- `cost_centre` is the one that was valid on that day, or `null`.
 - `status` is `new`, `sent`, or `changed` when the hours changed after the day was sent.
 
 ## Report days as sent
 
-`POST /me/days/sent` with the `revision` you got with each day:
+`POST /days/sent` with the `revision` you got with each day:
 
 ```json
 [{ "date": "2027-01-11", "revision": "5f0c1a2b3c4d" }]
@@ -92,30 +64,46 @@ It can't be reached from other computers, and it only reads. Times are changed i
 
 If the hours changed in the meantime, Feierabend shows the day as changed.
 
+## Entries
+
+```json
+{
+  "id": 7399770490,
+  "project_id": 2,
+  "project_name": "Project A",
+  "cost_centre": "1234",
+  "start": "2027-01-11T07:10:00+00:00",
+  "stop": "2027-01-11T10:23:00+00:00",
+  "duration": 11580
+}
+```
+
+- The other fields of a Toggl entry, such as `description` and `tags`, are there but empty.
+- A running entry has no `stop` and a `duration` of -1.
+- Time without a project is an entry of the project *General*. Breaks are not entries.
+
 ## Errors
 
-As in Toggl, an error has a status such as 400 or 403 and a text that says what is wrong.
+An error has a status such as 400, or 401 for a wrong key, and a text that says what is wrong.
 
 ## Example
 
 A helper in Python that needs no packages:
 
 ```python
-import base64, json, os, urllib.request
-
-LOGIN = base64.b64encode((os.environ["FEIERABEND_KEY"] + ":api_token").encode()).decode()
+import json, os, urllib.request
 
 def call(path, body=None):
     request = urllib.request.Request(
-        "http://127.0.0.1:8767/api/v9" + path,
+        "http://127.0.0.1:8767" + path,
         json.dumps(body).encode() if body else None,
-        {"Authorization": "Basic " + LOGIN})
+        {"Authorization": "Bearer " + os.environ["FEIERABEND_KEY"]})
     return json.load(urllib.request.urlopen(request))
 
-for day in call("/me/days?start_date=2027-01-01&end_date=2027-02-01"):
+for day in call("/days?from=2027-01-01&to=2027-01-31"):
     if day["status"] == "sent":
         continue
     for total in day["totals"]:
         print(day["date"], total["cost_centre"], total["duration"] / 3600)  # enter it here
-    call("/me/days/sent", [{"date": day["date"], "revision": day["revision"]}])
+    call("/days/sent", [{"date": day["date"], "revision": day["revision"]}])
 ```
