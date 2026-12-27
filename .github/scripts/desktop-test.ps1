@@ -28,11 +28,26 @@ function Until([string] $what, [scriptblock] $test, [int] $seconds = 20) {
         if ($found) { return $found }
         Start-Sleep -Milliseconds 250
     } while ((Get-Date) -lt $end)
-    Picture-Screen 'failed'
+    Report
     throw "Not seen: $what"
 }
+# What is on the screen, for the log.
+function Report {
+    Picture-Screen 'failed'
+    foreach ($top in $root.FindAll($scope::Children, [System.Windows.Automation.Condition]::TrueCondition)) {
+        $c = $top.Current
+        Write-Host "window '$($c.Name)' $($c.ClassName) $($c.BoundingRectangle)"
+        if ($c.Name -notlike 'Feierabend*' -and $c.ClassName -notmatch 'Tray|Overflow') { continue }
+        foreach ($e in $top.FindAll($scope::Descendants, [System.Windows.Automation.Condition]::TrueCondition)) {
+            $c = $e.Current
+            Write-Host "    $($c.ControlType.ProgrammaticName) '$($c.Name)' id=$($c.AutomationId) $($c.ClassName) $($c.BoundingRectangle)"
+        }
+    }
+    $log = Join-Path $Data 'error.log'
+    if (Test-Path $log) { Get-Content $log | Write-Host }
+}
 function Check([string] $what, $ok) {
-    if (-not $ok) { Picture-Screen 'failed'; throw "Failed: $what" }
+    if (-not $ok) { Report; throw "Failed: $what" }
     Write-Host "ok  $what"
 }
 function By($property, $value) { [System.Windows.Automation.PropertyCondition]::new($property, $value) }

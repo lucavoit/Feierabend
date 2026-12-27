@@ -1,5 +1,6 @@
 using System.Globalization;
 using Avalonia;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
@@ -61,6 +62,16 @@ internal sealed class Calendar : Panel
             public int Target { get; init; } = Day;
             public int From { get; init; }
             public int To { get; init; }
+        }
+
+        /// <summary>Lets screen readers and the desktop test find the calendar.</summary>
+        protected override AutomationPeer OnCreateAutomationPeer() => new FacePeer(this);
+
+        private sealed class FacePeer(Face face) : ControlAutomationPeer(face)
+        {
+            protected override string GetClassNameCore() => "Calendar";
+            protected override string GetNameCore() => face._dates.Count == 1 ? "Entries of the day" : "Entries of the week";
+            protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Calendar;
         }
 
         public Face(Tracker tracker, IReadOnlyList<DateOnly> dates)

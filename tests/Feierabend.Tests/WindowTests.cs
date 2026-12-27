@@ -147,6 +147,8 @@ public sealed class WindowTests
     public Task Entries_are_drawn_moved_and_resized_with_the_mouse() => On(t =>
     {
         var w = Open(t, "Week");
+        var peer = Avalonia.Automation.Peers.ControlAutomationPeer.CreatePeerForElement(Find<Calendar.Face>(w, "Calendar"));
+        Assert.Equal(("Entries of the week", true), (peer.GetName(), peer.IsControlElement())); // for screen readers
         Drag(w, At(w, 0, 17 * 60), At(w, 0, 18 * 60 + 30));
         Assert.EndsWith("16:50-17:00 break, 17:00-18:30 Webshop relaunch", t.Show(Monday));
         Shot(w, "week");
