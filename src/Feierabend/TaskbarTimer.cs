@@ -20,7 +20,7 @@ namespace Feierabend;
 internal sealed class TaskbarTimer : Window
 {
     private readonly Tracker _tracker;
-    private readonly bool _windows = OperatingSystem.IsWindows();
+    private readonly bool _windows; // false in tests, which have no real windows
     private readonly Native.EventHandler _raise; // Windows keeps calling it, so it must not be collected
     private TextBlock? _elapsed, _seconds;
     private int _minute = -1;
@@ -47,6 +47,7 @@ internal sealed class TaskbarTimer : Window
             Place();
             DispatcherTimer.RunOnce(Place, TimeSpan.FromMilliseconds(150)); // the taskbar comes to the front a moment later
         };
+        _windows = OperatingSystem.IsWindows() && TryGetPlatformHandle()?.HandleDescriptor == "HWND";
         if (!_windows)
             return;
         Opened += (_, _) =>
