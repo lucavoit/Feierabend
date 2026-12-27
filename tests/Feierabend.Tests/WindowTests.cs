@@ -201,6 +201,49 @@ public sealed class WindowTests
     });
 
     [Fact]
+    public Task Rewards_pop_up_and_say_what_happened() => On(t =>
+    {
+        IReadOnlyList<SunDay> Week(int reached) => [.. Enumerable.Range(0, 5).Select(i => new SunDay(Monday.AddDays(i), i < reached, i == Math.Max(3, reached - 1)))];
+        void Show(string name, Reward r, Liveliness lively, double at, string title, string balance)
+        {
+            foreach (var theme in new[] { ThemeVariant.Light, ThemeVariant.Dark })
+            {
+                var w = new RewardPopup(r, lively) { RequestedThemeVariant = theme };
+                w.Show();
+                w.Frame(at);
+                Assert.Equal(title, Find<TextBlock>(w, "RewardTitle").Text);
+                if (r.EndsDay)
+                    Assert.Equal(balance, Find<TextBlock>(w, "RewardBalance").Text);
+                w.Frame(at);
+                Shot(w, $"reward-{name}-{theme.ToString().ToLowerInvariant()}");
+                Click(Find<Button>(w, "RewardClose"));
+                Assert.False(w.IsVisible);
+            }
+        }
+        var day = new Reward(RewardKind.Reached, 980, 465, 465, 52, 64) { Week = Week(4), Feierabend = 980 };
+        Show("start", day, Liveliness.Normal, .4, "Feierabend!", "+0:52");
+        Show("reached", day, Liveliness.Normal, 1.9, "Feierabend!", "+1:04");
+        Show("party", day, Liveliness.Party, 2, "Feierabend!", "+1:04");
+        Show("calm", day, Liveliness.Calm, 0, "Feierabend!", "+1:04");
+        Show("overtime", day with { Kind = RewardKind.Overtime, Now = 1060, Worked = 545, Balance = 144 }, Liveliness.Normal, 5, "Feierabend! And then some.", "+2:24");
+        Show("short", day with { Kind = RewardKind.Short, Now = 910, Worked = 430, Balance = 17, Week = Week(3) }, Liveliness.Normal, 5, "Done for today", "+0:17");
+        Show("week", day with { Kind = RewardKind.WeekDone, Now = 890, WorkedThisWeek = 1930, Balance = 94, Week = Week(5) }, Liveliness.Normal, 2.1, "Week done!", "+1:34");
+        Show("goal", day with { Kind = RewardKind.Goal }, Liveliness.Normal, 5, "Goal reached", "");
+        Show("plus", day with { Kind = RewardKind.BackInPlus, Balance = 4 }, Liveliness.Normal, 5, "Back in the plus", "");
+        Show("morning", day with { Kind = RewardKind.Morning, Now = 485 }, Liveliness.Normal, 5, "Good morning", "");
+        Show("break", day with { Kind = RewardKind.BreakDone }, Liveliness.Normal, 5, "Welcome back", "");
+
+        var settings = Open(t, "Settings");
+        Click(Find<Button>(settings, "Section_App"));
+        Shot(settings, "settings-app");
+        Find<ComboBox>(settings, "Liveliness").SelectedIndex = 0;
+        Settle();
+        Assert.Equal(Liveliness.Off, t.Tracker.Preferences.Liveliness);
+        Assert.False(Find<Button>(settings, "ShowReward").IsVisible);
+        settings.Close();
+    });
+
+    [Fact]
     public Task Entries_are_drawn_moved_and_resized_with_the_mouse() => On(t =>
     {
         var w = Open(t, "Week");

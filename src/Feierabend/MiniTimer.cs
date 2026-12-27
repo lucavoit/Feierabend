@@ -63,6 +63,13 @@ internal sealed class MiniTimer : Window
         Activate();
     }
 
+    /// <summary>Makes room for something else in the same corner.</summary>
+    public void GiveWay()
+    {
+        if (IsVisible && !_pinned)
+            HideTimer();
+    }
+
     private void HideTimer()
     {
         _hiddenAt = Environment.TickCount64;

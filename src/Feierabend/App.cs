@@ -21,6 +21,8 @@ internal sealed class App : Application
     private DeckLink _deck = null!;
     private MiniTimer _mini = null!;
     private TaskbarTimer _taskbar = null!;
+    private Rewards _rewards = null!;
+    private RewardPopup? _reward;
     private MainWindow? _window;
     private TrayIcon _tray = null!;
     private WindowIcon _iconOn = null!, _iconOff = null!;
@@ -63,6 +65,9 @@ internal sealed class App : Application
         _tray.Clicked += (_, _) => OpenMini();
         TrayIcon.SetIcons(this, [_tray]);
 
+        _rewards = new(_tracker);
+        _rewards.Earned += Celebrate;
+        _tracker.Changed += _ => { if (_reward is { Reward.EndsDay: true } && _tracker.Status != Status.Done) _reward.Close(); }; // clocked in again, or taken back
         _tracker.Changed += _ => Refresh();
         _tick.Tick += (_, _) => Tick();
         _tick.Start();
@@ -79,6 +84,21 @@ internal sealed class App : Application
             _mini.Toggle();
         else
             ShowWindow();
+    }
+
+    /// <summary>Shows a reward in the corner by the tray, also when the window is closed or minimized.</summary>
+    private void Celebrate(Reward reward)
+    {
+        // The end of the day was asked for. Anything else must not turn up in a presentation.
+        if (!reward.EndsDay && TaskbarTimer.FullScreenApp(_taskbar.Screens.Primary?.Bounds))
+            return;
+        _reward?.Close();
+        _reward = new(reward, _tracker.Preferences.Liveliness);
+        _reward.Closed += (popup, _) => { if (_reward == popup) _reward = null; };
+        // After the click that led here is done. It could be in the mini timer, which has the same place.
+        Dispatcher.UIThread.Post(() => { _mini.GiveWay(); _reward?.Show(); });
+        if (_tracker.Celebrating)
+            DispatcherTimer.RunOnce(_deck.Refresh, Tracker.Celebration + TimeSpan.FromSeconds(.5));
     }
 
     private static NativeMenuItem Item(string text, Action click)
@@ -111,6 +131,7 @@ internal sealed class App : Application
             return;
         _window?.Tick();
         _deck.Refresh();
+        _rewards.Tick();
         Refresh();
         if (_tracker.RemindOfBreak && _tracker.Status == Status.Working && _reminded != _tracker.Today && _tracker.LacksBreak(_tracker.Today))
         {

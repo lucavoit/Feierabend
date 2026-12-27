@@ -46,8 +46,8 @@ internal static class BlockEditor
         if (tracker.CanDelete(date, s))
             buttons.Children.Add(DeleteButton(() => { flyout.Hide(); tracker.Delete(date, s); }));
         var done = Look.Button("EditDone", "Done", () => { if (Save(null)) flyout.Hide(); });
-        Look.Fill(done, Look.Night, Look.White);
-        done.Resources["ButtonBackgroundPointerOver"] = Look.Paint("#1B4152");
+        Look.Fill(done, Look.Petrol, Look.White);
+        done.Resources["ButtonBackgroundPointerOver"] = Look.PetrolOver;
         buttons.Children.Add(done);
         Show(flyout, at, Look.Stack(10, times, error, list, buttons), () => { if (Save(null)) flyout.Hide(); });
     }

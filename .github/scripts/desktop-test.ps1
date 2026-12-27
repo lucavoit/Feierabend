@@ -10,6 +10,7 @@ public static class Native {
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(Point p);
   [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint kind);
@@ -312,6 +313,29 @@ $app.Kill(); $app.WaitForExit()
 $app = Start-App
 $w = Until 'the window' { Window 'Feierabend' } 40
 Check 'it is not asked for again' (Part $w 'NavToday')
+$app.Kill(); $app.WaitForExit()
+
+# The end of that day, without a window: clocked out in the mini timer
+$env:FEIERABEND_NOW = '2027-01-14T17:00:00'
+$app = Start-App @('--tray')
+$p = Center (Until 'the timer in the taskbar' { Window 'Feierabend in the taskbar' } 40)
+Click $p[0] $p[1]
+$mini = Until 'the mini timer' { Window 'Feierabend timer' }
+Press $mini 'MiniMain'
+$reward = Until 'the reward' { Window 'Feierabend reward' }
+$at = $reward.Current.BoundingRectangle
+$area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+Check "clocking out shows the sunset without a window ($(Texts $reward))" ((Texts $reward) -match 'Feierabend!' -and -not (Window 'Feierabend'))
+Check "it is in the corner by the tray ($at)" ([Math]::Abs($at.Right - $area.Right) -le 2 -and [Math]::Abs($at.Bottom - $area.Bottom) -le 2)
+Check 'it does not take the focus' ([Native]::GetForegroundWindow() -ne [IntPtr]$reward.Current.NativeWindowHandle)
+Check 'the mini timer makes room for it' (-not (Window 'Feierabend timer'))
+Mouse 2 2
+Start-Sleep -Milliseconds 900
+Picture-Screen 'reward-sparks'
+Start-Sleep 3
+Picture-Screen 'reward'
+[void](Until 'the reward closed by itself' { -not (Window 'Feierabend reward') })
+Check 'it closes by itself' $true
 $app.Kill(); $app.WaitForExit()
 if ($startsBefore) { Set-ItemProperty $run Feierabend $startsBefore } else { Remove-ItemProperty $run Feierabend }
 Check 'no errors were logged in the first start' (-not (Test-Path (Join-Path $firstData 'error.log')))

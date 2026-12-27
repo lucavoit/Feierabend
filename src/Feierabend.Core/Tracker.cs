@@ -19,6 +19,7 @@ public sealed partial class Tracker
     private readonly Stack<Action> _undo = [];
     private (DateOnly Day, int Minute, DateTime At)? _started;
     private (DateOnly Day, int Minute, int Project)? _paused;
+    private DateTime? _left;
 
     public Tracker(Store store, TimeProvider? time = null)
     {
@@ -121,8 +122,16 @@ public sealed partial class Tracker
     {
         if (Status is not (Status.Working or Status.OnBreak))
             return;
+        _left = Clock;
         Change("Clocked out", Today, day => End(day, Now));
     }
+
+    /// <summary>How long a key on the deck celebrates.</summary>
+    public static readonly TimeSpan Celebration = TimeSpan.FromSeconds(8);
+
+    /// <summary>Clocked out a few seconds ago with the goal reached.</summary>
+    public bool Celebrating => Preferences.Liveliness != Liveliness.Off && Status == Status.Done && Worked(Today) >= OwnOn(Today)
+        && _left is { } left && Clock - left is var since && since >= TimeSpan.Zero && since < Celebration;
 
     public void StartBreak()
     {
