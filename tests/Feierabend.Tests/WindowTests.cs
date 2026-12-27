@@ -370,6 +370,18 @@ public sealed class WindowTests
     });
 
     [Fact]
+    public Task The_app_quits_when_the_installer_closes_the_taskbar_timer() => On(t =>
+    {
+        var bar = new TaskbarTimer(t.Tracker, () => { });
+        var asked = 0;
+        bar.AskedToClose += () => asked++;
+        bar.Show();
+        bar.Close();
+        Settle();
+        Assert.Equal((1, true), (asked, bar.IsVisible)); // still there until the app itself ends
+    });
+
+    [Fact]
     public Task A_scenario_is_drawn_into_days_to_come() => On(t =>
     {
         t.Tracker.SetStart(new(Monday, 390, 25));
