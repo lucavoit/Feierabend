@@ -59,9 +59,9 @@ for n in sorted(numbers):
     (fixes if re.match(r"(Fix|Bring back)\b", pr["title"]) else new).append(text)
 
 out = [
-    f"Windows installer for Feierabend {version}. Your times stay where they are when you update.",
+    f"Feierabend {version} for Windows and Linux. Your times stay where they are when you update.",
     "",
-    "The installer is unsigned, so Windows SmartScreen will warn on first run.",
+    "The Windows installer is unsigned, so Windows SmartScreen will warn on first run.",
     "",
 ]
 if new:

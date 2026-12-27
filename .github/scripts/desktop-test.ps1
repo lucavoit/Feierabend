@@ -143,6 +143,46 @@ foreach ($mode in 'light', 'dark') {
     Check "$mode window shows all pages" (-not $app.HasExited)
 
     if ($mode -eq 'light') {
+        # The app's own title bar, with the real mouse
+        $handle = [IntPtr]$w.Current.NativeWindowHandle
+        function Edges { $r = [Native+Rect]::new(); [void][Native]::DwmGetWindowAttribute($handle, 9, [ref]$r, 16); $r }
+        function State { $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Current.WindowVisualState }
+        [void][Native]::SetForegroundWindow($handle)
+        $r = Edges
+        $top = (Part $w 'Vital').Current.BoundingRectangle.Y - $r.Top
+        Check "there is no second title bar above it ($top)" ($top -gt 30 -and $top -lt 65)
+        $x = $r.Left + 500; $y = $r.Top + 18
+        Mouse $x $y
+        [Native]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+        foreach ($i in 1..10) { Mouse ($x + 6 * $i) ($y + 3 * $i) }
+        [Native]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep 1
+        $moved = Edges
+        Check "the title bar moves the window ($($moved.Left - $r.Left), $($moved.Top - $r.Top))" (($moved.Left - $r.Left) -gt 40 -and ($moved.Top - $r.Top) -gt 15)
+        foreach ($i in 1..2) { [Native]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); [Native]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80 }
+        Start-Sleep 1
+        Check "a double click maximizes it ($(State))" ("$(State)" -eq 'Maximized')
+        Picture-Screen 'maximized'
+        $big = Edges
+        Click ($big.Right - 70) ($big.Top + 18)
+        Check "the button in the middle makes it small again ($(State))" ("$(State)" -eq 'Normal')
+        $small = Edges
+        Click ($small.Right - 117) ($small.Top + 18)
+        Check "it can be minimized ($(State))" ("$(State)" -eq 'Minimized')
+        $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).SetWindowVisualState('Normal')
+        Start-Sleep 1
+        $small = Edges
+        Mouse ($small.Right - 23) ($small.Top + 18)
+        Start-Sleep -Milliseconds 500
+        Save $small.Left $small.Top ($small.Right - $small.Left) 60 'titlebar-close'
+        Click ($small.Right - 23) ($small.Top + 18)
+        [void](Until 'the window closed' { -not (Window 'Feierabend') })
+        Check 'the X closes the window and the app keeps running' (-not $app.HasExited)
+        [void](Start-App).WaitForExit(15000)
+        $w = Until 'the window' { Window 'Feierabend' }
+    }
+
+    if ($mode -eq 'light') {
         # Draw an entry on Monday from 17:00 to 18:30 with the real mouse. The calendar shows 6:00 to 21:00.
         Check 'the interface answers' ((Api '/projects').Count -eq 4)
         $before = (Day '2027-01-11').duration

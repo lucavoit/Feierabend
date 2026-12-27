@@ -51,7 +51,9 @@ internal static class Program
             return 0;
         }
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log(e.ExceptionObject);
-        return AppBuilder.Configure<App>().UsePlatformDetect().StartWithClassicDesktopLifetime(args, ShutdownMode.OnExplicitShutdown);
+#pragma warning disable AVALONIA_X11_CSD // The title bar needs it on Linux. Without it the window has the normal one of the desktop.
+        return AppBuilder.Configure<App>().UsePlatformDetect().With(new X11PlatformOptions { EnableDrawnDecorations = true }).StartWithClassicDesktopLifetime(args, ShutdownMode.OnExplicitShutdown);
+#pragma warning restore AVALONIA_X11_CSD
     }
 
     private static void Log(object error)

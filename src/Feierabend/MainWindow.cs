@@ -38,6 +38,8 @@ internal sealed class MainWindow : Window
     private readonly Border _toastBox;
     /// <summary>Everything but the first start, which takes its place.</summary>
     private readonly Grid _app;
+    /// <summary>What is below the title bar: the app or the first start.</summary>
+    private readonly ContentControl _body = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
     private readonly DispatcherTimer _toastTimer = new() { Interval = TimeSpan.FromSeconds(6) };
     private Calendar? _calendar;
     private Scenario? _scenario;
@@ -53,7 +55,6 @@ internal sealed class MainWindow : Window
         Title = "Feierabend";
         (Width, Height, MinWidth, MinHeight) = (1160, 860, 860, 520);
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        this.Paint(BackgroundProperty, "Bg");
 
         _toastBox = new() { Child = _toast, IsVisible = false, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new(0, 0, 0, 20), Padding = new(18, 6, 8, 6), CornerRadius = new(12), Background = Look.Night };
         _scroll = new() { Content = _page };
@@ -61,7 +62,9 @@ internal sealed class MainWindow : Window
         var main = new Panel { Children = { _scroll, _toastBox } };
         Grid.SetColumn(main, 1);
         _app = new() { ColumnDefinitions = new("Auto,*"), Children = { side, main } };
-        Content = _app;
+        this.Paint(BackgroundProperty, "Bg");
+        _body.Content = _app;
+        TitleBar.Add(this, _body);
 
         _toastTimer.Tick += (_, _) => { _toastTimer.Stop(); _toastBox.IsVisible = false; };
         tracker.Changed += OnChanged;
@@ -70,7 +73,7 @@ internal sealed class MainWindow : Window
         Opened += (_, _) => FitScreen();
         KeyDown += (_, e) =>
         {
-            if (e.Key != Key.Z || e.KeyModifiers != KeyModifiers.Control || e.Source is TextBox || Content != _app)
+            if (e.Key != Key.Z || e.KeyModifiers != KeyModifiers.Control || e.Source is TextBox || _body.Content != _app)
                 return;
             e.Handled = true;
             (_current == "WhatIf" && _scenario is { } s ? s.Tracker : _tracker).Undo();
@@ -81,9 +84,9 @@ internal sealed class MainWindow : Window
     }
 
     /// <summary>The first start. It can be repeated from the settings.</summary>
-    internal void SetUp() => Content = new SetupView(_tracker, () =>
+    internal void SetUp() => _body.Content = new SetupView(_tracker, () =>
     {
-        Content = _app;
+        _body.Content = _app;
         _toastBox.IsVisible = false;
         Go("Today");
     });
