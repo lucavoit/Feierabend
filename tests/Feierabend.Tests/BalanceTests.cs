@@ -88,6 +88,32 @@ public sealed class BalanceTests : IDisposable
     }
 
     [Fact]
+    public void A_scenario_plans_ahead_and_leaves_the_real_times_alone()
+    {
+        T.SetStart(new(Monday, 120, 25));
+        foreach (var i in Enumerable.Range(0, 3))
+            Work(Monday.AddDays(i), 8);
+        _t.At("08:00"); T.ClockIn();
+        _t.At("12:00");
+        var (s, store) = T.Scenario();
+        Assert.Equal("08:00-12:00 G, 12:00-12:30 break, 12:30-16:30 G", string.Join(", ", s[Today].Segments(0).Select(x => $"{TimeText.Clock(x.From)}-{TimeText.Clock(x.To)} {(x.Project == 0 ? "G" : "break")}")));
+        // Friday is empty: 8 standard hours are left, and the balance expects the own goal of 5.
+        Assert.Equal((32 * 60, 40 * 60, 480, 120 - 180), (s.LookAhead(Monday).Worked, s.LookAhead(Monday).Standard, s.LookAhead(Monday).LeftInWeek, s.LookAhead(Monday).BalanceAfterWeek));
+        Assert.Null(s.Draw(Today, 0, 16 * 60 + 30, 18 * 60 + 30));
+        Assert.Equal((360, 60), (s.LookAhead(Monday).LeftInWeek, s.LookAhead(Monday).BalanceAfterWeek));
+        Assert.Null(s.Draw(Today.AddDays(1), 0, 8 * 60, 15 * 60)); // gets its break
+        Assert.Equal((390, 30), (s.Worked(Today.AddDays(1)), s.Breaks(Today.AddDays(1))));
+        s.Undo();
+        s.SetAbsence(Today.AddDays(1), Today.AddDays(1), new(AbsenceKind.TimeOff, false));
+        Assert.Equal(120 + 120 - 480, s.LookAhead(Monday).BalanceAfterWeek);
+        Assert.Equal(5, s.FillWithGoals(Enumerable.Range(4, 6).Select(i => Today.AddDays(i)).Where(Goals.IsWorkday).Append(Today)));
+        store.Dispose();
+        _t.Restart();
+        Assert.Equal((true, true, 0), (T[Today].IsOpen, T[Today.AddDays(1)].IsEmpty, T.Absences.Count));
+        Assert.Equal(120 - 240, T.Balance);
+    }
+
+    [Fact]
     public void A_new_contract_leaves_earlier_days_alone()
     {
         Work(Monday, 8);

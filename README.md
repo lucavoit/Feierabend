@@ -41,6 +41,13 @@ The balance page shows each month as a calendar. Click a day to mark it as vacat
 or add several days at once. Austrian public holidays are free. When overtime is paid out, use
 *Correct balance*.
 
+## Try out a week
+
+*What if* is a copy of your week that you can draw in, also on days that are still to come. Next to it
+you see how much work is left this week and this month, and where your balance would end up. The break
+you need after 6 hours is added for you. Your real times stay as they are, and the copy is gone when
+you close the app.
+
 ## Get your hours out
 
 The export page shows your finished days per cost centre. Save them for Excel or as JSON, and mark

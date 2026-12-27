@@ -161,7 +161,7 @@ internal sealed class Calendar : Panel
         {
             base.OnPointerPressed(e);
             var p = e.GetCurrentPoint(this);
-            if (!p.Properties.IsLeftButtonPressed || Hit(p.Position) is not { } hit || _dates[hit.Day] > Tracker.Today)
+            if (!p.Properties.IsLeftButtonPressed || Hit(p.Position) is not { } hit || Locked(_dates[hit.Day]))
                 return;
             Focus();
             _chosen = hit.Block is { } b ? (hit.Day, b.From) : null;
@@ -179,7 +179,7 @@ internal sealed class Calendar : Panel
                 Cursor = new(Hit(p) switch
                 {
                     null => StandardCursorType.Arrow,
-                    { Day: var d } when _dates[d] > Tracker.Today => StandardCursorType.Arrow,
+                    { Day: var d } when Locked(_dates[d]) => StandardCursorType.Arrow,
                     { Part: Part.Top or Part.Bottom } => StandardCursorType.SizeNorthSouth,
                     { Part: Part.Body, Block: { Project: not Project.General, Running: false } } => StandardCursorType.SizeAll,
                     _ => StandardCursorType.Cross,
@@ -201,7 +201,7 @@ internal sealed class Calendar : Panel
                 case { Part: Part.Body, Block: { Project: not Project.General } b }:
                     if (b.Running)
                         return; // it ends now, so only its start can change
-                    var target = DayAt(p.X) is { } d && _dates[d] <= Tracker.Today ? d : drag.Target;
+                    var target = DayAt(p.X) is { } d && !Locked(_dates[d]) ? d : drag.Target;
                     var (first, last) = Hours();
                     var from = b.From + (int)Math.Round((MinuteAt(p.Y, false) - MinuteAt(drag.At.Y, false)) / (double)Snap) * Snap;
                     from = Math.Max(first, Math.Min(from, Math.Min(last, Limit(target)) - b.Minutes));
@@ -216,8 +216,11 @@ internal sealed class Calendar : Panel
             InvalidateVisual();
         }
 
+        /// <summary>Days to come can only be changed in a scenario.</summary>
+        private bool Locked(DateOnly date) => date > Tracker.Today && !Tracker.IsScenario;
+
         /// <summary>Nothing can be entered after now.</summary>
-        private int Limit(int day) => _dates[day] == Tracker.Today ? Tracker.Now : Day.Length;
+        private int Limit(int day) => _dates[day] == Tracker.Today && !Tracker.IsScenario ? Tracker.Now : Day.Length;
 
         protected override void OnPointerReleased(PointerReleasedEventArgs e)
         {
@@ -348,19 +351,19 @@ internal sealed class Calendar : Panel
             void DrawColumn(DrawingContext g, int i, Func<string, IBrush> C)
             {
                 var (date, box) = (_dates[i], Column(i));
-                var (today, future) = (date == Tracker.Today, date > Tracker.Today);
+                var (today, future) = (date == Tracker.Today, Locked(date));
                 var goal = Tracker.OwnOn(date);
                 var title = Write(date.ToString(box.Width < 150 ? "ddd d" : "dddd d", CultureInfo.InvariantCulture), 15, C(today ? "Hot" : "Ink"), FontWeight.Bold, box.Width - (goal > 0 && box.Width > 95 ? 34 : 0));
                 g.DrawText(title, new(box.X + 2, 4));
                 var worked = Tracker.Worked(date);
-                var below = Holidays.Name(date) ?? (Tracker.AbsenceOn(date) is { } off ? Words.DayOff(off) + (worked > 0 ? ", " + Duration(worked) : "") : worked > 0 || (goal > 0 && !future) ? $"{Duration(worked)}{(goal > 0 ? " of " + Duration(goal) : "")}" : goal > 0 ? $"goal {Duration(goal)}" : "");
+                var below = Holidays.Name(date) ?? (Tracker.AbsenceOn(date) is { } off ? Words.DayOff(off) + (worked > 0 ? ", " + Duration(worked) : "") : worked > 0 || (goal > 0 && date <= Tracker.Today) ? $"{Duration(worked)}{(goal > 0 ? " of " + Duration(goal) : "")}" : goal > 0 ? $"goal {Duration(goal)}" : "");
                 g.DrawText(Write(below, 13, C("Dim"), FontWeight.Normal, box.Width), new(box.X + 2, 25));
                 if (goal > 0 && box.Width > 95)
                     DrawSun(g, new(box.Right - 18, 22), Math.Min(1, worked / (double)goal), C);
 
                 using (g.PushOpacity(future ? 0.45 : 1))
                 {
-                    g.DrawRectangle(C("Side"), null, new RoundedRect(box, 8));
+                    g.DrawRectangle(C(Tracker.IsScenario ? "Plan" : "Side"), null, new RoundedRect(box, 8));
                     for (var m = first + 60; m < last; m += 60)
                         g.DrawLine(line, new(box.X, Math.Floor(Y(m)) + .5), new(box.Right, Math.Floor(Y(m)) + .5));
                 }

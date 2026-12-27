@@ -303,7 +303,7 @@ public sealed class WindowTests
     {
         t.Tracker.SetStart(new(Monday, 390, 25));
         var w = Open(t, "Today");
-        foreach (var page in new[] { "Today", "Week", "Balance", "Projects", "Export", "Settings" })
+        foreach (var page in new[] { "Today", "Week", "Balance", "WhatIf", "Projects", "Export", "Settings" })
         {
             w.Go(page);
             Assert.Equal(("+5:37", "25 days"), (Find<TextBlock>(w, "VitalBalance").Text, Find<TextBlock>(w, "VitalVacation").Text));
@@ -359,6 +359,36 @@ public sealed class WindowTests
         Click(Find<Button>(w, "Day_12"));
         Click(InBalancePopup<Button>("DayTimes"));
         Assert.Equal(Monday, Find<Calendar.Face>(w, "Calendar").Dates[0]);
+        w.Close();
+    });
+
+    [Fact]
+    public Task A_scenario_is_drawn_into_days_to_come() => On(t =>
+    {
+        t.Tracker.SetStart(new(Monday, 390, 25));
+        var w = Open(t, "WhatIf");
+        string Value(string name) => Find<TextBlock>(w, name).Text!;
+        Assert.Equal(("31:55", "6:35"), (Value("PlanWorked"), Value("PlanLeftWeek")));
+        var balance = Value("PlanBalanceWeek");
+        Drag(w, At(w, 4, 8 * 60), At(w, 4, 16 * 60));
+        BlockEditor.Current!.Hide();
+        Assert.Equal(("39:25", "Done"), (Value("PlanWorked"), Value("PlanLeftWeek")));
+        Assert.NotEqual(balance, Value("PlanBalanceWeek"));
+        Shot(w, "whatif");
+        t.At("14:30");
+        w.Tick();
+        Assert.Equal("39:25", Value("PlanWorked")); // what was drawn stays
+        w.Go("Today");
+        w.Go("WhatIf");
+        Assert.Equal("39:25", Value("PlanWorked"));
+        w.KeyPress(Key.Z, RawInputModifiers.Control, PhysicalKey.Z, "z");
+        Assert.Equal(balance, Value("PlanBalanceWeek"));
+        Click(Find<Button>(w, "PlanNext"));
+        Click(Find<Button>(w, "FillGoals"));
+        Assert.Equal("38:30", Value("PlanWorked"));
+        Click(Find<Button>(w, "StartOver"));
+        Assert.Equal("0:00", Value("PlanWorked"));
+        Assert.True(t.Tracker[Today.AddDays(1)].IsEmpty);
         w.Close();
     });
 

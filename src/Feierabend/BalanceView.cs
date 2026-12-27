@@ -41,7 +41,7 @@ internal sealed class BalanceView : UserControl
         if (month != new DateOnly(today.Year, today.Month, 1))
             nav.Children.Add(Look.Button("ThisMonth", "This month", () => show(new(today.Year, today.Month, 1))));
         Button absence = null!, correct = null!;
-        absence = Look.Button("AddAbsence", "Add days off", () => AddAbsence(absence, today < first || today > last ? first : today));
+        absence = Look.Button("AddAbsence", "Add days off", () => AddAbsence(tracker, absence, today < first || today > last ? first : today));
         correct = Look.Button("Correct", "Correct balance", () => AddCorrection(correct));
         var actions = Look.Side(absence, correct);
         actions.HorizontalAlignment = HorizontalAlignment.Right;
@@ -174,7 +174,7 @@ internal sealed class BalanceView : UserControl
         Open(flyout, at, body);
     }
 
-    private void AddAbsence(Button at, DateOnly first)
+    internal static void AddAbsence(Tracker tracker, Button at, DateOnly first)
     {
         var flyout = new Flyout { Placement = PlacementMode.BottomEdgeAlignedRight };
         var kind = new ComboBox { Name = "AbsenceKind", ItemsSource = Kinds, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch }.Say("Kind");
@@ -187,7 +187,7 @@ internal sealed class BalanceView : UserControl
         {
             if (from.SelectedDate is not { } a || to.SelectedDate is not { } b || b < a || (b - a).TotalDays > 366)
                 error.Text = "Check the two dates.";
-            else if (_tracker.SetAbsence(DateOnly.FromDateTime(a), DateOnly.FromDateTime(b), new((AbsenceKind)kind.SelectedIndex, half.IsChecked == true)) == 0)
+            else if (tracker.SetAbsence(DateOnly.FromDateTime(a), DateOnly.FromDateTime(b), new((AbsenceKind)kind.SelectedIndex, half.IsChecked == true)) == 0)
                 error.Text = "There is no workday to change in there.";
             else
                 flyout.Hide();

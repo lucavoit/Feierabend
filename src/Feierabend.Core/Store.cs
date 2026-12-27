@@ -49,6 +49,14 @@ public sealed class Store : IDisposable
                 """);
     }
 
+    /// <summary>A copy in memory that is gone when it is disposed of.</summary>
+    public Store Copy()
+    {
+        var copy = new Store(":memory:");
+        _db.BackupDatabase(copy._db);
+        return copy;
+    }
+
     public Day LoadDay(DateOnly date)
     {
         var day = new Day(date);

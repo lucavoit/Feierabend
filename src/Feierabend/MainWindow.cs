@@ -14,12 +14,13 @@ namespace Feierabend;
 
 internal sealed class MainWindow : Window
 {
-    private static readonly string[] Pages = ["Today", "Week", "Balance", "Projects", "Export", "Settings"];
+    private static readonly string[] Pages = ["Today", "Week", "Balance", "WhatIf", "Projects", "Export", "Settings"];
     private static readonly Dictionary<string, string> Icons = new()
     {
         ["Today"] = "M3,17h18M6,17a6,6 0 0 1 12,0M12,5v3M4.5,9l2,2M19.5,9l-2,2",
         ["Week"] = "M4,5h16v15H4ZM4,10h16M10,10v10M15,10v10",
         ["Balance"] = "M3,19L9,9l4,5 3,-4 5,9Z",
+        ["WhatIf"] = "M4,20l4,-1L19,8l-3,-3L5,16ZM14,7l3,3",
         ["Projects"] = "M4,4h7v7H4ZM13,4h7v7h-7ZM4,13h7v7H4ZM13,13h7v7h-7Z",
         ["Export"] = "M12,15V4M8,8l4,-4 4,4M4,14v6h16v-6",
         ["Settings"] = "M4,7h9M17,7h3M4,17h3M11,17h9M15,5v4M9,15v4",
@@ -35,6 +36,7 @@ internal sealed class MainWindow : Window
     private readonly Border _toastBox;
     private readonly DispatcherTimer _toastTimer = new() { Interval = TimeSpan.FromSeconds(6) };
     private Calendar? _calendar;
+    private Scenario? _scenario;
     private string _current = "Today";
     private int _week;
     private ExportPeriod _period = new(false, 0);
@@ -57,7 +59,7 @@ internal sealed class MainWindow : Window
 
         _toastTimer.Tick += (_, _) => { _toastTimer.Stop(); _toastBox.IsVisible = false; };
         tracker.Changed += OnChanged;
-        Closed += (_, _) => { tracker.Changed -= OnChanged; _toastTimer.Stop(); };
+        Closed += (_, _) => { tracker.Changed -= OnChanged; _toastTimer.Stop(); _scenario?.Dispose(); };
         ActualThemeVariantChanged += (_, _) => Build();
         Opened += (_, _) => FitScreen();
         KeyDown += (_, e) =>
@@ -65,7 +67,7 @@ internal sealed class MainWindow : Window
             if (e.Key != Key.Z || e.KeyModifiers != KeyModifiers.Control || e.Source is TextBox)
                 return;
             e.Handled = true;
-            _tracker.Undo();
+            (_current == "WhatIf" && _scenario is { } s ? s.Tracker : _tracker).Undo();
         };
         Go("Today");
     }
@@ -86,21 +88,21 @@ internal sealed class MainWindow : Window
     private void OnChanged(string? label)
     {
         if (label is not null)
-            Toast(label, true);
+            Toast(label, _tracker);
         else
             _toastBox.IsVisible = false;
         Build();
     }
 
-    public void Tell(string text) => Toast(text, false);
+    public void Tell(string text) => Toast(text, null);
 
-    private void Toast(string text, bool undo)
+    private void Toast(string text, Tracker? undo)
     {
         _toast.Children.Clear();
         _toast.Children.Add(new TextBlock { Text = text, Foreground = Look.White, VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 10) });
-        if (undo)
+        if (undo is not null)
         {
-            var button = Look.Button("Undo", "Undo", _tracker.Undo);
+            var button = Look.Button("Undo", "Undo", undo.Undo);
             Look.Fill(button, Brushes.Transparent, Look.Paint("#FFC65C"));
             _toast.Children.Add(button);
         }
@@ -127,7 +129,7 @@ internal sealed class MainWindow : Window
         _vital.Content = Vital();
         if (BlockEditor.Current is not null || BalanceView.Current is not null || _calendar?.View.Dragging == true || FocusManager?.GetFocusedElement() is TextBox)
             return; // not while something is being entered
-        if (_current is "Today" or "Balance" || _shown != _tracker.Today)
+        if (_current is "Today" or "Balance" or "WhatIf" || _shown != _tracker.Today)
             Build();
         else
             _calendar?.Refresh();
@@ -143,6 +145,7 @@ internal sealed class MainWindow : Window
             "Today" => Today(),
             "Week" => Week(),
             "Balance" => new BalanceView(_tracker, _month, m => { _month = m; Build(); }, ShowWeekOf),
+            "WhatIf" => WhatIf(),
             "Projects" => new ProjectsView(_tracker),
             "Export" => new ExportView(_tracker, _exporter, _period, p => { _period = p; Build(); }),
             _ => new SettingsView(_tracker, _api),
@@ -154,7 +157,7 @@ internal sealed class MainWindow : Window
     private Button NavButton(string page, bool on)
     {
         IBrush ink = on ? Look.Paint("#1C1210") : Look.Paint("#E4F0F3");
-        var label = Look.Label(page, 16, on ? FontWeight.Bold : FontWeight.Medium, on ? "NavOn" : "NavInk");
+        var label = Look.Label(page == "WhatIf" ? "What if" : page, 16, on ? FontWeight.Bold : FontWeight.Medium, on ? "NavOn" : "NavInk");
         var button = Look.Row("Nav" + page, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { Look.Line(Icons[page], ink), label } }, () => Go(page));
         Look.Fill(button, on ? Look.Paint("#F0603F") : Brushes.Transparent, ink);
         if (!on)
@@ -199,16 +202,17 @@ internal sealed class MainWindow : Window
     private static DateOnly MondayOf(DateOnly date) => date.AddDays(-(((int)date.DayOfWeek + 6) % 7));
 
     /// <summary>The same days keep their calendar, so the popup on a block and the chosen block stay.</summary>
-    private Calendar CalendarFor(IReadOnlyList<DateOnly> dates)
+    private Calendar CalendarFor(IReadOnlyList<DateOnly> dates, Tracker? scenario = null)
     {
-        if (_calendar is not null && _calendar.View.Dates.SequenceEqual(dates))
+        var tracker = scenario ?? _tracker;
+        if (_calendar is not null && _calendar.View.Tracker == tracker && _calendar.View.Dates.SequenceEqual(dates))
         {
             (_calendar.Parent as Panel)?.Children.Remove(_calendar);
             _calendar.Refresh();
             return _calendar;
         }
-        _calendar = new(_tracker, dates);
-        _calendar.View.Refused += text => Toast(text, false);
+        _calendar = new(tracker, dates);
+        _calendar.View.Refused += Tell;
         return _calendar;
     }
 
@@ -333,6 +337,42 @@ internal sealed class MainWindow : Window
             _week = week;
             Build();
         }
+    }
+
+    /// <summary>A scenario stays while you work on it. Until something is changed there, it follows the real times.</summary>
+    private Grid WhatIf()
+    {
+        if (_scenario is null || !_scenario.Tracker.CanUndo || DateOnly.FromDateTime(_scenario.Made) != _tracker.Today)
+        {
+            var week = _scenario?.Week ?? 0;
+            _scenario?.Dispose();
+            _scenario = new(_tracker) { Week = week };
+            var mine = _scenario;
+            mine.Tracker.Changed += label =>
+            {
+                if (_current != "WhatIf" || _scenario != mine)
+                    return;
+                if (label is not null)
+                    Toast(label, mine.Tracker);
+                else
+                    _toastBox.IsVisible = false;
+                Build();
+            };
+        }
+        var monday = MondayOf(_tracker.Today).AddDays(_scenario.Week * 7);
+        var (top, aside, dates) = WhatIfView.Build(_scenario, monday, Build, () =>
+        {
+            _toastBox.IsVisible = false;
+            var week = _scenario.Week;
+            _scenario.Dispose();
+            _scenario = null;
+            Build();
+            _scenario!.Week = week;
+            Build();
+        }, Tell);
+        var calendar = CalendarFor(dates, _scenario.Tracker);
+        Grid.SetColumn(aside, 1);
+        return Page(top, Look.Stack(0), new Grid { ColumnDefinitions = new("*,190"), ColumnSpacing = 22, Children = { calendar, aside } });
     }
 
     private static Grid Page(Control top, StackPanel notes, Control body)

@@ -282,7 +282,7 @@ public sealed partial class Tracker
     {
         if (to <= from || from < 0 || to > Day.Length)
             return "The end has to be after the start.";
-        return date > Today || (date == Today && to > Now) ? "That is still in the future." : null;
+        return IsScenario ? null : date > Today || (date == Today && to > Now) ? "That is still in the future." : null;
     }
 
     private string? Try(string label, DateOnly[] dates, Func<bool> change)
@@ -294,6 +294,9 @@ public sealed partial class Tracker
                 _days[day.Date] = day;
             return "A break has to be inside your time at work.";
         }
+        if (IsScenario)
+            foreach (var day in before)
+                TakeBreak(_days[day.Date]);
         Keep(label, before);
         return null;
     }
