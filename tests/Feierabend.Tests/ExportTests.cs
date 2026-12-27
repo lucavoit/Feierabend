@@ -115,6 +115,9 @@ public sealed class ExportTests : IDisposable
         Assert.Equal((-1, JsonValueKind.Null), (current.GetProperty("duration").GetInt32(), current.GetProperty("stop").ValueKind));
         Assert.Equal(6, (await client.GetFromJsonAsync<JsonElement>("me/time_entries")).GetArrayLength());
         Assert.Equal(1, (await client.GetFromJsonAsync<JsonElement>("me/time_entries?start_date=2027-01-13T12:00:00%2B01:00&end_date=2027-01-13T12:00:00Z")).GetArrayLength());
+        _t.Tracker.Start(2);
+        current = await client.GetFromJsonAsync<JsonElement>("me/time_entries/current"); // in its first minute
+        Assert.Equal(("B", "2027-01-14T09:00:00+00:00"), (current.GetProperty("project_name").GetString(), current.GetProperty("start").GetString()));
         _t.Tracker.StartBreak();
         Assert.Equal("null", await client.GetStringAsync("me/time_entries/current"));
     }

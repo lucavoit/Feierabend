@@ -47,7 +47,16 @@ public sealed class TogglFormat(Tracker tracker, Exporter exporter)
 
     public Entry? Current() => tracker.Status == Status.Working ? EntriesOn(tracker.Today).Select(e => e.Entry).LastOrDefault(e => e.Stop is null) : null;
 
-    private IEnumerable<(int From, Entry Entry)> EntriesOn(DateOnly date) => tracker[date].Segments(tracker.NowOn(date)).Where(s => s.Project != Project.Break).Select(s =>
+    /// <summary>Everything but breaks. What was started in this very minute has no length yet, but it is running.</summary>
+    private IEnumerable<Segment> Work(DateOnly date)
+    {
+        var work = tracker[date].Segments(tracker.NowOn(date)).Where(s => s.Project != Project.Break).ToList();
+        if (date == tracker.Today && tracker.Running is { } running && tracker.RunningSince is { } since && !work.Any(s => s.Running))
+            work.Add(new(running, since, since, true));
+        return work;
+    }
+
+    private IEnumerable<(int From, Entry Entry)> EntriesOn(DateOnly date) => Work(date).Select(s =>
     {
         var p = tracker.Find(s.Project);
         var (stop, duration) = Ending(date, s);
