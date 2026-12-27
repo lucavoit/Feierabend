@@ -82,10 +82,18 @@ jobs:
             $BUILD -p:Version=$v
             mv "$MSI" $v.msi
           done
-      - name: Install, update, uninstall
+      - name: Install
         shell: pwsh
-        timeout-minutes: 8
-        run: .github/scripts/installer-test.ps1 -Old "$PWD/0.1.0.msi" -New "$PWD/0.1.1.msi"
+        timeout-minutes: 4
+        run: .github/scripts/installer-test.ps1 install 0.1.0.msi
+      - name: Update
+        shell: pwsh
+        timeout-minutes: 4
+        run: .github/scripts/installer-test.ps1 update 0.1.1.msi
+      - name: Uninstall
+        shell: pwsh
+        timeout-minutes: 4
+        run: .github/scripts/installer-test.ps1 uninstall 0.1.1.msi
       - uses: actions/upload-artifact@v7
         if: always()
         with:
