@@ -7,7 +7,7 @@
 
 # Feierabend
 
-A small work time tracker for Windows. *Feierabend* is the German word for the moment work is over
+A small work time tracker for Windows and Linux. *Feierabend* is the German word for the moment work is over
 for the day.
 
 ## Install it
@@ -15,6 +15,15 @@ for the day.
 Download `Feierabend-…-x64.msi` from the [releases](https://github.com/lucavoit/feierabend/releases) and
 open it. Windows warns about it because the installer isn't signed: click *More info*, then *Run anyway*.
 To update, install the newer version on top. Your times stay as they are, also when you uninstall.
+
+On Linux the release has four files, pick one:
+
+- `feierabend-…-x86_64.flatpak` (for Bazzite and other systems where you don't install packages): `flatpak install --user ./feierabend-…-x86_64.flatpak`
+- `feierabend-…-x86_64.AppImage`: make it executable and run it, no install.
+- `feierabend_…_amd64.deb` for Debian and Ubuntu, `feierabend-…x86_64.rpm` for Fedora and openSUSE.
+
+The tray icon needs a desktop that shows them (KDE does; GNOME needs the AppIndicator extension).
+Starting with the computer is only built for Windows so far.
 
 ## The first start
 
@@ -118,12 +127,15 @@ dotnet run --project src/Feierabend
 dotnet test --solution Feierabend.slnx
 ```
 
-The installer has to be built on Windows:
+The installers are made with [InstallKit](https://github.com/lucavoit/InstallKit) 2.0, once on each system:
 
 ```
 dotnet tool restore
 dotnet build installer/Feierabend.Installer -c Release -p:Version=0.1.0 -p:InstallKitBuildOnBuild=true
 ```
+
+On Windows that gives the `.msi`. On Linux it gives a `.deb`, an `.rpm`, an AppImage and a Flatpak
+(the Flatpak also needs `flatpak` and `flatpak-builder` with the freedesktop 26.08 runtime and SDK).
 
 It is written in C# with [Avalonia](https://avaloniaui.net) and keeps its data in SQLite. The fonts
 Figtree and Sora are included under the SIL Open Font License.
