@@ -22,7 +22,7 @@ function App { Get-Process Feierabend -ErrorAction SilentlyContinue }
 function Entry { Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -eq 'Feierabend' } }
 
 # As if a test build had been set to start with Windows before.
-New-Item $run -Force | Out-Null
+if (-not (Test-Path $run)) { New-Item $run -Force | Out-Null }
 Set-ItemProperty $run Feierabend '"C:\Downloads\Feierabend.exe" --tray'
 
 $first = if ($Old) { $Old } else { $New }

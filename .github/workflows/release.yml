@@ -28,8 +28,6 @@ env:
 jobs:
   release:
     runs-on: windows-latest
-    defaults:
-      run:
     steps:
       - if: github.ref != 'refs/heads/main'
         shell: bash
