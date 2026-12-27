@@ -7,6 +7,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Feierabend.Core;
+using Feierabend.Core.Dockhand;
 using static Feierabend.Core.TimeText;
 
 namespace Feierabend;
@@ -20,7 +21,7 @@ internal sealed class SettingsView : UserControl
     private readonly StackPanel _newContract = new() { Spacing = 8, IsVisible = false };
     private readonly Action _reset;
 
-    public SettingsView(Tracker tracker, ApiServer api, string section, Action<string> show)
+    public SettingsView(Tracker tracker, ApiServer api, DeckLink deck, string section, Action<string> show)
     {
         _tracker = tracker;
         _reset = () => show(section);
@@ -40,7 +41,7 @@ internal sealed class SettingsView : UserControl
             "Balance" => Start(),
             "Timer" => Timer(),
             "Calendar" => CalendarHours(),
-            "Programs" => Programs(api),
+            "Programs" => Programs(api, deck),
             "App" => AppItself(),
             _ => WorkHours(),
         };
@@ -245,12 +246,20 @@ internal sealed class SettingsView : UserControl
 
     // Other programs
 
-    private (string, Control[]) Programs(ApiServer api)
+    private (string, Control[]) Programs(ApiServer api, DeckLink deck)
     {
         var import = Look.Button("Import", "Import from Toggl", () => { if (TopLevel.GetTopLevel(this) is Window w) _ = new ImportWindow(_tracker).ShowDialog(w); });
         import.HorizontalAlignment = HorizontalAlignment.Left;
-        return (api.Enabled ? "Other programs can read your hours" : "No other program can read your hours",
+        var summary = (deck.Enabled, api.Enabled) switch
+        {
+            (true, true) => "Your deck and other programs can use Feierabend",
+            (true, false) => "Only your deck can use Feierabend",
+            (false, true) => "Other programs can read your hours",
+            _ => "No other program can read your hours",
+        };
+        return (summary,
         [
+            Title("Dockhand"), Hint("Keys on your deck to clock in and out, take a break and switch projects. They also show your day, balance and vacation."), new DeckSettings(deck),
             Title("Export interface"), Hint("Lets other programs on this computer read your times, such as a helper that enters them somewhere else."), Interface(api),
             Title("Move over from Toggl"), import,
         ]);

@@ -8,6 +8,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Feierabend.Core;
+using Feierabend.Core.Dockhand;
 using static Feierabend.Core.TimeText;
 
 namespace Feierabend;
@@ -28,6 +29,7 @@ internal sealed class MainWindow : Window
     private readonly Tracker _tracker;
     private readonly Exporter _exporter;
     private readonly ApiServer _api;
+    private readonly DeckLink _deck;
     private readonly StackPanel _nav = new() { Spacing = 4, Margin = new(10, 12) };
     private readonly ContentControl _vital = new() { Margin = new(10, 12, 10, 0), HorizontalContentAlignment = HorizontalAlignment.Stretch };
     private readonly ScrollViewer _scroll;
@@ -43,9 +45,9 @@ internal sealed class MainWindow : Window
     private ExportPeriod _period = new(false, 0);
     private DateOnly _shown, _month;
 
-    public MainWindow(Tracker tracker, Exporter exporter, ApiServer api)
+    public MainWindow(Tracker tracker, Exporter exporter, ApiServer api, DeckLink deck)
     {
-        (_tracker, _exporter, _api) = (tracker, exporter, api);
+        (_tracker, _exporter, _api, _deck) = (tracker, exporter, api, deck);
         Title = "Feierabend";
         (Width, Height, MinWidth, MinHeight) = (1160, 860, 860, 520);
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -149,7 +151,7 @@ internal sealed class MainWindow : Window
             "WhatIf" => WhatIf(),
             "Projects" => new ProjectsView(_tracker),
             "Export" => new ExportView(_tracker, _exporter, _period, p => { _period = p; Build(); }),
-            _ => new SettingsView(_tracker, _api, _section, s => { _section = s; _scroll.Offset = default; Build(); }),
+            _ => new SettingsView(_tracker, _api, _deck, _section, s => { _section = s; _scroll.Offset = default; Build(); }),
         };
         if (focused is not null)
             this.Restore(focused);

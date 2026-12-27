@@ -65,6 +65,24 @@ you see how much work is left this week and this month, and where your balance w
 you need on a long day is added for you. Your real times stay as they are, and the copy is gone when
 you close the app.
 
+## Control it from a deck
+
+With [Dockhand](https://github.com/lucavoit/dockhand) you can use Feierabend from a stream deck. Turn on
+*Control Feierabend from my deck* under **Settings, Other programs** and choose *Yes* when Dockhand asks.
+Then drag the keys from *Feierabend* in Dockhand's editor onto your deck:
+
+| Key | Shows | Press |
+| --- | --- | --- |
+| Clock in or out | What a press does next | Clocks in or out |
+| Break | Minutes of the running break | Starts or ends the break |
+| Project | Today's time on the project you chose | Starts the project, or goes back to *General* |
+| Today | When Feierabend is, hours worked or hours to go | Opens Feierabend |
+| Balance | Your hour balance, live | Opens Feierabend |
+| Vacation | Vacation days you have left | Opens Feierabend |
+
+Your projects are also there as a menu that you can put on a knob. A press starts Feierabend when it
+isn't running. Switching the setting off removes the keys' connection again.
+
 ## Get your hours out
 
 The export page shows your finished days per cost centre. Save them for Excel or as JSON, and mark
