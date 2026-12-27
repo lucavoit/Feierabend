@@ -7,23 +7,22 @@
 
 # Feierabend
 
-Work time tracking that stays on your own laptop. *Feierabend* is the German word for the moment
-work is over for the day.
+A small work time tracker for Windows. *Feierabend* is the German word for the moment work is over
+for the day.
 
-> **Status: just started.** There is no app yet, only the name and the logo.
+> **Status: in planning.** There is nothing to install yet. The guide below shows how it is meant to
+> work and will be updated with the first version.
 
-## Goals
+## How to use it
 
-- **Local.** Your hours are stored on your laptop.
-- **Easy to use.**
-- **Works with other tools**, starting with [Dockhand](https://github.com/lucavoit/dockhand).
+1. **Clock in** when you start, and **clock out** when you leave.
+2. **Take a break** with one click. The project you were working on continues afterwards.
+3. **Pick a project** while you work. Time without a project counts as *General*.
+4. **Check your balance** to see how many hours you are ahead or behind.
+5. **Export** your days when you need them somewhere else.
 
-## Logo
+Forgot something? Every time can be corrected later.
 
-The files are in [docs/brand](docs/brand). The wordmark is set in Sora Bold and drawn as outlines,
-so no font is needed. Use `feierabend-mark-small.svg` at 24 px and below.
+## Your data
 
-| Color | Hex | Used for |
-|---|---|---|
-| Coral | `#F0603F` | the F |
-| Amber | `#F59E0B` | the sun and the dot on the i, same amber as Dockhand |
+Everything is stored on your own computer. There is no account.
