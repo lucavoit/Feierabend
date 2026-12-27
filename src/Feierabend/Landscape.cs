@@ -4,6 +4,7 @@ using Avalonia.Media;
 using Avalonia.Media.Immutable;
 using Feierabend.Core;
 using static Feierabend.Core.TimeText;
+using static Feierabend.Core.Texts;
 
 namespace Feierabend;
 
@@ -140,8 +141,8 @@ internal sealed class GoalBar : StackPanel
         Spacing = 8;
         Children.Add(new Bar(worked, contract, own, onPicture) { Height = 20 });
         var labels = new Grid { ColumnDefinitions = new(onPicture ? "Auto,*,Auto" : "Auto,Auto"), ColumnSpacing = onPicture ? 12 : 32 };
-        labels.Children.Add(Label("Your goal", own, true));
-        var standard = Label("Standard", contract, false);
+        labels.Children.Add(Label(T("Your goal", "Dein Ziel"), own, true));
+        var standard = Label(T("Standard", "Sollzeit"), contract, false);
         Grid.SetColumn(standard, onPicture ? 2 : 1);
         labels.Children.Add(standard);
         Children.Add(labels);
@@ -228,7 +229,7 @@ internal sealed class Hill(IReadOnlyList<(DateOnly Date, int Balance)> days) : C
 
         void Text(DateOnly date, bool end)
         {
-            var text = new FormattedText(date.ToString("ddd d MMM", System.Globalization.CultureInfo.InvariantCulture), System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(Look.Text, FontStyle.Normal, FontWeight.SemiBold), 14, Look.White);
+            var text = new FormattedText(date.In("ddd d MMM"), System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(Look.Text, FontStyle.Normal, FontWeight.SemiBold), 14, Look.White);
             g.DrawText(text, new(end || days.Count == 1 ? right - text.Width : left, size.Height - 26));
         }
     }

@@ -6,6 +6,7 @@ using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
 using Avalonia.Styling;
+using Feierabend.Core;
 
 namespace Feierabend;
 
@@ -107,6 +108,20 @@ internal static class Look
     {
         Text = text, FontSize = size, FontFamily = Display, FontWeight = FontWeight.Bold, TextWrapping = TextWrapping.Wrap,
     }.Paint(TextBlock.ForegroundProperty, color);
+
+    /// <summary>A date to pick or type. German has its own format, English takes the one of the PC.</summary>
+    public static CalendarDatePicker DateField(string name, DateOnly date)
+    {
+        var field = new CalendarDatePicker { Name = name, MinWidth = 150, HorizontalAlignment = HorizontalAlignment.Left };
+        if (Texts.German)
+        {
+            field.CustomDateFormatString = "d.M.yyyy";
+            field.SelectedDateFormat = CalendarDatePickerFormat.Custom;
+            field.PlaceholderText = "TT.MM.JJJJ";
+        }
+        field.SelectedDate = date.ToDateTime(TimeOnly.MinValue);
+        return field;
+    }
 
     public static Button Button(string name, object content, Action click, bool main = false)
     {

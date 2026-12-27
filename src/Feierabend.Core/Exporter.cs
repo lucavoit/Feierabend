@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using static Feierabend.Core.Texts;
 
 namespace Feierabend.Core;
 
@@ -79,7 +80,7 @@ public sealed class Exporter(Tracker tracker, Store store)
     public static string ToCsv(IReadOnlyList<ExportDay> days, CultureInfo culture)
     {
         var separator = culture.TextInfo.ListSeparator;
-        var text = new StringBuilder(string.Join(separator, "Date", "Project", "Cost centre", "Hours", "Minutes")).Append("\r\n");
+        var text = new StringBuilder(string.Join(separator, T("Date", "Datum"), T("Project", "Projekt"), T("Cost centre", "Kostenstelle"), T("Hours", "Stunden"), T("Minutes", "Minuten"))).Append("\r\n");
         foreach (var day in days)
             foreach (var e in day.Entries)
                 text.Append(string.Join(separator, day.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), Quote(e.Project.Name), Quote(e.CostCentre ?? ""), Quote((e.Minutes / 60m).ToString("0.00", culture)), e.Minutes)).Append("\r\n");

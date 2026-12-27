@@ -18,11 +18,11 @@ public static class HeadlessApp
 /// <summary>Clicks through the real windows. With FEIERABEND_SHOTS set to a folder, it also saves pictures there.</summary>
 public sealed class WindowTests
 {
-    private static readonly HeadlessUnitTestSession Session = HeadlessUnitTestSession.StartNew(typeof(HeadlessApp));
+    internal static readonly HeadlessUnitTestSession Session = HeadlessUnitTestSession.StartNew(typeof(HeadlessApp));
     private static readonly DateOnly Today = TestTracker.Thursday, Monday = Today.AddDays(-3);
 
     /// <summary>Thursday, 14:20: four days with made-up projects, the last one still running.</summary>
-    private static TestTracker Example()
+    internal static TestTracker Example()
     {
         var t = new TestTracker();
         var (a, b, c) = (t.Tracker.AddProject("Webshop relaunch", Look.Palette[0], "4711"), t.Tracker.AddProject("Customer portal", Look.Palette[1], "4820"), t.Tracker.AddProject("Support", Look.Palette[2], null));
@@ -48,7 +48,7 @@ public sealed class WindowTests
         test(t);
     }, CancellationToken.None);
 
-    private static void Settle()
+    internal static void Settle()
     {
         for (var i = 0; i < 3; i++)
         {
@@ -57,7 +57,7 @@ public sealed class WindowTests
         }
     }
 
-    private static T Find<T>(Visual root, string name) where T : Control
+    internal static T Find<T>(Visual root, string name) where T : Control
     {
         Settle();
         return TopLevel.GetTopLevel(root)!.GetVisualDescendants().OfType<T>().FirstOrDefault(c => c.Name == name) ?? throw new InvalidOperationException("No " + name);
@@ -70,7 +70,7 @@ public sealed class WindowTests
         return body.GetVisualDescendants().OfType<T>().FirstOrDefault(c => c.Name == name) ?? throw new InvalidOperationException("No " + name + " in the popup");
     }
 
-    private static void Click(Button b)
+    internal static void Click(Button b)
     {
         if (b is Avalonia.Controls.Primitives.ToggleButton toggle)
             toggle.IsChecked = !toggle.IsChecked;
@@ -86,7 +86,7 @@ public sealed class WindowTests
         return w;
     }
 
-    private static MainWindow OpenWindow(TestTracker t)
+    internal static MainWindow OpenWindow(TestTracker t)
     {
         var exporter = new Exporter(t.Tracker, t.Store);
         var w = new MainWindow(t.Tracker, exporter, new ApiServer(t.Tracker, exporter, t.Store, f => Task.FromResult(f())), new(t.Tracker, t.Store, work => Dispatcher.UIThread.Post(work), () => { }, port: 1));
@@ -117,7 +117,7 @@ public sealed class WindowTests
         return face.TranslatePoint(new(face.Column(day).Center.X, face.Y(minute)), w)!.Value;
     }
 
-    private static void Shot(Window w, string name)
+    internal static void Shot(Window w, string name)
     {
         if (Environment.GetEnvironmentVariable("FEIERABEND_SHOTS") is not { Length: > 0 } folder)
             return;
@@ -691,7 +691,7 @@ public sealed class WindowTests
         Find<TextBox>(w, "UsualStart").Focus();
         Find<ComboBox>(w, "Step").SelectedIndex = 0;
         Shot(w, "settings-calendar");
-        Assert.Equal(new Preferences { Theme = Theme.Dark, ShowFrom = 420, Step = 5 }, new Tracker(t.Store).Preferences);
+        Assert.Equal(new Preferences { Theme = Theme.Dark, Language = Language.English, ShowFrom = 420, Step = 5 }, new Tracker(t.Store).Preferences);
         w.Close();
     });
 
@@ -766,7 +766,7 @@ public sealed class WindowTests
         Assert.Equal("Feierabend at 17:15", Text("PreviewHome"));
         Type(w, "Own4", "5,5");
         Type(w, "Own1", "nonsense");
-        Find<ComboBox>(w, "SetupState").SelectedIndex = 8;
+        Find<ComboBox>(w, "SetupState").SelectedIndex = 9;
         Shot(w, "setup-hours-per-day");
         Click(Find<Button>(w, "SetupNext"));
 

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using static Feierabend.Core.TimeText;
+using static Feierabend.Core.Texts;
 
 namespace Feierabend.Core.Dockhand;
 
@@ -14,19 +15,19 @@ internal static class DeckKeys
     public static JsonObject Actions() => new()
     {
         ["actions"] = new JsonArray(
-            Action(Clock, "Clock in or out", "Starts your day, and ends it when you press again", "log-in"),
-            Action(Break, "Break", "Starts a break, and goes back to work when you press again", "coffee"),
-            Action(Work, "Project", "Starts a project, and goes back to General when you press again. Shows today's time on it.", "briefcase",
-                new JsonObject { ["key"] = "project", ["label"] = "Project", ["type"] = "choice", ["choicesFrom"] = Projects, ["required"] = true },
-                new JsonObject { ["key"] = "icon", ["label"] = "Icon", ["type"] = "icon" }),
-            Action(Today, "Today", "Shows how far your day is. A press opens Feierabend.", "sunset",
+            Action(Clock, T("Clock in or out", "Ein- oder ausstempeln"), T("Starts your day, and ends it when you press again", "Beginnt deinen Tag und beendet ihn beim nächsten Drücken"), "log-in"),
+            Action(Break, T("Break", "Pause"), T("Starts a break, and goes back to work when you press again", "Beginnt eine Pause, und beim nächsten Drücken geht es weiter"), "coffee"),
+            Action(Work, T("Project", "Projekt"), T("Starts a project, and goes back to General when you press again. Shows today's time on it.", "Startet ein Projekt und geht beim nächsten Drücken zurück zu Allgemein. Zeigt die heutige Zeit dafür."), "briefcase",
+                new JsonObject { ["key"] = "project", ["label"] = T("Project", "Projekt"), ["type"] = "choice", ["choicesFrom"] = Projects, ["required"] = true },
+                new JsonObject { ["key"] = "icon", ["label"] = T("Icon", "Symbol"), ["type"] = "icon" }),
+            Action(Today, T("Today", "Heute"), T("Shows how far your day is. A press opens Feierabend.", "Zeigt, wie weit dein Tag ist. Drücken öffnet Feierabend."), "sunset",
                 new JsonObject
                 {
-                    ["key"] = "show", ["label"] = "Shows", ["type"] = "choice", ["default"] = "feierabend",
-                    ["choices"] = new JsonArray(Item("feierabend", "When Feierabend is"), Item("worked", "Hours worked"), Item("left", "Hours to go")),
+                    ["key"] = "show", ["label"] = T("Shows", "Zeigt"), ["type"] = "choice", ["default"] = "feierabend",
+                    ["choices"] = new JsonArray(Item("feierabend", T("When Feierabend is", "Wann Feierabend ist")), Item("worked", T("Hours worked", "Gearbeitete Stunden")), Item("left", T("Hours to go", "Noch zu arbeiten"))),
                 }),
-            Action(Balance, "Balance", "Shows your hour balance, live. A press opens Feierabend.", "scale"),
-            Action(Vacation, "Vacation", "Shows the vacation days you have left. A press opens Feierabend.", "tree-palm")),
+            Action(Balance, T("Balance", "Saldo"), T("Shows your hour balance, live. A press opens Feierabend.", "Zeigt deinen Stundensaldo, live. Drücken öffnet Feierabend."), "scale"),
+            Action(Vacation, T("Vacation", "Urlaub"), T("Shows the vacation days you have left. A press opens Feierabend.", "Zeigt deine offenen Urlaubstage. Drücken öffnet Feierabend."), "tree-palm")),
     };
 
     /// <summary>For the project setting of a key. Dockhand also offers the list as a menu.</summary>
@@ -70,12 +71,12 @@ internal static class DeckKeys
     public static JsonObject State(Tracker t, string action, JsonObject? options) => action switch
     {
         Clock when t.Celebrating => Show("Feierabend!", color: Amber, icon: "sunset"),
-        Clock => AtWork(t) ? Show("Clock out", color: Coral, icon: "log-out", busy: true) : Show("Clock in", color: Green, icon: "log-in"),
-        Break => t.Status == Status.OnBreak ? Show("End break", $"{(int)t.Elapsed.TotalMinutes} min", Amber, busy: true) : Show("Break", color: AtWork(t) ? Amber : Grey),
+        Clock => AtWork(t) ? Show(T("Clock out", "Ausstempeln"), color: Coral, icon: "log-out", busy: true) : Show(T("Clock in", "Einstempeln"), color: Green, icon: "log-in"),
+        Break => t.Status == Status.OnBreak ? Show(T("End break", "Pause beenden"), $"{(int)t.Elapsed.TotalMinutes} min", Amber, busy: true) : Show(T("Break", "Pause"), color: AtWork(t) ? Amber : Grey),
         Work => WorkState(t, ProjectOf(t, Text(options, "project"))),
         Today => TodayState(t, Text(options, "show")),
-        Balance => Show("Balance", Signed(t.Balance), t.Balance < 0 ? Coral : Green),
-        Vacation => Show("Vacation left", t.Vacation.Available.ToString("0.##", CultureInfo.InvariantCulture).Replace('-', '−'), Green),
+        Balance => Show(T("Balance", "Saldo"), Signed(t.Balance), t.Balance < 0 ? Coral : Green),
+        Vacation => Show(T("Vacation left", "Urlaub offen"), t.Vacation.Available.ToString("0.##", Culture).Replace('-', '−'), Green),
         _ => Show(null),
     };
 
@@ -93,14 +94,14 @@ internal static class DeckKeys
         var (goal, worked) = (t.OwnOn(t.Today), t.Worked(t.Today));
         double? done = goal > 0 ? Math.Min(1, (double)worked / goal) : null;
         if (show == "worked" || t.Status == Status.Done && show != "left")
-            return Show("Worked today", Duration(worked), Amber, progress: done);
+            return Show(T("Worked today", "Heute gearbeitet"), Duration(worked), Amber, progress: done);
         if (goal == 0)
-            return worked == 0 ? Show("No goal today", color: Grey) : Show("Worked today", Duration(worked), Amber);
+            return worked == 0 ? Show(T("No goal today", "Heute kein Ziel"), color: Grey) : Show(T("Worked today", "Heute gearbeitet"), Duration(worked), Amber);
         if (worked >= goal)
-            return Show("Over goal", Signed(worked - goal), Green, progress: 1);
+            return Show(T("Over goal", "Über dem Ziel"), Signed(worked - goal), Green, progress: 1);
         return show != "left" && AtWork(t)
             ? Show("Feierabend", TimeText.Clock(t.Feierabend % Day.Length), Amber, progress: done)
-            : Show("To go", Duration(goal - worked), Amber, progress: done);
+            : Show(T("To go", "Noch"), Duration(goal - worked), Amber, progress: done);
     }
 
     private static bool AtWork(Tracker t) => t.Status is Status.Working or Status.OnBreak;

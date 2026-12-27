@@ -9,14 +9,15 @@ using Avalonia.Media;
 using Feierabend.Core;
 using Feierabend.Core.Dockhand;
 using static Feierabend.Core.TimeText;
+using static Feierabend.Core.Texts;
 
 namespace Feierabend;
 
 internal sealed class SettingsView : UserControl
 {
     /// <summary>The sections, in the order of the tabs.</summary>
-    private static readonly (string Name, string Title)[] Sections = [("Hours", "Work hours"), ("DaysOff", "Days off"), ("Balance", "Balance"), ("Timer", "Timer"), ("Calendar", "Calendar"), ("Programs", "Other programs"), ("App", "App")];
-    private static readonly string[] Weekday = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+    private static (string Name, string Title)[] Sections => [("Hours", T("Work hours", "Arbeitszeit")), ("DaysOff", T("Days off", "Freie Tage")), ("Balance", T("Balance", "Saldo")), ("Timer", "Timer"), ("Calendar", T("Calendar", "Kalender")), ("Programs", T("Other programs", "Programme")), ("App", "App")];
+    private static IReadOnlyList<string> Weekday => Days;
     private readonly Tracker _tracker;
     private readonly StackPanel _newContract = new() { Spacing = 8, IsVisible = false };
     private readonly Action _reset;
@@ -31,7 +32,7 @@ internal sealed class SettingsView : UserControl
             if (s.Name == section)
             {
                 tab.Paint(BackgroundProperty, "Soft").Paint(BorderBrushProperty, "Hot");
-                tab.Say(s.Title + ", open");
+                tab.Say(s.Title + T(", open", ", offen"));
             }
             return tab;
         }));
@@ -49,7 +50,7 @@ internal sealed class SettingsView : UserControl
         var answer = Look.Label(summary, 18, FontWeight.Bold);
         answer.Name = "SettingsAnswer";
         answer.Margin = new(0, 10, 0, 0);
-        var body = Look.Stack(10, [Look.Heading("Settings", 24), tabs, answer, .. parts]);
+        var body = Look.Stack(10, [Look.Heading(T("Settings", "Einstellungen"), 24), tabs, answer, .. parts]);
         body.MaxWidth = 680;
         body.HorizontalAlignment = HorizontalAlignment.Left;
         body.Margin = new(28, 22);
@@ -76,10 +77,10 @@ internal sealed class SettingsView : UserControl
                 table.Children.Add(cell);
             }
         }
-        Row(Look.Label("Workday", 14, FontWeight.SemiBold), Look.Label("Standard hours", 14, FontWeight.SemiBold), Look.Label("Your goal", 14, FontWeight.SemiBold));
+        Row(Look.Label(T("Workday", "Arbeitstag"), 14, FontWeight.SemiBold), Look.Label(T("Standard hours", "Sollzeit"), 14, FontWeight.SemiBold), Look.Label(T("Your goal", "Dein Ziel"), 14, FontWeight.SemiBold));
         var (standard, own) = (new TextBox[7], new TextBox[7]);
         var difference = goals.OwnPerWeek - goals.ContractPerWeek;
-        var sum = Look.Label(difference == 0 ? "Your goals add up to your standard hours." : $"Your goals add up to {Long(goals.OwnPerWeek)}, {Long(difference)} {(difference > 0 ? "more" : "less")} than your standard hours.", weight: FontWeight.SemiBold);
+        var sum = Look.Label(difference == 0 ? T("Your goals add up to your standard hours.", "Deine Ziele ergeben zusammen deine Sollzeit.") : T($"Your goals add up to {Long(goals.OwnPerWeek)}, {Long(difference)} {(difference > 0 ? "more" : "less")} than your standard hours.", $"Deine Ziele ergeben {Long(goals.OwnPerWeek)}, das sind {Long(difference)} {(difference > 0 ? "mehr" : "weniger")} als deine Sollzeit."), weight: FontWeight.SemiBold);
         Button same = null!;
         same = Look.Button("SameHours", "", () =>
         {
@@ -92,7 +93,7 @@ internal sealed class SettingsView : UserControl
         void OfferSame()
         {
             same.IsVisible = week.Where(m => m > 0).Distinct().Count() > 1;
-            same.Content = $"{Weekday[Math.Max(0, Array.FindIndex(week, m => m > 0))]}'s hours on every workday";
+            same.Content = Weekday[Math.Max(0, Array.FindIndex(week, m => m > 0))] is var day0 && German ? $"Zeiten vom {day0} für alle Arbeitstage" : $"{day0}'s hours on every workday";
         }
         void Changed()
         {
@@ -105,8 +106,8 @@ internal sealed class SettingsView : UserControl
         for (var i = 0; i < 7; i++)
         {
             var day = i;
-            standard[day] = Box("Contract" + day, week[day] > 0 ? Duration(week[day]) : "", Weekday[day] + ", standard hours", t => ParseHours(t) is { } m and > 0 && Do(() => { week[day] = m; Changed(); }));
-            own[day] = Box("Own" + day, week[day] > 0 ? Duration(goals.OwnFor(day)) : "", Weekday[day] + ", your goal", t => ParseHours(t) is { } m && Do(() => _tracker.SetGoals(Goals.WithOwn(day, m))));
+            standard[day] = Box("Contract" + day, week[day] > 0 ? Duration(week[day]) : "", Weekday[day] + T(", standard hours", ", Sollzeit"), t => ParseHours(t) is { } m and > 0 && Do(() => { week[day] = m; Changed(); }));
+            own[day] = Box("Own" + day, week[day] > 0 ? Duration(goals.OwnFor(day)) : "", Weekday[day] + T(", your goal", ", dein Ziel"), t => ParseHours(t) is { } m && Do(() => _tracker.SetGoals(Goals.WithOwn(day, m))));
             standard[day].IsEnabled = own[day].IsEnabled = week[day] > 0;
             Row(Check("Workday" + day, Weekday[day], week[day] > 0, on =>
             {
@@ -119,15 +120,15 @@ internal sealed class SettingsView : UserControl
         OfferSame();
         var days = week.Count(m => m > 0);
 
-        return ($"{Long(goals.ContractPerWeek)} a week, on {Words.Count(days, "day")}",
+        return (T($"{Long(goals.ContractPerWeek)} a week, {Words.OnDays(days)}", $"{Long(goals.ContractPerWeek)} pro Woche, {Words.OnDays(days)}"),
         [
-            Title("Your week"), Hint("Standard hours are the ones in your contract. Your balance is measured against them. Your goal decides when it is time for Feierabend. Type 7:42 or 7.7."),
+            Title(T("Your week", "Deine Woche")), Hint(T("Standard hours are the ones in your contract. Your balance is measured against them. Your goal decides when it is time for Feierabend. Type 7:42 or 7.7.", "Die Sollzeit steht in deinem Vertrag. An ihr wird dein Saldo gemessen. Dein Ziel bestimmt, wann Zeit für Feierabend ist. Gib 7:42 oder 7,7 ein.")),
             table, same, _newContract,
             sum,
-            Title("Break"), Hint("The break you need on long days. In Austria that is 30 minutes when you work more than 6 hours. Type 0 minutes for no break."),
-            Setting("Needed when you work more than, in hours", Hours("BreakAfter", Duration(goals.BreakAfter), "Hours of work without a break", m => _tracker.SetGoals(Goals with { BreakAfter = m }), 150)),
-            Setting("Minutes of break", Box("BreakMinutes", Text(goals.Break), "Minutes of break", t => Number(t, 0, 240) is { } n && Do(() => _tracker.SetGoals(Goals with { Break = n })))),
-            Check("Remind", "Remind me when the break is due", _tracker.RemindOfBreak, _tracker.SetRemindOfBreak),
+            Title(T("Break", "Pause")), Hint(T("The break you need on long days. In Austria that is 30 minutes when you work more than 6 hours. Type 0 minutes for no break.", "Die Pause, die du an langen Tagen brauchst. In Österreich sind das 30 Minuten bei mehr als 6 Stunden Arbeit. Gib 0 Minuten ein, wenn du keine brauchst.")),
+            Setting(T("Needed when you work more than, in hours", "Nötig bei mehr als so vielen Stunden Arbeit"), Hours("BreakAfter", Duration(goals.BreakAfter), T("Hours of work without a break", "Stunden Arbeit ohne Pause"), m => _tracker.SetGoals(Goals with { BreakAfter = m }), 150)),
+            Setting(T("Minutes of break", "Minuten Pause"), Box("BreakMinutes", Text(goals.Break), T("Minutes of break", "Minuten Pause"), t => Number(t, 0, 240) is { } n && Do(() => _tracker.SetGoals(Goals with { Break = n })))),
+            Check("Remind", T("Remind me when the break is due", "Erinnere mich, wenn die Pause fällig ist"), _tracker.RemindOfBreak, _tracker.SetRemindOfBreak),
         ]);
     }
 
@@ -139,13 +140,13 @@ internal sealed class SettingsView : UserControl
             _tracker.SetGoals(Goals.WithContract(week, null));
             return;
         }
-        var from = new CalendarDatePicker { Name = "ContractFrom", SelectedDate = _tracker.Today.ToDateTime(TimeOnly.MinValue), MinWidth = 150 }.Say("From this day");
+        var from = Look.DateField("ContractFrom", _tracker.Today).Say(T("From this day", "Ab diesem Tag"));
         _newContract.Children.Clear();
-        _newContract.Children.Add(Look.Label($"From when do you work {Long(week.Sum())} a week, on {Words.Count(week.Count(m => m > 0), "day")}?", weight: FontWeight.SemiBold));
+        _newContract.Children.Add(Look.Label(T($"From when do you work {Long(week.Sum())} a week, {Words.OnDays(week.Count(m => m > 0))}?", $"Ab wann arbeitest du {Long(week.Sum())} pro Woche, {Words.OnDays(week.Count(m => m > 0))}?"), weight: FontWeight.SemiBold));
         _newContract.Children.Add(Look.Side(from,
-            Look.Button("ContractFromDay", "From this day", () => _tracker.SetGoals(Goals.WithContract(week, DateOnly.FromDateTime(from.SelectedDate ?? _tracker.Clock))), true),
-            Look.Button("ContractAlways", "For all days", () => _tracker.SetGoals(Goals.WithContract(week, null))),
-            Look.Button("ContractCancel", "Cancel", _reset)));
+            Look.Button("ContractFromDay", T("From this day", "Ab diesem Tag"), () => _tracker.SetGoals(Goals.WithContract(week, DateOnly.FromDateTime(from.SelectedDate ?? _tracker.Clock))), true),
+            Look.Button("ContractAlways", T("For all days", "Für alle Tage"), () => _tracker.SetGoals(Goals.WithContract(week, null))),
+            Look.Button("ContractCancel", T("Cancel", "Abbrechen"), _reset)));
         _newContract.IsVisible = true;
     }
 
@@ -155,47 +156,47 @@ internal sealed class SettingsView : UserControl
     {
         var goals = Goals;
         var state = Holidays.States.FirstOrDefault(s => s.Id == goals.State);
-        var choice = new ComboBox { Name = "State", ItemsSource = new[] { "Not chosen" }.Concat(Holidays.States.Select(s => s.Name)).ToList(), SelectedIndex = state is null ? 0 : Holidays.States.ToList().IndexOf(state) + 1, MinWidth = 150, MinHeight = 38 }.Say("Your state");
+        var choice = new ComboBox { Name = "State", ItemsSource = new[] { T("Not chosen", "Nicht gewählt") }.Concat(Holidays.States.Select(s => s.Name)).ToList(), SelectedIndex = state is null ? 0 : Holidays.States.ToList().IndexOf(state) + 1, MinWidth = 150, MinHeight = 38 }.Say(T("Your state", "Dein Bundesland"));
         choice.SelectionChanged += (_, _) => _tracker.SetGoals(Goals.WithState(choice.SelectedIndex > 0 ? Holidays.States[choice.SelectedIndex - 1] : null));
 
         UniformGrid Days(Func<Holiday, bool> which) => new UniformGrid { Columns = 2, ColumnSpacing = 24 }.With(Holidays.All.Where(which).OrderBy(h => !h.CanBeHalf).ThenBy(h => h.Next(_tracker.Today)).Select(h =>
         {
             var next = h.Next(_tracker.Today);
             if (h.CanBeHalf)
-                return (Control)new Grid { ColumnDefinitions = new("*,Auto"), ColumnSpacing = 8, Children = { Look.Label($"{h.Name}, {next.ToString("d MMM", CultureInfo.InvariantCulture)}"), HalfChoice(h, () => Goals, g => _tracker.SetGoals(g), "Holiday_" + h.Id) } };
+                return (Control)new Grid { ColumnDefinitions = new("*,Auto"), ColumnSpacing = 8, Children = { Look.Label($"{h.Name}, {next.In("d MMM")}"), HalfChoice(h, () => Goals, g => _tracker.SetGoals(g), "Holiday_" + h.Id) } };
             var box = Check("Holiday_" + h.Id, h.Name, goals.Free.Contains(h.Id), on => _tracker.SetGoals(Goals.WithHoliday(h.Id, on)));
-            var date = Look.Label(next.ToString("ddd d MMM", CultureInfo.InvariantCulture), 14, color: "Dim");
+            var date = Look.Label(next.In("ddd d MMM"), 14, color: "Dim");
             Grid.SetColumn(date, 1);
             return (Control)new Grid { ColumnDefinitions = new("*,Auto"), Children = { box, date } };
         }));
 
-        var perYear = Box("VacationPerYear", _tracker.VacationPerYear.ToString("0.##", CultureInfo.InvariantCulture), "Vacation days per year", t => DayCount(t) is { } d && Do(() => _tracker.SetVacationPerYear(d)));
-        var month = new ComboBox { Name = "VacationMonth", ItemsSource = CultureInfo.InvariantCulture.DateTimeFormat.MonthNames.Take(12).ToList(), SelectedIndex = _tracker.VacationMonth - 1, MinWidth = 150, MinHeight = 38 }.Say("New vacation days in");
+        var perYear = Box("VacationPerYear", _tracker.VacationPerYear.ToString("0.##", Culture), T("Vacation days per year", "Urlaubstage pro Jahr"), t => DayCount(t) is { } d && Do(() => _tracker.SetVacationPerYear(d)));
+        var month = new ComboBox { Name = "VacationMonth", ItemsSource = Culture.DateTimeFormat.MonthNames.Take(12).ToList(), SelectedIndex = _tracker.VacationMonth - 1, MinWidth = 150, MinHeight = 38 }.Say(T("New vacation days in", "Neue Urlaubstage im"));
         month.SelectionChanged += (_, _) => _tracker.SetVacationMonth(month.SelectedIndex + 1);
 
         List<Control> parts =
         [
-            Title("Vacation"), Setting("Vacation days per year", perYear), Setting("New days are added at the start of", month),
-            Title("Half days off"), Hint("Tick what your employer lets you take as half a day."),
-            Look.Side(new[] { ("Vacation", AbsenceKind.Vacation), ("Sick days", AbsenceKind.Sick), ("Time off for overtime", AbsenceKind.TimeOff) }.Select(k =>
+            Title(T("Vacation", "Urlaub")), Setting(T("Vacation days per year", "Urlaubstage pro Jahr"), perYear), Setting(T("New days are added at the start of", "Neue Tage kommen dazu am Anfang vom"), month),
+            Title(T("Half days off", "Halbe freie Tage")), Hint(T("Tick what your employer lets you take as half a day.", "Hak an, was du bei deinem Arbeitgeber auch halbtags nehmen kannst.")),
+            Look.Side(new[] { (T("Vacation", "Urlaub"), AbsenceKind.Vacation), (T("Sick days", "Krankenstand"), AbsenceKind.Sick), (T("Time off for overtime", "Zeitausgleich"), AbsenceKind.TimeOff) }.Select(k =>
             {
                 var box = Check("HalfDays" + k.Item2, k.Item1, _tracker.HalfDays.Contains(k.Item2), on => _tracker.SetHalfDays(k.Item2, on));
                 box.Margin = new(0, 0, 24, 0);
                 return (Control)box;
             })),
-            Title("Public holidays in Austria"), Hint("Free by law for everyone. Take the tick away from a day you work. A change counts for past days, too, so it can move your balance."), Days(h => h.Kind == HolidayKind.Public),
-            Title("Your state"), Hint("The day of your state is not free by law, but some employers give it. Tick it if yours does."), Setting("State", choice),
+            Title(T("Public holidays in Austria", "Feiertage in Österreich")), Hint(T("Free by law for everyone. Take the tick away from a day you work. A change counts for past days, too, so it can move your balance.", "Für alle gesetzlich frei. Nimm das Häkchen weg, wenn du an dem Tag arbeitest. Das gilt auch für vergangene Tage und kann deinen Saldo ändern.")), Days(h => h.Kind == HolidayKind.Public),
+            Title(T("Your state", "Dein Bundesland")), Hint(T("The day of your state is not free by law, but some employers give it. Tick it if yours does.", "Der Landesfeiertag ist nicht gesetzlich frei, aber manche Arbeitgeber geben ihn. Hak ihn an, wenn deiner das tut.")), Setting(T("State", "Bundesland"), choice),
         ];
         if (state is not null)
             parts.Add(Days(h => state.Days.Contains(h.Id)));
-        parts.AddRange([Title("24 and 31 December, Good Friday"), Hint("Not free by law, but many employers give them. With half a day free, only half of your hours count on that day."), Days(h => h.Kind == HolidayKind.Often)]);
-        return ($"{Words.Count(goals.Free.Count, "holiday")} and {Words.Days(_tracker.VacationPerYear)} of vacation a year", [.. parts]);
+        parts.AddRange([Title(T("24 and 31 December, Good Friday", "24. und 31. Dezember, Karfreitag")), Hint(T("Not free by law, but many employers give them. With half a day free, only half of your hours count on that day.", "Nicht gesetzlich frei, aber viele Arbeitgeber geben sie. Bei einem halben freien Tag zählt nur die halbe Sollzeit.")), Days(h => h.Kind == HolidayKind.Often)]);
+        return (T($"{Words.Count(goals.Free.Count, "holiday")} and {Words.Days(_tracker.VacationPerYear)} of vacation a year", $"{Words.Count(goals.Free.Count, "holiday")} und {Words.Days(_tracker.VacationPerYear)} Urlaub im Jahr"), [.. parts]);
     }
 
     /// <summary>Work, half a day free or a whole day free. Goes into the second column of its row.</summary>
     internal static ComboBox HalfChoice(Holiday h, Func<Goals> get, Action<Goals> set, string name)
     {
-        var choice = new ComboBox { Name = name, ItemsSource = new[] { "Work", "Half day free", "Whole day free" }, SelectedIndex = !get().Free.Contains(h.Id) ? 0 : get().Half.Contains(h.Id) ? 1 : 2, MinWidth = 150, MinHeight = 38 }.Say(h.Name);
+        var choice = new ComboBox { Name = name, ItemsSource = new[] { T("Work", "Arbeit"), T("Half day free", "Halber Tag frei"), T("Whole day free", "Ganzer Tag frei") }, SelectedIndex = !get().Free.Contains(h.Id) ? 0 : get().Half.Contains(h.Id) ? 1 : 2, MinWidth = 150, MinHeight = 38 }.Say(h.Name);
         Grid.SetColumn(choice, 1);
         choice.SelectionChanged += (_, _) => set(get().WithHoliday(h.Id, choice.SelectedIndex > 0, choice.SelectedIndex == 1));
         return choice;
@@ -206,15 +207,15 @@ internal sealed class SettingsView : UserControl
     private (string, Control[]) Start()
     {
         var (tracker, start) = (_tracker, _tracker.StartingPoint);
-        var since = new CalendarDatePicker { Name = "StartDate", SelectedDate = start.Date.ToDateTime(TimeOnly.MinValue), MinWidth = 150 }.Say("Counting starts on");
+        var since = Look.DateField("StartDate", start.Date).Say(T("Counting starts on", "Gezählt wird ab"));
         since.SelectedDateChanged += (_, _) => { if (since.SelectedDate is { } d && DateOnly.FromDateTime(d) != start.Date) tracker.SetStart(start with { Date = DateOnly.FromDateTime(d) }); };
-        var balance = Box("StartBalance", start.Balance < 0 ? "-" + Duration(start.Balance) : Duration(start.Balance), "Balance on that day", t => ParseBalance(t) is { } m && Do(() => tracker.SetStart(start with { Balance = m })));
-        var vacation = Box("StartVacation", start.Vacation.ToString("0.##", CultureInfo.InvariantCulture), "Vacation days left on that day", t => DayCount(t) is { } d && Do(() => tracker.SetStart(start with { Vacation = d })));
-        return ($"Counted since {start.Date.ToString("d MMMM yyyy", CultureInfo.InvariantCulture)}, starting with {Signed(start.Balance)}",
+        var balance = Box("StartBalance", start.Balance < 0 ? "-" + Duration(start.Balance) : Duration(start.Balance), T("Balance on that day", "Saldo an dem Tag"), t => ParseBalance(t) is { } m && Do(() => tracker.SetStart(start with { Balance = m })));
+        var vacation = Box("StartVacation", start.Vacation.ToString("0.##", Culture), T("Vacation days left on that day", "Offene Urlaubstage an dem Tag"), t => DayCount(t) is { } d && Do(() => tracker.SetStart(start with { Vacation = d })));
+        return (T($"Counted since {start.Date.In("d MMMM yyyy")}, starting with {Signed(start.Balance)}", $"Gezählt seit {start.Date.In("d MMMM yyyy")}, begonnen mit {Signed(start.Balance)}"),
         [
-            Title("Where counting starts"), Hint("Take the numbers from your old list. Everything after that day is counted for you."),
-            Setting("Counting starts on", since), Setting("Balance on that day, in hours", balance), Setting("Vacation days left on that day", vacation),
-            Hint("Was overtime paid out later? Use Correct balance on the balance page."),
+            Title(T("Where counting starts", "Wo das Zählen beginnt")), Hint(T("Take the numbers from your old list. Everything after that day is counted for you.", "Nimm die Zahlen aus deiner alten Liste. Alles nach diesem Tag wird für dich gezählt.")),
+            Setting(T("Counting starts on", "Gezählt wird ab"), since), Setting(T("Balance on that day, in hours", "Saldo an dem Tag, in Stunden"), balance), Setting(T("Vacation days left on that day", "Offene Urlaubstage an dem Tag"), vacation),
+            Hint(T("Was overtime paid out later? Use Correct balance on the balance page.", "Wurden später Überstunden ausbezahlt? Nimm „Saldo korrigieren“ auf der Seite Saldo.")),
         ]);
     }
 
@@ -223,20 +224,20 @@ internal sealed class SettingsView : UserControl
     private (string, Control[]) Timer()
     {
         var tracker = _tracker;
-        var bar = Cards(2, tracker.TaskbarOn, new[] { ("Time", "Smallest"), ("Project and time", ""), ("With Feierabend", ""), ("With balance", "Largest") }.Select((c, i) =>
+        var bar = Cards(2, tracker.TaskbarOn, new[] { (T("Time", "Zeit"), T("Smallest", "Am kleinsten")), (T("Project and time", "Projekt und Zeit"), ""), (T("With Feierabend", "Mit Feierabend"), ""), (T("With balance", "Mit Saldo"), T("Largest", "Am größten")) }.Select((c, i) =>
         {
             var preview = TaskbarTimer.Parts(tracker, (TaskbarLayout)i, out _, out _);
             preview.HorizontalAlignment = HorizontalAlignment.Left;
             preview.Height = 40;
             return Choice("Taskbar_" + (TaskbarLayout)i, new Viewbox { Child = preview, StretchDirection = StretchDirection.DownOnly, Height = 40, HorizontalAlignment = HorizontalAlignment.Left }, c.Item1, c.Item2, () => tracker.SetTaskbar(true, (TaskbarLayout)i), (int)tracker.TaskbarLayout == i);
         }));
-        var mini = Cards(3, tracker.MiniOn, new[] { ("Small", "Only what is running"), ("Medium", "With your projects"), ("Large", "With balance and vacation") }.Select((c, i) =>
+        var mini = Cards(3, tracker.MiniOn, new[] { (T("Small", "Klein"), T("Only what is running", "Nur was gerade läuft")), (T("Medium", "Mittel"), T("With your projects", "Mit deinen Projekten")), (T("Large", "Groß"), T("With balance and vacation", "Mit Saldo und Urlaub")) }.Select((c, i) =>
             Choice("Mini_" + (MiniLayout)i, MiniPreview(i), c.Item1, c.Item2, () => tracker.SetMini(true, (MiniLayout)i), (int)tracker.MiniLayout == i)));
-        return ($"Taskbar timer {(tracker.TaskbarOn ? "on" : "off")}, mini timer {(tracker.MiniOn ? "on" : "off")}",
+        return (T($"Taskbar timer {(tracker.TaskbarOn ? "on" : "off")}, mini timer {(tracker.MiniOn ? "on" : "off")}", $"Timer in der Taskleiste {(tracker.TaskbarOn ? "ein" : "aus")}, Mini-Timer {(tracker.MiniOn ? "ein" : "aus")}"),
         [
-            Title("Timer in the taskbar"), Check("TaskbarOn", "Show the running time in the taskbar", tracker.TaskbarOn, on => tracker.SetTaskbar(on, tracker.TaskbarLayout)), bar,
-            Title("Mini timer"), Hint("Opens when you click the time in the taskbar or the tray icon. Switched off, a click opens this window."),
-            Check("MiniOn", "Use the mini timer", tracker.MiniOn, on => tracker.SetMini(on, tracker.MiniLayout)), mini,
+            Title(T("Timer in the taskbar", "Timer in der Taskleiste")), Check("TaskbarOn", T("Show the running time in the taskbar", "Laufende Zeit in der Taskleiste zeigen"), tracker.TaskbarOn, on => tracker.SetTaskbar(on, tracker.TaskbarLayout)), bar,
+            Title(T("Mini timer", "Mini-Timer")), Hint(T("Opens when you click the time in the taskbar or the tray icon. Switched off, a click opens this window.", "Öffnet sich, wenn du auf die Zeit in der Taskleiste oder das Symbol daneben klickst. Ausgeschaltet öffnet ein Klick dieses Fenster.")),
+            Check("MiniOn", T("Use the mini timer", "Mini-Timer verwenden"), tracker.MiniOn, on => tracker.SetMini(on, tracker.MiniLayout)), mini,
         ]);
     }
 
@@ -248,17 +249,17 @@ internal sealed class SettingsView : UserControl
         TextBox Time(string name, int value, string label, Func<int, Preferences> with, Func<int, bool> fits) =>
             Box(name, Clock(value), label, t => Parse(t) is { } m && fits(m) && Do(() => _tracker.SetPreferences(with(m))));
         // Whole hours, at least four of them, so that there is something to draw in
-        var from = Time("ShowFrom", p.ShowFrom, "Show the day from", m => p with { ShowFrom = m / 60 * 60 }, m => p.ShowTo - m / 60 * 60 >= 240);
-        var to = Time("ShowTo", p.ShowTo, "Show the day until", m => p with { ShowTo = (m + 59) / 60 * 60 }, m => (m + 59) / 60 * 60 - p.ShowFrom >= 240);
-        var step = new ComboBox { Name = "Step", ItemsSource = Preferences.Steps.Select(s => $"{s} minutes").ToList(), SelectedIndex = Math.Max(0, Array.IndexOf(Preferences.Steps, p.Step)), MinWidth = 150, MinHeight = 38 }.Say("Drawing snaps to");
+        var from = Time("ShowFrom", p.ShowFrom, T("Show the day from", "Den Tag zeigen ab"), m => p with { ShowFrom = m / 60 * 60 }, m => p.ShowTo - m / 60 * 60 >= 240);
+        var to = Time("ShowTo", p.ShowTo, T("Show the day until", "Den Tag zeigen bis"), m => p with { ShowTo = (m + 59) / 60 * 60 }, m => (m + 59) / 60 * 60 - p.ShowFrom >= 240);
+        var step = new ComboBox { Name = "Step", ItemsSource = Preferences.Steps.Select(s => T($"{s} minutes", $"{s} Minuten")).ToList(), SelectedIndex = Math.Max(0, Array.IndexOf(Preferences.Steps, p.Step)), MinWidth = 150, MinHeight = 38 }.Say(T("Drawing snaps to", "Zeichnen rastet ein auf"));
         step.SelectionChanged += (_, _) => _tracker.SetPreferences(p with { Step = Preferences.Steps[step.SelectedIndex] });
-        return ($"Days are shown from {Clock(p.ShowFrom)} to {Clock(p.ShowTo)}",
+        return (T($"Days are shown from {Clock(p.ShowFrom)} to {Clock(p.ShowTo)}", $"Tage werden von {Clock(p.ShowFrom)} bis {Clock(p.ShowTo)} gezeigt"),
         [
-            Title("What a day shows"), Hint("Work outside of these hours is always shown, too."),
-            Setting("From", from), Setting("Until", to), Setting("Drawing with the mouse snaps to", step),
-            Title("Days that are filled in for you"), Hint("Used when you fill a week in What if, and when a missing break is added."),
-            Setting("You usually start at", Time("UsualStart", p.UsualStart, "Usual start", m => p with { UsualStart = m }, m => m < Day.Length)),
-            Setting("You usually take your break at", Time("UsualBreak", p.UsualBreak, "Usual break", m => p with { UsualBreak = m }, m => m < Day.Length)),
+            Title(T("What a day shows", "Was ein Tag zeigt")), Hint(T("Work outside of these hours is always shown, too.", "Arbeit außerhalb dieser Zeiten siehst du trotzdem immer.")),
+            Setting(T("From", "Von"), from), Setting(T("Until", "Bis"), to), Setting(T("Drawing with the mouse snaps to", "Zeichnen mit der Maus rastet ein auf"), step),
+            Title(T("Days that are filled in for you", "Tage, die für dich ausgefüllt werden")), Hint(T("Used when you fill a week in What if, and when a missing break is added.", "Gilt für die Wochen in „Was wäre wenn“ und wenn eine fehlende Pause eingetragen wird.")),
+            Setting(T("You usually start at", "Du beginnst meistens um"), Time("UsualStart", p.UsualStart, T("Usual start", "Üblicher Beginn"), m => p with { UsualStart = m }, m => m < Day.Length)),
+            Setting(T("You usually take your break at", "Du machst meistens Pause um"), Time("UsualBreak", p.UsualBreak, T("Usual break", "Übliche Pause"), m => p with { UsualBreak = m }, m => m < Day.Length)),
         ]);
     }
 
@@ -266,20 +267,20 @@ internal sealed class SettingsView : UserControl
 
     private (string, Control[]) Programs(ApiServer api, DeckLink deck)
     {
-        var import = Look.Button("Import", "Import from Toggl", () => { if (TopLevel.GetTopLevel(this) is Window w) _ = new ImportWindow(_tracker).ShowDialog(w); });
+        var import = Look.Button("Import", T("Import from Toggl", "Aus Toggl importieren"), () => { if (TopLevel.GetTopLevel(this) is Window w) _ = new ImportWindow(_tracker).ShowDialog(w); });
         import.HorizontalAlignment = HorizontalAlignment.Left;
         var summary = (deck.Enabled, api.Enabled) switch
         {
-            (true, true) => "Your deck and other programs can use Feierabend",
-            (true, false) => "Only your deck can use Feierabend",
-            (false, true) => "Other programs can read your hours",
-            _ => "No other program can read your hours",
+            (true, true) => T("Your deck and other programs can use Feierabend", "Dein Deck und andere Programme können Feierabend verwenden"),
+            (true, false) => T("Only your deck can use Feierabend", "Nur dein Deck kann Feierabend verwenden"),
+            (false, true) => T("Other programs can read your hours", "Andere Programme können deine Stunden lesen"),
+            _ => T("No other program can read your hours", "Kein anderes Programm kann deine Stunden lesen"),
         };
         return (summary,
         [
-            Title("Dockhand"), Hint("Keys on your deck to clock in and out, take a break and switch projects. They also show your day, balance and vacation."), new DeckSettings(deck),
-            Title("Export interface"), Hint("Lets other programs on this computer read your times, such as a helper that enters them somewhere else."), Interface(api),
-            Title("Move over from Toggl"), import,
+            Title("Dockhand"), Hint(T("Keys on your deck to clock in and out, take a break and switch projects. They also show your day, balance and vacation.", "Tasten auf deinem Deck zum Ein- und Ausstempeln, für Pausen und zum Wechseln der Projekte. Sie zeigen auch deinen Tag, Saldo und Urlaub.")), new DeckSettings(deck),
+            Title(T("Export interface", "Schnittstelle für den Export")), Hint(T("Lets other programs on this computer read your times, such as a helper that enters them somewhere else.", "Damit können andere Programme auf diesem Computer deine Zeiten lesen, etwa ein Helfer, der sie woanders einträgt.")), Interface(api),
+            Title(T("Move over from Toggl", "Von Toggl umsteigen")), import,
         ]);
     }
 
@@ -287,23 +288,25 @@ internal sealed class SettingsView : UserControl
 
     private (string, Control[]) AppItself(Action setUp)
     {
-        var themes = new ComboBox { Name = "Theme", ItemsSource = new[] { "Like Windows", "Light", "Dark" }, SelectedIndex = (int)_tracker.Preferences.Theme, MinWidth = 150, MinHeight = 38 }.Say("Colours");
+        var themes = new ComboBox { Name = "Theme", ItemsSource = new[] { T("Like Windows", "Wie Windows"), T("Light", "Hell"), T("Dark", "Dunkel") }, SelectedIndex = (int)_tracker.Preferences.Theme, MinWidth = 150, MinHeight = 38 }.Say(T("Colours", "Farben"));
         themes.SelectionChanged += (_, _) => _tracker.SetPreferences(_tracker.Preferences with { Theme = (Theme)themes.SelectedIndex });
-        var autostart = Check("Autostart", "Start with Windows", Autostart.On, on => Autostart.On = on);
+        var languages = new ComboBox { Name = "Language", ItemsSource = new[] { T("Like Windows", "Wie Windows"), "English", "Deutsch" }, SelectedIndex = (int)_tracker.Preferences.Language, MinWidth = 150, MinHeight = 38 }.Say(T("Language", "Sprache"));
+        languages.SelectionChanged += (_, _) => _tracker.SetPreferences(_tracker.Preferences with { Language = (Language)languages.SelectedIndex });
+        var autostart = Check("Autostart", T("Start with Windows", "Mit Windows starten"), Autostart.On, on => Autostart.On = on);
         autostart.IsVisible = Autostart.Available;
-        var lively = new ComboBox { Name = "Liveliness", ItemsSource = new[] { "Off", "Calm", "Normal", "Party" }, SelectedIndex = (int)_tracker.Preferences.Liveliness, MinWidth = 150, MinHeight = 38 }.Say("How lively");
+        var lively = new ComboBox { Name = "Liveliness", ItemsSource = new[] { T("Off", "Aus"), T("Calm", "Ruhig"), "Normal", T("Party", "Party") }, SelectedIndex = (int)_tracker.Preferences.Liveliness, MinWidth = 150, MinHeight = 38 }.Say(T("How lively", "Wie lebhaft"));
         lively.SelectionChanged += (_, _) => _tracker.SetPreferences(_tracker.Preferences with { Liveliness = (Liveliness)lively.SelectedIndex });
-        var show = Look.Button("ShowReward", "Show me", () => new RewardPopup(RewardPopup.Example(_tracker), _tracker.Preferences.Liveliness).Show());
+        var show = Look.Button("ShowReward", T("Show me", "Zeig mal"), () => new RewardPopup(RewardPopup.Example(_tracker), _tracker.Preferences.Liveliness).Show());
         (show.HorizontalAlignment, show.IsVisible) = (HorizontalAlignment.Left, _tracker.Preferences.Liveliness != Liveliness.Off);
-        var again = Look.Button("SetUpAgain", "Go through it again", setUp);
+        var again = Look.Button("SetUpAgain", T("Go through it again", "Noch einmal durchgehen"), setUp);
         again.HorizontalAlignment = HorizontalAlignment.Left;
         return ($"Feierabend {typeof(Program).Assembly.GetName().Version?.ToString(3)}",
         [
-            Setting("Colours", themes), autostart,
-            Title("Small rewards"), Hint("A little sunset when you clock out, and a short note when you reach your goal, get back into the plus, clock in or finish your break."),
-            Setting("How lively", lively), show,
-            Title("First start"), Hint("Goes through hours, balance, vacation and projects once more. Nothing changes until the end."), again,
-            Title("Your data"), Hint($"Your times and a backup copy for each of the last {Store.BackupsKept} days are in {Program.DataFolder}"),
+            Setting(T("Language", "Sprache"), languages), Setting(T("Colours", "Farben"), themes), autostart,
+            Title(T("Small rewards", "Kleine Belohnungen")), Hint(T("A little sunset when you clock out, and a short note when you reach your goal, get back into the plus, clock in or finish your break.", "Ein kleiner Sonnenuntergang beim Ausstempeln und ein kurzer Hinweis, wenn du dein Ziel erreichst, wieder ins Plus kommst, einstempelst oder deine Pause beendest.")),
+            Setting(T("How lively", "Wie lebhaft"), lively), show,
+            Title(T("First start", "Erster Start")), Hint(T("Goes through hours, balance, vacation and projects once more. Nothing changes until the end.", "Geht Arbeitszeit, Saldo, Urlaub und Projekte noch einmal durch. Bis zum Schluss ändert sich nichts.")), again,
+            Title(T("Your data", "Deine Daten")), Hint(T($"Your times and a backup copy for each of the last {Store.BackupsKept} days are in {Program.DataFolder}", $"Deine Zeiten und je eine Sicherung der letzten {Store.BackupsKept} Tage liegen in {Program.DataFolder}")),
         ]);
     }
 
@@ -330,7 +333,7 @@ internal sealed class SettingsView : UserControl
         preview.Margin = new(0, 0, 0, 8);
         if (text.Length > 0)
             texts.Children.Add(Look.Label(text, 14, color: "Dim"));
-        return Look.Card(name, texts, click, selected).Say(selected ? title + ", chosen" : title);
+        return Look.Card(name, texts, click, selected).Say(selected ? title + T(", chosen", ", gewählt") : title);
     }
 
     private static Border MiniPreview(int size)
@@ -346,25 +349,25 @@ internal sealed class SettingsView : UserControl
 
     private StackPanel Interface(ApiServer api)
     {
-        var on = Check("Api", "Other programs can read my hours", api.Enabled, api.SetEnabled);
+        var on = Check("Api", T("Other programs can read my hours", "Andere Programme können meine Stunden lesen"), api.Enabled, api.SetEnabled);
         var body = Look.Stack(8, on);
         if (!api.Enabled)
             return body;
         if (api.Problem is { } problem)
             body.Children.Add(Look.Label(problem, 14, FontWeight.SemiBold, "Hot"));
-        var address = new TextBox { Name = "ApiAddress", Text = $"http://127.0.0.1:{(api.Port == 0 ? ApiServer.DefaultPort : api.Port)}", IsReadOnly = true, Width = 320, HorizontalAlignment = HorizontalAlignment.Left }.Say("Address");
-        var key = new TextBox { Name = "ApiKey", Text = api.Key, IsReadOnly = true, PasswordChar = '•', Width = 320 }.Say("Key");
+        var address = new TextBox { Name = "ApiAddress", Text = $"http://127.0.0.1:{(api.Port == 0 ? ApiServer.DefaultPort : api.Port)}", IsReadOnly = true, Width = 320, HorizontalAlignment = HorizontalAlignment.Left }.Say(T("Address", "Adresse"));
+        var key = new TextBox { Name = "ApiKey", Text = api.Key, IsReadOnly = true, PasswordChar = '•', Width = 320 }.Say(T("Key", "Schlüssel"));
         Button copy = null!;
-        copy = Look.Button("CopyKey", "Copy key", async () =>
+        copy = Look.Button("CopyKey", T("Copy key", "Schlüssel kopieren"), async () =>
         {
             if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
             {
                 await clipboard.SetTextAsync(api.Key);
-                copy.Content = "Copied";
+                copy.Content = T("Copied", "Kopiert");
             }
         });
         body.Children.Add(address);
-        body.Children.Add(Look.Side(key, copy, Look.Button("NewKey", "New key", api.NewKey).Say("The old key stops working")));
+        body.Children.Add(Look.Side(key, copy, Look.Button("NewKey", T("New key", "Neuer Schlüssel"), api.NewKey).Say(T("The old key stops working", "Der alte Schlüssel gilt dann nicht mehr"))));
         return body;
     }
 

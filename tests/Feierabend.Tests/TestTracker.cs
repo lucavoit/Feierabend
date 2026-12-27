@@ -12,6 +12,7 @@ internal sealed class TestTracker : TimeProvider, IDisposable
     public TestTracker()
     {
         Store = new(File);
+        Store.SaveSetting("language", "English"); // not that of the computer
         Tracker = new(Store, this);
     }
 

@@ -76,9 +76,10 @@ Most rules can be changed in the settings:
 - **Work hours:** your workdays, the standard hours and your own goal for each of them, and the break you need.
 - **Days off:** vacation days per year, the month they are added in, and which holidays are free. The 13
   public holidays of Austria are ticked at first. Choose your state to see its own day, and tick it if
-  your employer gives it, just like Good Friday, Christmas Eve or New Year's Eve.
+  your employer gives it, just like Karfreitag, Heiliger Abend or Silvester. Holidays and states keep their
+  German names in both languages.
 - **Calendar:** the hours a day shows, what drawing snaps to, and when you usually start and take a break.
-- **App:** light or dark, starting with Windows, and how lively the small rewards are.
+- **App:** English or German, light or dark, starting with Windows, and how lively the small rewards are.
 
 The holidays come with the app, and those around Easter are calculated. Nothing is looked up online.
 

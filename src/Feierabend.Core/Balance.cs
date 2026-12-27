@@ -1,4 +1,5 @@
 using System.Globalization;
+using static Feierabend.Core.Texts;
 
 namespace Feierabend.Core;
 
@@ -166,7 +167,7 @@ public sealed partial class Tracker
                 _store.SaveDays(drawn);
             }
         });
-        Raise(absence is null ? "Day off removed" : dates.Count == 1 ? "Day off added" : $"{dates.Count} days off added");
+        Raise(absence is null ? T("Day off removed", "Freier Tag entfernt") : dates.Count == 1 ? T("Day off added", "Freier Tag eingetragen") : T($"{dates.Count} days off added", $"{dates.Count} freie Tage eingetragen"));
         return dates.Count;
 
         void Save(IReadOnlyList<(DateOnly Date, Absence? Absence)> days)
@@ -185,7 +186,7 @@ public sealed partial class Tracker
         var id = _store.AddCorrection(new(0, date, minutes, note));
         _undo.Push(() => Delete(id));
         Corrections = _store.LoadCorrections();
-        Raise("Balance corrected");
+        Raise(T("Balance corrected", "Saldo korrigiert"));
     }
 
     public void RemoveCorrection(Correction correction)
@@ -196,7 +197,7 @@ public sealed partial class Tracker
             _store.AddCorrection(correction);
             Corrections = _store.LoadCorrections();
         });
-        Raise("Correction removed");
+        Raise(T("Correction removed", "Korrektur entfernt"));
     }
 
     private void Delete(int correction)

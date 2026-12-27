@@ -1,5 +1,6 @@
 using Feierabend.Core;
 using static Feierabend.Core.TimeText;
+using static Feierabend.Core.Texts;
 
 namespace Feierabend;
 
@@ -8,20 +9,20 @@ internal static class Words
 {
     public static string Headline(Tracker t) => t.Status switch
     {
-        Status.NotIn => "Not clocked in",
+        Status.NotIn => T("Not clocked in", "Nicht eingestempelt"),
         Status.Done => "Feierabend!",
-        _ when t.Worked(t.Today) >= t.OwnOn(t.Today) => "Time for Feierabend",
-        _ => $"Feierabend at {Moment(t.Feierabend)}",
+        _ when t.Worked(t.Today) >= t.OwnOn(t.Today) => T("Time for Feierabend", "Zeit für Feierabend"),
+        _ => T($"Feierabend at {Moment(t.Feierabend)}", $"Feierabend um {Moment(t.Feierabend)}"),
     };
 
     public static string Progress(Tracker t)
     {
         var goal = t.OwnOn(t.Today);
         if (t.Status == Status.NotIn)
-            return goal > 0 ? $"Your goal today is {Long(goal)}" : t.AbsenceOn(t.Today) is { } off ? $"Today: {DayOff(off).ToLowerInvariant()}" : t.Goals.HolidayOn(t.Today) is { } holiday ? $"Today is {holiday.Name}" : "No goal today";
+            return goal > 0 ? T($"Your goal today is {Long(goal)}", $"Dein Ziel heute: {Long(goal)}") : t.AbsenceOn(t.Today) is { } off ? T($"Today: {DayOff(off).ToLowerInvariant()}", $"Heute: {DayOff(off)}") : t.Goals.HolidayOn(t.Today) is { } holiday ? T($"Today is {holiday.Name}", $"Heute ist {holiday.Name}") : T("No goal today", "Heute kein Ziel");
         var worked = t.Worked(t.Today);
-        var rest = worked < goal ? $"{Long(goal - worked)} to go" : goal == 0 ? "no goal today" : worked == goal ? "goal reached" : $"{Long(worked - goal)} over your goal";
-        return $"{Long(worked)} worked, {rest}";
+        var rest = worked < goal ? T($"{Long(goal - worked)} to go", $"noch {Long(goal - worked)}") : goal == 0 ? T("no goal today", "heute kein Ziel") : worked == goal ? T("goal reached", "Ziel erreicht") : T($"{Long(worked - goal)} over your goal", $"{Long(worked - goal)} über deinem Ziel");
+        return T($"{Long(worked)} worked, {rest}", $"{Long(worked)} gearbeitet, {rest}");
     }
 
     /// <summary>A smaller line below: the break still to take.</summary>
@@ -32,32 +33,42 @@ internal static class Words
         var worked = t.Worked(t.Today);
         var missing = t.Goals.MissingBreak(Math.Max(worked, t.OwnOn(t.Today)), t.Breaks(t.Today));
         if (missing > 0)
-            yield return worked < t.OwnOn(t.Today) ? $"With the {Long(missing)} of break you still need" : $"You still need {Long(missing)} of break";
+            yield return worked < t.OwnOn(t.Today) ? T($"With the {Long(missing)} of break you still need", $"Mit den {Long(missing)} Pause, die dir noch fehlen") : T($"You still need {Long(missing)} of break", $"Dir fehlen noch {Long(missing)} Pause");
     }
 
     public static string Tray(Tracker t) => t.Status switch
     {
         Status.Working => $"{t.Find(t.Running!.Value).Name} {Duration((int)t.Elapsed.TotalMinutes)}\n{Headline(t)}",
-        Status.OnBreak => $"On a break since {Clock(t.RunningSince!.Value)}\n{Headline(t)}",
+        Status.OnBreak => T($"On a break since {Clock(t.RunningSince!.Value)}\n{Headline(t)}", $"Pause seit {Clock(t.RunningSince!.Value)}\n{Headline(t)}"),
         _ => $"Feierabend\n{Headline(t)}",
     };
 
-    public static string DayOff(Absence a) => (a.Half ? "½ " : "") + a.Kind switch { AbsenceKind.Vacation => "Vacation", AbsenceKind.Sick => "Sick", _ => "Time off" };
+    public static string DayOff(Absence a) => (a.Half ? "½ " : "") + a.Kind switch { AbsenceKind.Vacation => T("Vacation", "Urlaub"), AbsenceKind.Sick => T("Sick", "Krank"), _ => T("Time off", "Zeitausgleich") };
 
     /// <summary>22.5 → "22.5 days"</summary>
-    public static string Days(decimal days) => Number(days) + (days == 1 ? " day" : " days");
-    public static string Number(decimal n) => n.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture).Replace('-', '−');
+    public static string Days(decimal days) => Number(days) + (days == 1 ? T(" day", " Tag") : T(" days", " Tage"));
+    public static string Number(decimal n) => n.ToString("0.##", Culture).Replace('-', '−');
 
     /// <summary>What the balance will be when the goal is reached, while that is still ahead.</summary>
-    public static string? Later(Tracker t) => t.Status is Status.Working or Status.OnBreak && t.Worked(t.Today) < t.OwnOn(t.Today) ? $"{Signed(t.BalanceAtFeierabend)} at Feierabend" : null;
+    public static string? Later(Tracker t) => t.Status is Status.Working or Status.OnBreak && t.Worked(t.Today) < t.OwnOn(t.Today) ? T($"{Signed(t.BalanceAtFeierabend)} at Feierabend", $"{Signed(t.BalanceAtFeierabend)} zu Feierabend") : null;
 
     /// <summary>247 → "4 h 7 min ahead"</summary>
-    public static string Ahead(int balance) => balance == 0 ? "exactly even" : $"{Long(balance)} {(balance < 0 ? "behind" : "ahead")}";
+    public static string Ahead(int balance) => balance == 0 ? T("exactly even", "genau ausgeglichen") : $"{Long(balance)} {(balance < 0 ? T("behind", "im Minus") : T("ahead", "im Plus"))}";
 
-    public static string BreakNeeded(Tracker t) => $"Time for a break. You worked more than {Long(t.Goals.BreakAfter)} without {Long(t.Goals.Break)} of break.";
+    public static string BreakNeeded(Tracker t) => T($"Time for a break. You worked more than {Long(t.Goals.BreakAfter)} without {Long(t.Goals.Break)} of break.", $"Zeit für eine Pause. Du hast mehr als {Long(t.Goals.BreakAfter)} gearbeitet, ohne {Long(t.Goals.Break)} Pause zu machen.");
 
     /// <summary>1, "day" → "1 day"; 2, "day" → "2 days"</summary>
-    public static string Count(int n, string what) => $"{n} {what}{(n == 1 ? "" : "s")}";
+    public static string Count(int n, string what) => !German ? $"{n} {what}{(n == 1 ? "" : "s")}" : what switch
+    {
+        "day" => n == 1 ? "1 Tag" : $"{n} Tage",
+        "workday" => n == 1 ? "1 Arbeitstag" : $"{n} Arbeitstage",
+        "holiday" => n == 1 ? "1 Feiertag" : $"{n} Feiertage",
+        "project" => n == 1 ? "1 Projekt" : $"{n} Projekte",
+        _ => throw new ArgumentException(what),
+    };
+
+    /// <summary>5 → "on 5 days"</summary>
+    public static string OnDays(int n) => T("on " + Count(n, "day"), n == 1 ? "an 1 Tag" : $"an {n} Tagen");
 
     public static string Moment(int minutes) => Clock(minutes % Day.Length);
 }

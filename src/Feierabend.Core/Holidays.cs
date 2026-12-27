@@ -13,49 +13,49 @@ public sealed record Holiday(string Id, string Name, HolidayKind Kind, Func<int,
 public sealed record State(string Id, string Name, IReadOnlyList<string> Days);
 
 /// <summary>
-/// The holidays of Austria. They are fixed by law (Arbeitsruhegesetz, § 7), so they are written down here and those
+/// The holidays of Austria, by the names everyone there uses, whatever the language of the app is. They are fixed by law (Arbeitsruhegesetz, § 7), so they are written down here and those
 /// around Easter are calculated. Nothing is asked for online.
 /// </summary>
 public static class Holidays
 {
     public static IReadOnlyList<Holiday> All { get; } =
     [
-        On("new-year", "New Year", 1, 1),
-        On("epiphany", "Epiphany", 1, 6),
-        AfterEaster("easter-monday", "Easter Monday", 1),
-        On("labour-day", "Labour Day", 5, 1),
-        AfterEaster("ascension", "Ascension Day", 39),
-        AfterEaster("whit-monday", "Whit Monday", 50),
-        AfterEaster("corpus-christi", "Corpus Christi", 60),
-        On("assumption", "Assumption Day", 8, 15),
-        On("national-day", "National Day", 10, 26),
-        On("all-saints", "All Saints' Day", 11, 1),
-        On("immaculate-conception", "Immaculate Conception", 12, 8),
-        On("christmas", "Christmas Day", 12, 25),
-        On("st-stephen", "St Stephen's Day", 12, 26),
+        On("new-year", "Neujahr", 1, 1),
+        On("epiphany", "Heilige Drei Könige", 1, 6),
+        AfterEaster("easter-monday", "Ostermontag", 1),
+        On("labour-day", "Staatsfeiertag", 5, 1),
+        AfterEaster("ascension", "Christi Himmelfahrt", 39),
+        AfterEaster("whit-monday", "Pfingstmontag", 50),
+        AfterEaster("corpus-christi", "Fronleichnam", 60),
+        On("assumption", "Mariä Himmelfahrt", 8, 15),
+        On("national-day", "Nationalfeiertag", 10, 26),
+        On("all-saints", "Allerheiligen", 11, 1),
+        On("immaculate-conception", "Mariä Empfängnis", 12, 8),
+        On("christmas", "Christtag", 12, 25),
+        On("st-stephen", "Stefanitag", 12, 26),
         // Not free by law, only at some employers
-        On("st-joseph", "St Joseph's Day", 3, 19, HolidayKind.State),
-        On("st-florian", "St Florian's Day", 5, 4, HolidayKind.State),
-        On("st-rupert", "St Rupert's Day", 9, 24, HolidayKind.State),
-        On("plebiscite", "Carinthian Plebiscite Day", 10, 10, HolidayKind.State),
-        On("st-martin", "St Martin's Day", 11, 11, HolidayKind.State),
-        On("st-leopold", "St Leopold's Day", 11, 15, HolidayKind.State),
-        AfterEaster("good-friday", "Good Friday", -2, HolidayKind.Often),
-        On("christmas-eve", "Christmas Eve", 12, 24, HolidayKind.Often, true),
-        On("new-years-eve", "New Year's Eve", 12, 31, HolidayKind.Often, true),
+        On("st-joseph", "Josefitag", 3, 19, HolidayKind.State),
+        On("st-florian", "Florianitag", 5, 4, HolidayKind.State),
+        On("st-rupert", "Rupertitag", 9, 24, HolidayKind.State),
+        On("plebiscite", "Tag der Volksabstimmung", 10, 10, HolidayKind.State),
+        On("st-martin", "Martinitag", 11, 11, HolidayKind.State),
+        On("st-leopold", "Leopolditag", 11, 15, HolidayKind.State),
+        AfterEaster("good-friday", "Karfreitag", -2, HolidayKind.Often),
+        On("christmas-eve", "Heiliger Abend", 12, 24, HolidayKind.Often, true),
+        On("new-years-eve", "Silvester", 12, 31, HolidayKind.Often, true),
     ];
 
     public static IReadOnlyList<State> States { get; } =
     [
         new("burgenland", "Burgenland", ["st-martin"]),
-        new("carinthia", "Carinthia", ["st-joseph", "plebiscite"]),
-        new("lower-austria", "Lower Austria", ["st-leopold"]),
+        new("carinthia", "Kärnten", ["st-joseph", "plebiscite"]),
+        new("lower-austria", "Niederösterreich", ["st-leopold"]),
+        new("upper-austria", "Oberösterreich", ["st-florian"]),
         new("salzburg", "Salzburg", ["st-rupert"]),
-        new("styria", "Styria", ["st-joseph"]),
-        new("tyrol", "Tyrol", ["st-joseph"]),
-        new("upper-austria", "Upper Austria", ["st-florian"]),
-        new("vienna", "Vienna", ["st-leopold"]),
+        new("styria", "Steiermark", ["st-joseph"]),
+        new("tyrol", "Tirol", ["st-joseph"]),
         new("vorarlberg", "Vorarlberg", ["st-joseph"]),
+        new("vienna", "Wien", ["st-leopold"]),
     ];
 
     /// <summary>The 13 days that are free for everyone.</summary>

@@ -151,7 +151,7 @@ public sealed class BalanceTests : IDisposable
         Assert.Equal((25, 0), (T.Vacation.Available, T.ContractOn(eve)));
         T.SetGoals(T.Goals.WithState(Holidays.States.First(s => s.Name == "Salzburg")).WithHoliday("st-rupert", true));
         _t.Restart();
-        Assert.Equal(("salzburg", "St Rupert's Day", 15), (T.Goals.State, T.Goals.HolidayOn(new(2027, 9, 24))?.Name, T.Goals.Free.Count));
+        Assert.Equal(("salzburg", "Rupertitag", 15), (T.Goals.State, T.Goals.HolidayOn(new(2027, 9, 24))?.Name, T.Goals.Free.Count));
         T.SetGoals(T.Goals.WithState(null)); // the day goes with its state
         Assert.Equal((null, 14), (T.Goals.HolidayOn(new(2027, 9, 24)), T.Goals.Free.Count));
     }

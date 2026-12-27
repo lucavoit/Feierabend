@@ -4,6 +4,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using static Feierabend.Core.Texts;
 
 namespace Feierabend.Core;
 
@@ -40,13 +41,13 @@ public sealed class TogglImport(Tracker tracker, HttpClient http, TimeZoneInfo z
             for (var page = 0; ; page++)
             {
                 if (page == MaxPages)
-                    throw new InvalidOperationException("That is too much for one import. Choose a later start date.");
+                    throw new InvalidOperationException(T("That is too much for one import. Choose a later start date.", "Das ist zu viel für einen Import. Wähl ein späteres Startdatum."));
                 var (rows, headers) = await Call(token, HttpMethod.Post, $"/reports/api/v3/workspace/{workspace}/search/time_entries", body, ct);
                 if (rows.ValueKind != JsonValueKind.Array)
                     break;
                 foreach (var row in rows.EnumerateArray())
                 {
-                    var project = row.TryGetProperty("project_id", out var p) && p.ValueKind == JsonValueKind.Number ? projects.GetValueOrDefault(p.GetInt64(), "Unknown Toggl project") : null;
+                    var project = row.TryGetProperty("project_id", out var p) && p.ValueKind == JsonValueKind.Number ? projects.GetValueOrDefault(p.GetInt64(), T("Unknown Toggl project", "Unbekanntes Toggl-Projekt")) : null;
                     foreach (var e in row.GetProperty("time_entries").EnumerateArray())
                         if (e.TryGetProperty("stop", out var stop) && stop.ValueKind == JsonValueKind.String) // not the running one
                             result.Add(new(project, Local(e.GetProperty("start").GetDateTimeOffset()), Local(stop.GetDateTimeOffset())));
@@ -81,7 +82,7 @@ public sealed class TogglImport(Tracker tracker, HttpClient http, TimeZoneInfo z
         }
         catch (Exception e) when (e is HttpRequestException || (e is TaskCanceledException && !ct.IsCancellationRequested))
         {
-            throw new InvalidOperationException("Toggl can't be reached.");
+            throw new InvalidOperationException(T("Toggl can't be reached.", "Toggl ist nicht erreichbar."));
         }
         using (response)
         {
@@ -90,10 +91,10 @@ public sealed class TogglImport(Tracker tracker, HttpClient http, TimeZoneInfo z
                 var said = (await response.Content.ReadAsStringAsync(ct)).Trim(' ', '"', '\n');
                 throw new InvalidOperationException(response.StatusCode switch
                 {
-                    HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => "Toggl doesn't accept this token.",
-                    HttpStatusCode.PaymentRequired or HttpStatusCode.TooManyRequests => "Toggl refuses more requests for now. Free accounts have a limit per hour, so try again in an hour.",
-                    _ => $"Toggl answered with an error ({(int)response.StatusCode}).",
-                } + (said.Length is > 0 and < 200 ? $" It said: {said}" : ""));
+                    HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => T("Toggl doesn't accept this token.", "Toggl akzeptiert diesen Token nicht."),
+                    HttpStatusCode.PaymentRequired or HttpStatusCode.TooManyRequests => T("Toggl refuses more requests for now. Free accounts have a limit per hour, so try again in an hour.", "Toggl nimmt gerade keine weiteren Anfragen an. Gratiskonten haben ein Limit pro Stunde, also versuch es in einer Stunde noch einmal."),
+                    _ => T($"Toggl answered with an error ({(int)response.StatusCode}).", $"Toggl hat mit einem Fehler geantwortet ({(int)response.StatusCode})."),
+                } + (said.Length is > 0 and < 200 ? T($" It said: {said}", $" Antwort: {said}") : ""));
             }
             try
             {
@@ -101,7 +102,7 @@ public sealed class TogglImport(Tracker tracker, HttpClient http, TimeZoneInfo z
             }
             catch (JsonException)
             {
-                throw new InvalidOperationException("Toggl's answer could not be read.");
+                throw new InvalidOperationException(T("Toggl's answer could not be read.", "Die Antwort von Toggl war nicht lesbar."));
             }
         }
     }
@@ -120,7 +121,7 @@ public sealed class TogglImport(Tracker tracker, HttpClient http, TimeZoneInfo z
     {
         for (var i = 0; i < plan.NewProjects.Count; i++)
             tracker.AddProject(plan.NewProjects[i], colors[(tracker.Projects.Count - 1) % colors.Count], null);
-        return tracker.AddDays("Toggl entries imported", Build(plan.Entries, Known()));
+        return tracker.AddDays(T("Toggl entries imported", "Einträge aus Toggl importiert"), Build(plan.Entries, Known()));
     }
 
     private Dictionary<string, int> Known()

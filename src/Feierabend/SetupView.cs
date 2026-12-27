@@ -9,6 +9,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using Feierabend.Core;
 using static Feierabend.Core.TimeText;
+using static Feierabend.Core.Texts;
 
 namespace Feierabend;
 
@@ -63,9 +64,9 @@ internal sealed class SetupView : UserControl
         Content = _step switch
         {
             Welcome => WelcomePage(),
-            Hours => Question("How much do you work?", "Your standard hours. Your balance is measured against them.", HoursFields(), "If you start at " + Clock(_tracker.Preferences.UsualStart)),
-            Numbers => Question("Where do you stand today?", "Take both numbers from your old list. Not at hand? Add them later in the settings.", NumberFields(), "You see this on every page"),
-            Projects => Question("What do you work on?", "Give each project a name you recognise and the cost centre it is booked on.", ProjectFields(), "One click starts a project"),
+            Hours => Question(T("How much do you work?", "Wie viel arbeitest du?"), T("Your standard hours. Your balance is measured against them.", "Deine Sollzeit. An ihr wird dein Saldo gemessen."), HoursFields(), T("If you start at ", "Bei Beginn um ") + Clock(_tracker.Preferences.UsualStart)),
+            Numbers => Question(T("Where do you stand today?", "Wo stehst du heute?"), T("Take both numbers from your old list. Not at hand? Add them later in the settings.", "Nimm beide Zahlen aus deiner alten Liste. Nicht zur Hand? Trag sie später in den Einstellungen ein."), NumberFields(), T("You see this on every page", "Das siehst du auf jeder Seite")),
+            Projects => Question(T("What do you work on?", "Woran arbeitest du?"), T("Give each project a name you recognise and the cost centre it is booked on.", "Gib jedem Projekt einen Namen, den du erkennst, und die Kostenstelle, auf die es gebucht wird."), ProjectFields(), T("One click starts a project", "Ein Klick startet ein Projekt")),
             _ => SummaryPage(),
         };
         Preview();
@@ -85,11 +86,11 @@ internal sealed class SetupView : UserControl
 
     private Panel WelcomePage()
     {
-        var start = OnPicture("SetupStart", "Let’s go", () => Show(Hours), true);
+        var start = OnPicture("SetupStart", T("Let’s go", "Los geht’s"), () => Show(Hours), true);
         var texts = Look.Stack(12,
-            Look.Heading("Know when it’s time to go home", 42, "White"),
-            Look.Label("Three short questions, about a minute. You can change every answer later in the settings.", 18, FontWeight.Medium, "White"),
-            Look.Side(start, OnPicture("SetupSkip", "Skip, use the usual values", () => Show(Summary), false)));
+            Look.Heading(T("Know when it’s time to go home", "Wissen, wann Feierabend ist"), 42, "White"),
+            Look.Label(T("Three short questions, about a minute. You can change every answer later in the settings.", "Drei kurze Fragen, etwa eine Minute. Jede Antwort kannst du später in den Einstellungen ändern."), 18, FontWeight.Medium, "White"),
+            Look.Side(start, OnPicture("SetupSkip", T("Skip, use the usual values", "Überspringen, übliche Werte nehmen"), () => Show(Summary), false)));
         texts.Children[^1].Margin = new(0, 14, 0, 0);
         (texts.Width, texts.HorizontalAlignment, texts.VerticalAlignment, texts.Margin) = (400, HorizontalAlignment.Left, VerticalAlignment.Center, new(44, 0, 0, 120));
         return new() { Children = { new Landscape(null, Sun[Welcome]), texts } };
@@ -109,8 +110,8 @@ internal sealed class SetupView : UserControl
         (_preview.Parent as Panel)?.Children.Remove(_preview);
         var aside = Look.Stack(8, Look.Label(caption, 14, color: "Dim"), _preview);
         Grid.SetColumn(aside, 1);
-        var next = Look.Button("SetupNext", "Next", () => Show(_step + 1), true);
-        return Frame($"Question {_step} of 3", title, text, new Grid { ColumnDefinitions = new("*,310"), ColumnSpacing = 44, Children = { fields, aside } }, next);
+        var next = Look.Button("SetupNext", T("Next", "Weiter"), () => Show(_step + 1), true);
+        return Frame(T($"Question {_step} of 3", $"Frage {_step} von 3"), title, text, new Grid { ColumnDefinitions = new("*,310"), ColumnSpacing = 44, Children = { fields, aside } }, next);
     }
 
     private Grid Frame(string? small, string title, string text, Control body, params Control[] buttons)
@@ -126,7 +127,7 @@ internal sealed class SetupView : UserControl
         var scroll = new ScrollViewer { Content = body };
         Grid.SetRow(scroll, 1);
 
-        var back = Look.Button("SetupBack", "Back", () => Show(_step == Summary ? Projects : _step - 1));
+        var back = Look.Button("SetupBack", T("Back", "Zurück"), () => Show(_step == Summary ? Projects : _step - 1));
         back.HorizontalAlignment = HorizontalAlignment.Left;
         var right = Look.Side(buttons);
         Grid.SetColumn(right, 1);
@@ -165,12 +166,12 @@ internal sealed class SetupView : UserControl
         return box;
     }
 
-    private static string Text(decimal number) => number.ToString("0.##", CultureInfo.InvariantCulture);
+    private static string Text(decimal number) => number.ToString("0.##", Culture);
     private static StackPanel Unit(Control field, Control text) => new() { Orientation = Orientation.Horizontal, Spacing = 10, Children = { field, text } };
 
     // Hours
 
-    private static readonly string[] Names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+    private static IReadOnlyList<string> Names => Days;
     /// <summary>Minutes from Monday on, also for days that are not worked, in case they are switched on.</summary>
     private int[] _standard = [], _own = [];
 
@@ -189,7 +190,7 @@ internal sealed class SetupView : UserControl
     private StackPanel HoursFields()
     {
         var days = _setup.Weekdays;
-        var chips = new WrapPanel { ItemSpacing = 6, LineSpacing = 6 }.With(Names.Select((name, i) => Choice("SetupDay" + i, name[..3], days.Contains(i), () =>
+        var chips = new WrapPanel { ItemSpacing = 6, LineSpacing = 6 }.With(Names.Select((name, i) => Choice("SetupDay" + i, ShortDay(i), days.Contains(i), () =>
         {
             int[] next = [.. Enumerable.Range(0, 7).Where(d => days.Contains(d) != (d == i))];
             if (next.Length > 0)
@@ -207,10 +208,10 @@ internal sealed class SetupView : UserControl
         void Describe()
         {
             var worked = _setup.Weekdays;
-            perDay.Text = _differs ? $"{Long(worked.Sum(d => _standard[d]))} a week" : $"hours a week, that is {Long(_standard[worked[0]])} a day";
+            perDay.Text = _differs ? T($"{Long(worked.Sum(d => _standard[d]))} a week", $"{Long(worked.Sum(d => _standard[d]))} pro Woche") : T($"hours a week, that is {Long(_standard[worked[0]])} a day", $"Stunden pro Woche, das sind {Long(_standard[worked[0]])} am Tag");
         }
         Describe();
-        var week = Box("SetupWeek", Text(days.Sum(d => _standard[d]) / 60m), "Hours per week", t =>
+        var week = Box("SetupWeek", Text(days.Sum(d => _standard[d]) / 60m), T("Hours per week", "Stunden pro Woche"), t =>
         {
             if (ParseBalance(t) is not { } minutes || minutes <= 0 || minutes > days.Count * 24 * 60)
                 return false;
@@ -221,7 +222,7 @@ internal sealed class SetupView : UserControl
         });
 
         var state = Holidays.States.FirstOrDefault(s => s.Id == _setup.Goals.State);
-        var states = new ComboBox { Name = "SetupState", ItemsSource = new[] { "Choose your state" }.Concat(Holidays.States.Select(s => s.Name)).ToList(), SelectedIndex = state is null ? 0 : Holidays.States.ToList().IndexOf(state) + 1, MinWidth = 200, MinHeight = 38 }.Say("Your state");
+        var states = new ComboBox { Name = "SetupState", ItemsSource = new[] { T("Choose your state", "Wähl dein Bundesland") }.Concat(Holidays.States.Select(s => s.Name)).ToList(), SelectedIndex = state is null ? 0 : Holidays.States.ToList().IndexOf(state) + 1, MinWidth = 200, MinHeight = 38 }.Say(T("Your state", "Dein Bundesland"));
         states.SelectionChanged += (_, _) =>
         {
             _setup.Goals = _setup.Goals.WithState(states.SelectedIndex > 0 ? Holidays.States[states.SelectedIndex - 1] : null);
@@ -229,7 +230,7 @@ internal sealed class SetupView : UserControl
         };
         var own = Holidays.All.Where(h => state?.Days.Contains(h.Id) == true).Select(h =>
         {
-            var box = new CheckBox { Name = "SetupHoliday_" + h.Id, Content = $"My employer also gives {h.Name}, {h.Next(_tracker.Today).ToString("d MMMM", CultureInfo.InvariantCulture)}", IsChecked = _setup.Goals.Free.Contains(h.Id) };
+            var box = new CheckBox { Name = "SetupHoliday_" + h.Id, Content = T($"My employer also gives {h.Name}, {h.Next(_tracker.Today).In("d MMMM")}", $"Mein Arbeitgeber gibt auch {h.Name} frei, {h.Next(_tracker.Today).In("d MMMM")}"), IsChecked = _setup.Goals.Free.Contains(h.Id) };
             box.IsCheckedChanged += (_, _) => _setup.Goals = _setup.Goals.WithHoliday(h.Id, box.IsChecked == true);
             return box;
         });
@@ -243,18 +244,18 @@ internal sealed class SetupView : UserControl
         });
 
         return Look.Stack(24,
-            Field("Which days do you work?", chips),
-            Field("How many hours?",
-                Look.Side(Choice("StandardSame", "The same every day", !_differs, () => { if (_differs) { _differs = false; Share(days.Sum(d => _standard[d]), days.Count); TakeHours(_setup.Weekdays); } Build("SetupWeek"); }),
-                    Choice("StandardPerDay", "Different per day", _differs, () => { _differs = true; Build("Standard" + days[0]); })),
+            Field(T("Which days do you work?", "An welchen Tagen arbeitest du?"), chips),
+            Field(T("How many hours?", "Wie viele Stunden?"),
+                Look.Side(Choice("StandardSame", T("The same every day", "Jeden Tag gleich"), !_differs, () => { if (_differs) { _differs = false; Share(days.Sum(d => _standard[d]), days.Count); TakeHours(_setup.Weekdays); } Build("SetupWeek"); }),
+                    Choice("StandardPerDay", T("Different per day", "Je Tag verschieden"), _differs, () => { _differs = true; Build("Standard" + days[0]); })),
                 _differs ? PerDay("Standard", _standard, Describe) : null,
                 _differs ? perDay : Unit(week, perDay)),
-            Field("When do you want to go home?",
-                Look.Side(Choice("OwnSame", "After my standard hours", !_ownDiffers, () => { _ownDiffers = false; TakeHours(_setup.Weekdays); Build("OwnSame"); }),
-                    Choice("OwnPerDay", "Different per day", _ownDiffers, () => { if (!_ownDiffers) _own = [.. _standard]; _ownDiffers = true; TakeHours(_setup.Weekdays); Build("Own" + days[0]); })),
+            Field(T("When do you want to go home?", "Wann willst du heimgehen?"),
+                Look.Side(Choice("OwnSame", T("After my standard hours", "Nach meiner Sollzeit"), !_ownDiffers, () => { _ownDiffers = false; TakeHours(_setup.Weekdays); Build("OwnSame"); }),
+                    Choice("OwnPerDay", T("Different per day", "Je Tag verschieden"), _ownDiffers, () => { if (!_ownDiffers) _own = [.. _standard]; _ownDiffers = true; TakeHours(_setup.Weekdays); Build("Own" + days[0]); })),
                 _ownDiffers ? PerDay("Own", _own, () => { }) : null),
-            Field("Public holidays", Hint("The 13 public holidays of Austria are free."), states).With(own),
-            Field("24 and 31 December", Hint("Many employers give half of these days or all of them."), Look.Stack(6, eves)));
+            Field(T("Public holidays", "Feiertage"), Hint(T("The 13 public holidays of Austria are free.", "Die 13 gesetzlichen Feiertage in Österreich sind frei.")), states).With(own),
+            Field(T("24 and 31 December", "24. und 31. Dezember"), Hint(T("Many employers give half of these days or all of them.", "Viele Arbeitgeber geben diese Tage halb oder ganz frei.")), Look.Stack(6, eves)));
     }
 
     /// <summary>The same share for every day, also for those that are not worked now.</summary>
@@ -262,7 +263,7 @@ internal sealed class SetupView : UserControl
 
     /// <summary>A field for each workday.</summary>
     private UniformGrid PerDay(string name, int[] minutes, Action changed) => new UniformGrid { Columns = Math.Max(5, _setup.Weekdays.Count), ColumnSpacing = 8, HorizontalAlignment = HorizontalAlignment.Left }.With(_setup.Weekdays.Select(d =>
-        (Control)Look.Stack(3, Look.Label(Names[d][..3], 14, color: "Dim"), Box(name + d, Duration(minutes[d]), $"{(name == "Own" ? "Your goal" : "Standard hours")} on {Names[d]}", t =>
+        (Control)Look.Stack(3, Look.Label(ShortDay(d), 14, color: "Dim"), Box(name + d, Duration(minutes[d]), T($"{(name == "Own" ? "Your goal" : "Standard hours")} on {Names[d]}", $"{(name == "Own" ? "Dein Ziel" : "Sollzeit")} am {Names[d]}"), t =>
         {
             if (ParseHours(t) is not { } m || (m == 0 && name == "Standard"))
                 return false;
@@ -281,17 +282,17 @@ internal sealed class SetupView : UserControl
         {
             var goal = goals.OwnFor(d);
             var home = Look.Label(Words.Moment(goals.ReachedAt(goal, 0, 0, _tracker.Preferences.UsualStart)), 14, FontWeight.Bold);
-            var name = Look.Label(Names[d][..3], 14, color: "Dim");
+            var name = Look.Label(ShortDay(d), 14, color: "Dim");
             home.HorizontalAlignment = name.HorizontalAlignment = HorizontalAlignment.Center;
             var column = Look.Stack(4, home, new Border { Height = Math.Max(4, 118.0 * goal / most), CornerRadius = new(8, 8, 3, 3), Background = Look.Sun }, name);
             column.VerticalAlignment = VerticalAlignment.Bottom;
             return (Control)column;
         }));
-        var first = Look.Heading("Feierabend at " + Words.Moment(goals.ReachedAt(goals.OwnFor(days[0]), 0, 0, _tracker.Preferences.UsualStart)), 22);
+        var first = Look.Heading(T("Feierabend at ", "Feierabend um ") + Words.Moment(goals.ReachedAt(goals.OwnFor(days[0]), 0, 0, _tracker.Preferences.UsualStart)), 22);
         first.Name = "PreviewHome";
-        var pause = days.Any(d => goals.MissingBreak(goals.OwnFor(d), 0) > 0) ? $"With {Long(goals.Break)} of break on days with more than {Long(goals.BreakAfter)}." : "Without a break. You need one on days with more than " + Long(goals.BreakAfter) + ".";
+        var pause = days.Any(d => goals.MissingBreak(goals.OwnFor(d), 0) > 0) ? T($"With {Long(goals.Break)} of break on days with more than {Long(goals.BreakAfter)}.", $"Mit {Long(goals.Break)} Pause an Tagen mit mehr als {Long(goals.BreakAfter)}.") : T($"Without a break. You need one on days with more than {Long(goals.BreakAfter)}.", $"Ohne Pause. Du brauchst eine an Tagen mit mehr als {Long(goals.BreakAfter)}.");
         return Look.Stack(10,
-            new Border { CornerRadius = new(16), Padding = new(18, 16), Child = Look.Stack(14, Look.Stack(0, Look.Label("On a " + Names[days[0]], 14, color: "Dim"), first), bars) }.Paint(Border.BackgroundProperty, "Side"),
+            new Border { CornerRadius = new(16), Padding = new(18, 16), Child = Look.Stack(14, Look.Stack(0, Look.Label(T("On a ", "An einem ") + Names[days[0]], 14, color: "Dim"), first), bars) }.Paint(Border.BackgroundProperty, "Side"),
             Hint(pause));
     }
 
@@ -306,7 +307,7 @@ internal sealed class SetupView : UserControl
             Build(sign == 0 ? "Balance0" : "SetupBalance");
         }
         var amount = _sign == 0 ? null : Unit(
-            Box("SetupBalance", _setup.Balance == 0 ? "" : Duration(_setup.Balance), "Hours", t =>
+            Box("SetupBalance", _setup.Balance == 0 ? "" : Duration(_setup.Balance), T("Hours", "Stunden"), t =>
             {
                 var minutes = t.Trim().Length == 0 ? 0 : ParseBalance(t);
                 if (minutes is not >= 0)
@@ -314,14 +315,14 @@ internal sealed class SetupView : UserControl
                 _setup.Balance = _sign * minutes.Value;
                 return true;
             }, hint: "12:30"),
-            Look.Label(_sign > 0 ? "hours of overtime, up to yesterday" : "hours missing, up to yesterday"));
-        var left = Box("SetupVacation", Text(_setup.VacationLeft), "Vacation days left", t => DayCount(t) is { } d && Set(() => _setup.VacationLeft = d));
-        var year = Box("SetupPerYear", Text(_setup.VacationPerYear), "Vacation days per year", t => DayCount(t) is { } d && Set(() => _setup.VacationPerYear = d));
-        var month = CultureInfo.InvariantCulture.DateTimeFormat.GetMonthName(_tracker.VacationMonth);
-        var vacation = new Grid { ColumnDefinitions = new("*,*"), ColumnSpacing = 24, Children = { Field("Vacation days left", Unit(left, Look.Label("days")), Hint("With the days you have planned but not taken yet.")), Field($"New days every {month}", Unit(year, Look.Label("days"))) } };
+            Look.Label(_sign > 0 ? T("hours of overtime, up to yesterday", "Überstunden, bis gestern") : T("hours missing, up to yesterday", "Minusstunden, bis gestern")));
+        var left = Box("SetupVacation", Text(_setup.VacationLeft), T("Vacation days left", "Offene Urlaubstage"), t => DayCount(t) is { } d && Set(() => _setup.VacationLeft = d));
+        var year = Box("SetupPerYear", Text(_setup.VacationPerYear), T("Vacation days per year", "Urlaubstage pro Jahr"), t => DayCount(t) is { } d && Set(() => _setup.VacationPerYear = d));
+        var month = Culture.DateTimeFormat.GetMonthName(_tracker.VacationMonth);
+        var vacation = new Grid { ColumnDefinitions = new("*,*"), ColumnSpacing = 24, Children = { Field(T("Vacation days left", "Offene Urlaubstage"), Unit(left, Look.Label(T("days", "Tage"))), Hint(T("With the days you have planned but not taken yet.", "Mit den Tagen, die du geplant, aber noch nicht genommen hast."))), Field(T($"New days every {month}", $"Neue Tage jeden {month}"), Unit(year, Look.Label(T("days", "Tage")))) } };
         Grid.SetColumn(vacation.Children[1], 1);
         return Look.Stack(26,
-            Field("Your hour balance", Look.Side(Choice("Balance0", "Starts at zero", _sign == 0, () => Pick(0)), Choice("BalancePlus", "I have overtime", _sign > 0, () => Pick(1)), Choice("BalanceMinus", "I owe hours", _sign < 0, () => Pick(-1))), amount),
+            Field(T("Your hour balance", "Dein Stundensaldo"), Look.Side(Choice("Balance0", T("Starts at zero", "Beginnt bei null"), _sign == 0, () => Pick(0)), Choice("BalancePlus", T("I have overtime", "Ich habe Überstunden"), _sign > 0, () => Pick(1)), Choice("BalanceMinus", T("I owe hours", "Mir fehlen Stunden"), _sign < 0, () => Pick(-1))), amount),
             vacation);
     }
 
@@ -340,11 +341,11 @@ internal sealed class SetupView : UserControl
         bar.Margin = new(0, 8, 0, 0);
         var balance = Look.Heading(Signed(_setup.Balance), 28, "White");
         balance.Name = "PreviewBalance";
-        var vacation = Small("Vacation available");
+        var vacation = Small(T("Vacation available", "Urlaub verfügbar"));
         vacation.Margin = new(0, 12, 0, 0);
         return Look.Stack(10,
-            new Border { CornerRadius = new(16), Padding = new(20, 18), Child = Look.Stack(2, Small("Balance now"), balance, vacation, Look.Heading(Words.Days(_setup.VacationLeft), 28, "White"), bar) }.Paint(Border.BackgroundProperty, "Nav"),
-            Hint("From today on, both are counted for you."));
+            new Border { CornerRadius = new(16), Padding = new(20, 18), Child = Look.Stack(2, Small(T("Balance now", "Saldo jetzt")), balance, vacation, Look.Heading(Words.Days(_setup.VacationLeft), 28, "White"), bar) }.Paint(Border.BackgroundProperty, "Nav"),
+            Hint(T("From today on, both are counted for you.", "Ab heute wird beides für dich gezählt.")));
     }
 
     // Projects
@@ -353,25 +354,25 @@ internal sealed class SetupView : UserControl
     {
         if (_setup.Projects.Count == 0)
             _setup.Projects.AddRange([new(null, "", ""), new(null, "", "")]);
-        var rows = Look.Stack(8, Row(null, Look.Label("Project", 14, FontWeight.SemiBold), Look.Label("Cost centre", 14, FontWeight.SemiBold), null));
+        var rows = Look.Stack(8, Row(null, Look.Label(T("Project", "Projekt"), 14, FontWeight.SemiBold), Look.Label(T("Cost centre", "Kostenstelle"), 14, FontWeight.SemiBold), null));
         for (var i = 0; i < _setup.Projects.Count; i++)
         {
             var p = _setup.Projects[i];
-            var name = Free("SetupName" + i, p.Name, "Project name", 80, t => p.Name = t);
-            name.PlaceholderText = i == 0 ? "For example Webshop" : null;
+            var name = Free("SetupName" + i, p.Name, T("Project name", "Name des Projekts"), 80, t => p.Name = t);
+            name.PlaceholderText = i == 0 ? T("For example Webshop", "Zum Beispiel Webshop") : null;
             // Projects that are in use are not deleted here. They can be archived on their page.
-            var remove = p.Id is not null ? null : Look.Button("SetupRemove" + i, "×", () => { _setup.Projects.Remove(p); Build("SetupAdd"); }).Say("Remove this project");
+            var remove = p.Id is not null ? null : Look.Button("SetupRemove" + i, "×", () => { _setup.Projects.Remove(p); Build("SetupAdd"); }).Say(T("Remove this project", "Dieses Projekt entfernen"));
             if (remove is not null)
                 (remove.Padding, remove.MinWidth) = (new(0), 38);
-            rows.Children.Add(Row(ColorOf(p), name, Free("SetupCode" + i, p.CostCentre, "Cost centre", 40, t => p.CostCentre = t), remove));
+            rows.Children.Add(Row(ColorOf(p), name, Free("SetupCode" + i, p.CostCentre, T("Cost centre", "Kostenstelle"), 40, t => p.CostCentre = t), remove));
         }
-        rows.Children.Add(Row(_tracker.Find(Project.General).Color, Look.Label("Everything without a project"), Free("SetupGeneral", _setup.General.CostCentre, "Cost centre for everything without a project", 40, t => _setup.General.CostCentre = t), null));
-        var add = Look.Button("SetupAdd", "Add another project", () => { _setup.Projects.Add(new(null, "", "")); Build("SetupName" + (_setup.Projects.Count - 1)); });
+        rows.Children.Add(Row(_tracker.Find(Project.General).Color, Look.Label(T("Everything without a project", "Alles ohne Projekt")), Free("SetupGeneral", _setup.General.CostCentre, T("Cost centre for everything without a project", "Kostenstelle für alles ohne Projekt"), 40, t => _setup.General.CostCentre = t), null));
+        var add = Look.Button("SetupAdd", T("Add another project", "Weiteres Projekt"), () => { _setup.Projects.Add(new(null, "", "")); Build("SetupName" + (_setup.Projects.Count - 1)); });
         add.HorizontalAlignment = HorizontalAlignment.Left;
         add.Margin = new(25, 0, 0, 0);
         rows.Children.Add(add);
 
-        var toggl = Look.Button("SetupToggl", "Copy them from Toggl", async () =>
+        var toggl = Look.Button("SetupToggl", T("Copy them from Toggl", "Aus Toggl übernehmen"), async () =>
         {
             if (TopLevel.GetTopLevel(this) is not Window w)
                 return;
@@ -379,7 +380,7 @@ internal sealed class SetupView : UserControl
             _setup.ReadProjects();
             Build("SetupNext");
         });
-        return Look.Stack(20, Look.Side(toggl, Hint("Your projects, and the times you tracked there")), rows);
+        return Look.Stack(20, Look.Side(toggl, Hint(T("Your projects, and the times you tracked there", "Deine Projekte und die Zeiten, die du dort erfasst hast"))), rows);
     }
 
     private TextBox Free(string name, string value, string label, int length, Action<string> take)
@@ -413,7 +414,7 @@ internal sealed class SetupView : UserControl
     {
         var name = Look.Label(p.Name, 15, FontWeight.Bold, "White");
         (name.MaxLines, name.TextTrimming) = (2, TextTrimming.CharacterEllipsis);
-        var code = Look.Label(string.IsNullOrWhiteSpace(p.CostCentre) ? "No cost centre yet" : "Cost centre " + p.CostCentre.Trim(), 13, color: "White");
+        var code = Look.Label(string.IsNullOrWhiteSpace(p.CostCentre) ? T("No cost centre yet", "Ohne Kostenstelle") : T("Cost centre ", "Kostenstelle ") + p.CostCentre.Trim(), 13, color: "White");
         (code.MaxLines, code.TextTrimming) = (1, TextTrimming.CharacterEllipsis);
         var texts = Look.Stack(1, name, code);
         texts.VerticalAlignment = VerticalAlignment.Bottom;
@@ -430,32 +431,33 @@ internal sealed class SetupView : UserControl
         var list = Look.Stack(0);
         foreach (var (name, text, more, step) in new[]
         {
-            ("Work", $"{Long(goals.ContractPerWeek)} a week, on {Words.Count(_setup.Weekdays.Count, "day")}", _ownDiffers ? $"Your goals: {Long(goals.OwnPerWeek)} a week" : "", Hours),
-            ("Holidays", Words.Count(goals.Free.Count, "day") + " a year", Holidays.States.FirstOrDefault(s => s.Id == goals.State)?.Name ?? "", Hours),
+            ("Work", T($"{Long(goals.ContractPerWeek)} a week, {Words.OnDays(_setup.Weekdays.Count)}", $"{Long(goals.ContractPerWeek)} pro Woche, {Words.OnDays(_setup.Weekdays.Count)}"), _ownDiffers ? T($"Your goals: {Long(goals.OwnPerWeek)} a week", $"Deine Ziele: {Long(goals.OwnPerWeek)} pro Woche") : "", Hours),
+            ("Holidays", Words.Count(goals.Free.Count, "day") + T(" a year", " im Jahr"), Holidays.States.FirstOrDefault(s => s.Id == goals.State)?.Name ?? "", Hours),
             ("Balance", Signed(_setup.Balance), "", Numbers),
-            ("Vacation", Words.Days(_setup.VacationLeft) + " left", $"{Words.Days(_setup.VacationPerYear)} a year", Numbers),
-            ("Projects", named.Count == 0 ? "None yet, everything counts as General" : string.Join(", ", named.Take(4).Select(p => p.Name.Trim())) + (named.Count > 4 ? $" and {named.Count - 4} more" : ""), missing == 0 ? "" : $"{missing} without a cost centre", Projects),
+            ("Vacation", Words.Days(_setup.VacationLeft) + T(" left", " offen"), T($"{Words.Days(_setup.VacationPerYear)} a year", $"{Words.Days(_setup.VacationPerYear)} im Jahr"), Numbers),
+            ("Projects", named.Count == 0 ? T("None yet, everything counts as General", "Noch keine, alles zählt als Allgemein") : string.Join(", ", named.Take(4).Select(p => p.Name.Trim())) + (named.Count > 4 ? T($" and {named.Count - 4} more", $" und {named.Count - 4} weitere") : ""), missing == 0 ? "" : T($"{missing} without a cost centre", $"{missing} ohne Kostenstelle"), Projects),
         })
         {
             var value = Look.Label(text, 17, FontWeight.Bold);
             value.Name = "Summary" + name;
+            var title = name switch { "Work" => T("Work", "Arbeit"), "Holidays" => T("Holidays", "Feiertage"), "Balance" => T("Balance", "Saldo"), "Vacation" => T("Vacation", "Urlaub"), _ => T("Projects", "Projekte") };
             var texts = more.Length == 0 ? Look.Stack(0, value) : Look.Stack(0, value, Hint(more));
             texts.VerticalAlignment = VerticalAlignment.Center;
-            var change = Look.Button("Change" + name, "Change", () => Show(step)).Say("Change " + name.ToLowerInvariant());
-            var line = new Grid { ColumnDefinitions = new("120,*,Auto"), ColumnSpacing = 12, MinHeight = 60, Children = { Look.Label(name, color: "Dim"), texts, change } };
+            var change = Look.Button("Change" + name, T("Change", "Ändern"), () => Show(step)).Say(T("Change " + name.ToLowerInvariant(), title + " ändern"));
+            var line = new Grid { ColumnDefinitions = new("120,*,Auto"), ColumnSpacing = 12, MinHeight = 60, Children = { Look.Label(title, color: "Dim"), texts, change } };
             Grid.SetColumn(texts, 1);
             Grid.SetColumn(change, 2);
             change.VerticalAlignment = VerticalAlignment.Center;
             list.Children.Add(new Border { BorderThickness = new(0, 0, 0, 1), Child = line }.Paint(Border.BorderBrushProperty, "Line"));
         }
-        var autostart = new CheckBox { Name = "SetupAutostart", Content = "Start with Windows, so the timer is there every morning", IsChecked = _autostart, IsVisible = Autostart.Available };
+        var autostart = new CheckBox { Name = "SetupAutostart", Content = T("Start with Windows, so the timer is there every morning", "Mit Windows starten, damit der Timer jeden Morgen da ist"), IsChecked = _autostart, IsVisible = Autostart.Available };
         autostart.IsCheckedChanged += (_, _) => _autostart = autostart.IsChecked == true;
-        list.Children.Add(Look.Stack(4, autostart, Hint("While you work, your time runs in the taskbar next to the clock. Click it to switch projects or take a break.")));
+        list.Children.Add(Look.Stack(4, autostart, Hint(T("While you work, your time runs in the taskbar next to the clock. Click it to switch projects or take a break.", "Während du arbeitest, läuft deine Zeit in der Taskleiste neben der Uhr. Klick darauf, um das Projekt zu wechseln oder Pause zu machen."))));
         list.Children[^1].Margin = new(0, 14, 0, 0);
 
-        var open = Look.Button("SetupOpen", _tracker.Status == Status.NotIn ? "Just open the app" : "Open the app", () => Finish(false), _tracker.Status != Status.NotIn);
-        return Frame(null, "All set", "This is how Feierabend counts for you.", list,
-            _tracker.Status == Status.NotIn ? [open, Look.Button("SetupClockIn", "Clock in now", () => Finish(true), true)] : [open]);
+        var open = Look.Button("SetupOpen", _tracker.Status == Status.NotIn ? T("Just open the app", "Nur die App öffnen") : T("Open the app", "App öffnen"), () => Finish(false), _tracker.Status != Status.NotIn);
+        return Frame(null, T("All set", "Alles bereit"), T("This is how Feierabend counts for you.", "So zählt Feierabend für dich."), list,
+            _tracker.Status == Status.NotIn ? [open, Look.Button("SetupClockIn", T("Clock in now", "Jetzt einstempeln"), () => Finish(true), true)] : [open]);
     }
 
     private void Finish(bool clockIn)
