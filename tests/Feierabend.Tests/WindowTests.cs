@@ -188,6 +188,7 @@ public sealed class WindowTests
     {
         var w = Open(t, "Today");
         Assert.Equal("Feierabend at 16:20", Find<TextBlock>(w, "Headline").Text);
+        Assert.Contains("Working on Webshop relaunch since 13:05", Find<Border>(w, "StatusPill").GetVisualDescendants().OfType<TextBlock>().Last().Text);
         Shot(w, "today");
         Click(Find<Button>(w, "Start_3"));
         Assert.Equal(3, t.Tracker.Running);
@@ -221,6 +222,24 @@ public sealed class WindowTests
 
         Drag(w, At(w, 0, 16 * 60), At(w, 0, 16 * 60 + 30)); // on General time a new entry is drawn
         Assert.Contains("15:30-16:00 G, 16:00-16:30 Support, 16:30-16:50 G", t.Show(Monday));
+        w.Close();
+    });
+
+    [Fact]
+    public Task Deleting_an_entry_asks_again_on_the_button() => On(t =>
+    {
+        var w = Open(t, "Week");
+        Drag(w, At(w, 0, 17 * 60), At(w, 0, 18 * 60 + 30));
+        Click(InPopup<Button>("Pick_3"));
+        Assert.EndsWith("17:00-18:30 Support", t.Show(Monday));
+        Drag(w, At(w, 0, 17 * 60 + 45), At(w, 0, 17 * 60 + 45)); // a click on the entry opens its popup
+        var delete = InPopup<Button>("EditDelete");
+        Click(delete);
+        Assert.EndsWith("17:00-18:30 Support", t.Show(Monday)); // the first click only asks
+        Assert.Equal("armed", delete.Tag);
+        Shot(w, "delete-asks");
+        Click(delete);
+        Assert.DoesNotContain("Support", t.Show(Monday));
         w.Close();
     });
 
