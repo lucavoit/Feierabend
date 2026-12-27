@@ -77,7 +77,7 @@ internal sealed class ProjectsView : UserControl
         var name = new TextBox { Name = "EditName", Text = p.Name, MaxLength = 80, IsEnabled = !general };
         var current = p.CostCentreOn(_tracker.Today);
         var code = new TextBox { Name = "EditCode", Text = current ?? "", MaxLength = 40, PlaceholderText = T("None yet", "Noch keine") };
-        var from = new CalendarDatePicker { Name = "EditCodeFrom", SelectedDate = _tracker.Today.ToDateTime(TimeOnly.MinValue), HorizontalAlignment = HorizontalAlignment.Left };
+        var from = Look.DateField("EditCodeFrom", _tracker.Today);
         var since = Look.Stack(4, Look.Label(T("Use the new cost centre from", "Die neue Kostenstelle gilt ab"), 14, color: "Dim"), from);
         since.IsVisible = false;
         code.TextChanged += (_, _) => since.IsVisible = current is not null && !string.IsNullOrWhiteSpace(code.Text) && code.Text.Trim() != current;

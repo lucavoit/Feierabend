@@ -396,7 +396,12 @@ internal sealed class BalanceView : UserControl
         flyout.ShowAt(at);
     }
 
-    private static CalendarDatePicker Picker(string name, DateOnly date) => new() { Name = name, SelectedDate = date.ToDateTime(TimeOnly.MinValue), HorizontalAlignment = HorizontalAlignment.Stretch };
+    private static CalendarDatePicker Picker(string name, DateOnly date)
+    {
+        var picker = Look.DateField(name, date);
+        picker.HorizontalAlignment = HorizontalAlignment.Stretch;
+        return picker;
+    }
 
     private static StackPanel Field(string label, Control field) => Look.Stack(4, Look.Label(label, 14, FontWeight.SemiBold), field);
 }

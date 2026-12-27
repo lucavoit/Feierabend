@@ -140,7 +140,7 @@ internal sealed class SettingsView : UserControl
             _tracker.SetGoals(Goals.WithContract(week, null));
             return;
         }
-        var from = new CalendarDatePicker { Name = "ContractFrom", SelectedDate = _tracker.Today.ToDateTime(TimeOnly.MinValue), MinWidth = 150 }.Say(T("From this day", "Ab diesem Tag"));
+        var from = Look.DateField("ContractFrom", _tracker.Today).Say(T("From this day", "Ab diesem Tag"));
         _newContract.Children.Clear();
         _newContract.Children.Add(Look.Label(T($"From when do you work {Long(week.Sum())} a week, {Words.OnDays(week.Count(m => m > 0))}?", $"Ab wann arbeitest du {Long(week.Sum())} pro Woche, {Words.OnDays(week.Count(m => m > 0))}?"), weight: FontWeight.SemiBold));
         _newContract.Children.Add(Look.Side(from,
@@ -207,7 +207,7 @@ internal sealed class SettingsView : UserControl
     private (string, Control[]) Start()
     {
         var (tracker, start) = (_tracker, _tracker.StartingPoint);
-        var since = new CalendarDatePicker { Name = "StartDate", SelectedDate = start.Date.ToDateTime(TimeOnly.MinValue), MinWidth = 150 }.Say(T("Counting starts on", "Gezählt wird ab"));
+        var since = Look.DateField("StartDate", start.Date).Say(T("Counting starts on", "Gezählt wird ab"));
         since.SelectedDateChanged += (_, _) => { if (since.SelectedDate is { } d && DateOnly.FromDateTime(d) != start.Date) tracker.SetStart(start with { Date = DateOnly.FromDateTime(d) }); };
         var balance = Box("StartBalance", start.Balance < 0 ? "-" + Duration(start.Balance) : Duration(start.Balance), T("Balance on that day", "Saldo an dem Tag"), t => ParseBalance(t) is { } m && Do(() => tracker.SetStart(start with { Balance = m })));
         var vacation = Box("StartVacation", start.Vacation.ToString("0.##", Culture), T("Vacation days left on that day", "Offene Urlaubstage an dem Tag"), t => DayCount(t) is { } d && Do(() => tracker.SetStart(start with { Vacation = d })));

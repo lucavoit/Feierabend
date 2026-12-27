@@ -18,7 +18,7 @@ public sealed class GermanTests
     /// <summary>Words that are the same in both languages, and names people gave.</summary>
     private static readonly HashSet<string> Same = ["Feierabend", "Feierabend!", "Export", "Timer", "App", "Dockhand", "Normal", "Party", "English", "Deutsch", "min", "OK", "Name", "JSON", "Webshop relaunch", "Customer portal", "Support",
         "April", "August", "September", "November",
-        "Line up", "Line down", "Page up", "Page down", "Position", "<MM/dd/yyyy>"]; // what Avalonia says itself
+        "Line up", "Line down", "Page up", "Page down", "Position"]; // what Avalonia says itself
 
     [Fact]
     public void Dates_and_numbers_are_written_as_in_Austria()
@@ -47,6 +47,30 @@ public sealed class GermanTests
         Assert.Equal("Fronleichnam", Goals.Default.HolidayOn(new(2027, 5, 27))?.Name);
         Assert.Equal(["Burgenland", "Kärnten", "Niederösterreich", "Oberösterreich", "Salzburg", "Steiermark", "Tirol", "Vorarlberg", "Wien"], Holidays.States.Select(s => s.Name));
     }
+
+    [Fact]
+    public Task A_date_can_be_typed_the_German_way() => WindowTests.Session.Dispatch(() =>
+    {
+        try
+        {
+            Texts.Use(Language.German);
+            var field = Look.DateField("Date", new(2027, 1, 14));
+            var w = new Window { Content = field };
+            w.Show();
+            WindowTests.Settle();
+            Assert.Equal("14.1.2027", field.Text);
+            foreach (var (typed, day) in new[] { ("3.2.2027", 3), ("04.02.2027", 4) })
+            {
+                field.Text = typed;
+                Assert.Equal(new DateTime(2027, 2, day), field.SelectedDate);
+            }
+            w.Close();
+        }
+        finally
+        {
+            Texts.Use(Language.English);
+        }
+    }, CancellationToken.None);
 
     /// <summary>Goes through the whole app in both languages. A text that comes out the same was forgotten.</summary>
     [Fact]

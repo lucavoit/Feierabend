@@ -28,7 +28,7 @@ internal sealed class ImportWindow : Window
         Closed += (_, _) => { _closed.Cancel(); http.Dispose(); };
 
         var token = new TextBox { Name = "TogglToken", PasswordChar = '•', PlaceholderText = T("API token", "API-Token") }.Say(T("Toggl API token", "API-Token von Toggl"));
-        var from = new CalendarDatePicker { Name = "TogglFrom", SelectedDate = new DateTime(tracker.Today.Year, 1, 1), HorizontalAlignment = HorizontalAlignment.Left };
+        var from = Look.DateField("TogglFrom", new(tracker.Today.Year, 1, 1));
         var status = Look.Label("");
         status.Name = "TogglStatus";
         status.IsVisible = false;
