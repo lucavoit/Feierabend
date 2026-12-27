@@ -57,4 +57,6 @@ Check 'the program is gone' (-not (Test-Path $exe))
 Check 'Windows no longer starts it' (-not (Get-Item $run).GetValue('Feierabend'))
 Check 'it is no longer listed' (-not (Entry))
 Check 'the times are still there' (Test-Path $data)
-Check 'no errors were logged' (-not (Test-Path "$env:LOCALAPPDATA\Feierabend\error.log"))
+$log = "$env:LOCALAPPDATA\Feierabend\error.log"
+if (Test-Path $log) { Get-Content $log | Write-Host }
+Check 'no errors were logged' (-not (Test-Path $log))

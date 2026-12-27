@@ -53,6 +53,7 @@ internal sealed class App : Application
         _deck.Start();
         _mini = new(_tracker, ShowWindow);
         _taskbar = new(_tracker, OpenMini);
+        _taskbar.AskedToClose += () => desktop.Shutdown();
         _iconOn = new(AssetLoader.Open(new("avares://Feierabend/Assets/tray-on.png")));
         _iconOff = new(AssetLoader.Open(new("avares://Feierabend/Assets/tray-off.png")));
 
