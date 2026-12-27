@@ -10,19 +10,37 @@
 A small work time tracker for Windows. *Feierabend* is the German word for the moment work is over
 for the day.
 
-> **Status: in planning.** There is nothing to install yet. The guide below shows how it is meant to
-> work and will be updated with the first version.
+> **Status: first test version.** Tracking works. The hour balance and the export are still being
+> built, and there is no installer yet.
 
 ## How to use it
+
+Feierabend lives next to the clock in the taskbar. Click its icon to open the small timer, or
+right-click it for the menu.
 
 1. **Clock in** when you start, and **clock out** when you leave.
 2. **Take a break** with one click. The project you were working on continues afterwards.
 3. **Pick a project** while you work. Time without a project counts as *General*.
-4. **Check your balance** to see how many hours you are ahead or behind.
-5. **Export** your days when you need them somewhere else.
+4. **Set your goals** in the settings, one per weekday if you like. The app then shows when it is time
+   for Feierabend, including the break you still have to take.
 
-Forgot something? Every time can be corrected later.
+Forgot something? Open the week and draw it in: drag on a free spot to add time, drag a block to move
+it, drag its edge to change its length, and click it to edit it. `Ctrl+Z` takes back the last change.
+
+The pin in the small timer keeps it open on top of other windows.
 
 ## Your data
 
-Everything is stored on your own computer. There is no account.
+Everything is stored on your own computer, with a backup copy per day. There is no account.
+
+## Build it yourself
+
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download).
+
+```
+dotnet run --project src/Feierabend
+dotnet test --solution Feierabend.slnx
+```
+
+It is written in C# with [Avalonia](https://avaloniaui.net) and keeps its data in SQLite. The fonts
+Figtree and Sora are included under the SIL Open Font License.

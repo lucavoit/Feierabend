@@ -1,0 +1,68 @@
+using System.IO.Pipes;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Threading;
+
+namespace Feierabend;
+
+internal static class Program
+{
+    /// <summary>Started with Windows: only the tray icon, no window.</summary>
+    public const string TrayOnly = "--tray";
+    private const string PipeName = "Feierabend.Show";
+
+    /// <summary>FEIERABEND_DATA points the app at another folder, for trying things out.</summary>
+    public static string DataFolder { get; } = Environment.GetEnvironmentVariable("FEIERABEND_DATA") is { Length: > 0 } folder
+        ? folder : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Feierabend");
+
+    [STAThread]
+    public static int Main(string[] args)
+    {
+        using var single = new Mutex(true, @"Local\Feierabend", out var first);
+        if (!first)
+        {
+            ShowRunningApp();
+            return 0;
+        }
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Log(e.ExceptionObject);
+        return AppBuilder.Configure<App>().UsePlatformDetect().StartWithClassicDesktopLifetime(args, ShutdownMode.OnExplicitShutdown);
+    }
+
+    private static void Log(object error)
+    {
+        Directory.CreateDirectory(DataFolder);
+        File.AppendAllText(Path.Combine(DataFolder, "error.log"), $"{DateTime.Now:s} {error}\n");
+    }
+
+    /// <summary>The app runs once per user. Starting it again opens the window of the one that runs.</summary>
+    private static void ShowRunningApp()
+    {
+        try
+        {
+            using var pipe = new NamedPipeClientStream(".", PipeName, PipeDirection.Out, PipeOptions.CurrentUserOnly);
+            pipe.Connect(2000);
+        }
+        catch (Exception e) when (e is TimeoutException or IOException or UnauthorizedAccessException)
+        {
+            Log(e);
+        }
+    }
+
+    public static async Task ListenForSecondStart(Action show)
+    {
+        while (true)
+        {
+            try
+            {
+                using var pipe = new NamedPipeServerStream(PipeName, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+                await pipe.WaitForConnectionAsync().ConfigureAwait(false);
+                Dispatcher.UIThread.Post(show);
+            }
+            catch (IOException e)
+            {
+                Log(e);
+                await Task.Delay(5000).ConfigureAwait(false);
+            }
+        }
+    }
+}
