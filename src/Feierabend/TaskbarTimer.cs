@@ -24,7 +24,10 @@ internal sealed class TaskbarTimer : Window
     private readonly Native.EventHandler _raise; // Windows keeps calling it, so it must not be collected
     private TextBlock? _elapsed, _seconds;
     private int _minute = -1;
-    private bool _short;
+    private bool _short, _closed;
+
+    /// <summary>Only another program asks this window to close, such as the installer before an update.</summary>
+    public event Action? AskedToClose;
 
     public TaskbarTimer(Tracker tracker, Action click)
     {
@@ -47,6 +50,14 @@ internal sealed class TaskbarTimer : Window
             Place();
             DispatcherTimer.RunOnce(Place, TimeSpan.FromMilliseconds(150)); // the taskbar comes to the front a moment later
         };
+        Closing += (_, e) =>
+        {
+            if (e.CloseReason != WindowCloseReason.WindowClosing || AskedToClose is not { } quit)
+                return;
+            e.Cancel = true;
+            Dispatcher.UIThread.Post(quit);
+        };
+        Closed += (_, _) => _closed = true;
         _windows = OperatingSystem.IsWindows() && TryGetPlatformHandle()?.HandleDescriptor == "HWND";
         if (!_windows)
             return;
@@ -157,7 +168,7 @@ internal sealed class TaskbarTimer : Window
     /// <summary>Shows the timer in its place, or hides it when there is none.</summary>
     private void Place()
     {
-        if (!_windows)
+        if (!_windows || _closed)
             return;
         if (!_tracker.TaskbarOn || Room() is not { } room)
         {
