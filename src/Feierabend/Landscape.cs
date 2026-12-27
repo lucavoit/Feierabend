@@ -9,9 +9,10 @@ namespace Feierabend;
 
 /// <summary>
 /// The day as a landscape. The sun travels from clocking in to Feierabend and sets when the day is done.
-/// Drawn on a grid of 1000 × 300 that is anchored at the right, so the text on the left has a calm background.
+/// Drawn on a grid of 1000 × 300 that is anchored at the right. The left side is darkened, so that the text there is easy to read.
+/// Without a tracker it shows one moment, for the first start.
 /// </summary>
-internal sealed class Landscape(Tracker tracker) : Control
+internal sealed class Landscape(Tracker? tracker, double moment = 0) : Control
 {
     private const double W = 1000, H = 300, TextWidth = 450;
 
@@ -35,7 +36,8 @@ internal sealed class Landscape(Tracker tracker) : Control
         Houses = Geometry.Parse("M700,274V240L728,220L756,240V274ZM770,272V222L779,186L788,222V272ZM786,272V246L806,232L826,246V272Z"),
         Windows = Geometry.Parse("M711,246h10v12h-10ZM734,246h10v12h-10ZM800,252h9v10h-9ZM776,228h6v9h-6Z"),
         Moon = Geometry.Parse("M850,40a34,34 0 1 0 30,50a27,27 0 1 1 -30,-50Z"),
-        Clouds = Geometry.Parse("M545,96q4,-20 24,-18q10,-18 30,-8q20,-4 22,14q16,2 14,12ZM812,60q4,-14 18,-12q10,-14 26,-4q16,0 16,16Z");
+        LeftCloud = Geometry.Parse("M545,96q4,-20 24,-18q10,-18 30,-8q20,-4 22,14q16,2 14,12Z"),
+        RightCloud = Geometry.Parse("M812,60q4,-14 18,-12q10,-14 26,-4q16,0 16,16Z");
 
     /// <summary>0 before clocking in, 1 at Feierabend, more once the day is done.</summary>
     public static double Progress(Tracker t) => t.Status switch
@@ -61,7 +63,7 @@ internal sealed class Landscape(Tracker tracker) : Control
 
     public override void Render(DrawingContext g)
     {
-        var at = Progress(tracker);
+        var at = tracker is null ? moment : Progress(tracker);
         var (c, sun, night) = (Tones(at), Math.Min(at, 1), at > 1);
         var size = Bounds.Size;
         g.FillRectangle(new ImmutableSolidColorBrush(c[0]), new(size));
@@ -70,7 +72,7 @@ internal sealed class Landscape(Tracker tracker) : Control
         using var move = g.PushTransform(Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(size.Width - W * scale, size.Height - H * scale));
         // In a narrow window the sun rises further right, so its path doesn't cross the text.
         var rise = Math.Clamp((TextWidth - size.Width) / scale + W, 541, 860);
-        var (middle, across, up) = ((rise + 955) / 2, (955 - rise) / 2, Math.Min(168, (955 - rise) * .7));
+        var (middle, across, up) = ((rise + 955) / 2, (955 - rise) / 2, Math.Min(Math.Min(168, (955 - rise) * .7), size.Height / scale - 64 - 54));
         IBrush B(Color color, double opacity = 1) => new ImmutableSolidColorBrush(color, opacity);
 
         g.FillRectangle(new ImmutableLinearGradientBrush([new(.34 + (rise - 541) / W, c[0]), new(1, c[1])], 1, null, null, GradientSpreadMethod.Pad, new(0, 0, RelativeUnit.Relative), new(1, 0, RelativeUnit.Relative)), new(0, 0, W, H));
@@ -91,16 +93,18 @@ internal sealed class Landscape(Tracker tracker) : Control
             g.DrawEllipse(B(Mix(Color.Parse("#FFD23F"), Color.Parse("#FF9D2E"), sun)), null, p, 31, 31);
         }
         if (sun < .75)
-            g.DrawGeometry(B(Colors.White, .75), null, Clouds);
+            foreach (var cloud in rise > 541 ? [RightCloud] : new[] { LeftCloud, RightCloud }) // none behind the text
+                g.DrawGeometry(B(Colors.White, .75), null, cloud);
         g.DrawGeometry(B(c[2]), null, Far);
         g.DrawGeometry(B(Colors.White, night ? .25 : .8), null, Snow);
         g.DrawGeometry(B(c[3]), null, Hills);
-        if (rise > 541)
-            g.FillRectangle(new ImmutableLinearGradientBrush([new(0, new Color(235, c[0].R, c[0].G, c[0].B)), new(.75, new Color(215, c[0].R, c[0].G, c[0].B)), new(1, new Color(0, c[0].R, c[0].G, c[0].B))], 1, null, null, GradientSpreadMethod.Pad, new(0, 0, RelativeUnit.Relative), new(1, 0, RelativeUnit.Relative)), new(0, 0, rise, H));
+        var dark = Mix(c[0], Color.Parse("#081C26"), .62);
+        Color Shade(byte alpha) => new(alpha, dark.R, dark.G, dark.B);
+        g.FillRectangle(new ImmutableLinearGradientBrush([new(0, Shade(235)), new(.72, Shade(205)), new(1, Shade(0))], 1, null, null, GradientSpreadMethod.Pad, new(0, 0, RelativeUnit.Relative), new(1, 0, RelativeUnit.Relative)), new(0, 0, rise, H));
         foreach (var front in new[] { Trees, Ground, Houses })
             g.DrawGeometry(B(c[4]), null, front);
         g.DrawGeometry(B(at > .88 ? Color.Parse("#FFD36B") : Mix(c[4], Colors.White, .18)), null, Windows);
-        if (tracker.Status == Status.NotIn)
+        if (tracker is null || tracker.Status == Status.NotIn)
             return;
         var day = tracker[tracker.Today];
         foreach (var (minute, x) in new[] { (day.Came!.Value, rise), (day.Left ?? tracker.Feierabend, 955) })

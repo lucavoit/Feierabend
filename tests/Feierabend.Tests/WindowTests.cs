@@ -72,16 +72,25 @@ public sealed class WindowTests
 
     private static void Click(Button b)
     {
+        if (b is Avalonia.Controls.Primitives.ToggleButton toggle)
+            toggle.IsChecked = !toggle.IsChecked;
         b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Settle();
     }
 
     private static MainWindow Open(TestTracker t, string page)
     {
+        var w = OpenWindow(t);
+        w.Go(page);
+        Settle();
+        return w;
+    }
+
+    private static MainWindow OpenWindow(TestTracker t)
+    {
         var exporter = new Exporter(t.Tracker, t.Store);
         var w = new MainWindow(t.Tracker, exporter, new ApiServer(t.Tracker, exporter, t.Store, f => Task.FromResult(f())), new(t.Tracker, t.Store, work => Dispatcher.UIThread.Post(work), () => { }, port: 1));
         w.Show();
-        w.Go(page);
         Settle();
         return w;
     }
@@ -565,6 +574,107 @@ public sealed class WindowTests
         Find<CheckBox>(w, "Api").IsChecked = false;
         w.Close();
     });
+
+    private static void Type(Window w, string name, string text)
+    {
+        Find<TextBox>(w, name).Text = text;
+        Settle();
+    }
+
+    private static void Pick(Window w, string name) => Click(Find<Avalonia.Controls.Primitives.ToggleButton>(w, name));
+
+    [Fact]
+    public Task The_first_start_sets_everything_up() => Session.Dispatch(() =>
+    {
+        using var t = new TestTracker();
+        var w = OpenWindow(t);
+        string Text(string name) => Find<TextBlock>(w, name).Text!;
+        Shot(w, "setup-welcome");
+        Click(Find<Button>(w, "SetupStart"));
+
+        Assert.Equal("Feierabend at 16:12", Text("PreviewHome"));
+        Shot(w, "setup-hours");
+        Pick(w, "OwnPerDay");
+        Type(w, "Own0", "8:45");
+        Assert.Equal("Feierabend at 17:15", Text("PreviewHome"));
+        Type(w, "Own4", "5,5");
+        Type(w, "Own1", "nonsense");
+        Find<ComboBox>(w, "SetupState").SelectedIndex = 8;
+        Shot(w, "setup-hours-per-day");
+        Click(Find<Button>(w, "SetupNext"));
+
+        Pick(w, "BalancePlus");
+        Type(w, "SetupBalance", "12:30");
+        Assert.Equal("+12:30", Text("PreviewBalance"));
+        Type(w, "SetupVacation", "14");
+        Shot(w, "setup-numbers");
+        Click(Find<Button>(w, "SetupBack"));
+        Assert.Equal("8:45", Find<TextBox>(w, "Own0").Text);
+        Click(Find<Button>(w, "SetupNext"));
+        Assert.Equal("12:30", Find<TextBox>(w, "SetupBalance").Text);
+        Click(Find<Button>(w, "SetupNext"));
+
+        Type(w, "SetupName0", "Webshop");
+        Type(w, "SetupCode0", "4711");
+        Type(w, "SetupName1", "Customer portal");
+        Click(Find<Button>(w, "SetupAdd"));
+        Type(w, "SetupName2", "Wrong one");
+        Click(Find<Button>(w, "SetupRemove2"));
+        Shot(w, "setup-projects");
+        Click(Find<Button>(w, "SetupNext"));
+
+        Assert.Equal(("+12:30", "14 days left", "Webshop, Customer portal"), (Text("SummaryBalance"), Text("SummaryVacation"), Text("SummaryProjects")));
+        Shot(w, "setup-summary");
+        Assert.Single(t.Tracker.Projects);
+        // Leaves the registry of the computer that runs this test as it is
+        Find<CheckBox>(w, "SetupAutostart").IsChecked = Autostart.On;
+        Click(Find<Button>(w, "SetupClockIn"));
+
+        Assert.Equal("Feierabend at 16:12", Text("Headline")); // Thursday
+        Assert.Equal((Status.Working, 525, 330, "vienna"), (t.Tracker.Status, t.Tracker.Goals.OwnFor(0), t.Tracker.Goals.OwnFor(4), t.Tracker.Goals.State));
+        Assert.Equal((750, 14m), (t.Tracker.StartingPoint.Balance, t.Tracker.Vacation.Available));
+        Shot(w, "setup-done");
+        w.Close();
+        w = OpenWindow(t);
+        Find<Button>(w, "NavToday");
+        w.Close();
+    }, CancellationToken.None);
+
+    [Fact]
+    public Task The_first_start_shares_the_week_among_the_days_worked() => Session.Dispatch(() =>
+    {
+        using var t = new TestTracker();
+        var w = OpenWindow(t);
+        Click(Find<Button>(w, "SetupStart"));
+        foreach (var day in new[] { 1, 3, 4 })
+            Pick(w, "SetupDay" + day);
+        Type(w, "SetupWeek", "16");
+        Assert.Equal("hours a week, that is 8 h a day", Find<TextBlock>(w, "SetupPerDay").Text);
+        Pick(w, "StandardPerDay");
+        Type(w, "Standard2", "6");
+        Assert.Equal("14 h a week", Find<TextBlock>(w, "SetupPerDay").Text);
+        Shot(w, "setup-two-days");
+        Pick(w, "SetupDay0");
+        Pick(w, "SetupDay2"); // the last day stays
+        Assert.True(Find<Avalonia.Controls.Primitives.ToggleButton>(w, "SetupDay2").IsChecked);
+        w.Close();
+    }, CancellationToken.None);
+
+    [Fact]
+    public Task The_first_start_can_be_skipped_and_repeated() => Session.Dispatch(() =>
+    {
+        using var t = new TestTracker();
+        var w = OpenWindow(t);
+        Click(Find<Button>(w, "SetupSkip"));
+        Find<CheckBox>(w, "SetupAutostart").IsChecked = Autostart.On;
+        Click(Find<Button>(w, "SetupOpen"));
+        Assert.Equal((Status.NotIn, false), (t.Tracker.Status, t.Tracker.NeedsSetup));
+        w.Go("Settings");
+        Section(w, "App");
+        Click(Find<Button>(w, "SetUpAgain"));
+        Find<Button>(w, "SetupStart");
+        w.Close();
+    }, CancellationToken.None);
 
     private sealed class NoToggl : HttpMessageHandler
     {

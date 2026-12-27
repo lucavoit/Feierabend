@@ -1,0 +1,461 @@
+using System.Globalization;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+using Feierabend.Core;
+using static Feierabend.Core.TimeText;
+
+namespace Feierabend;
+
+/// <summary>
+/// The first start: a welcome, three questions and a summary. The sun moves on with each of them, and next to the questions
+/// you see what the answers do. It fills the whole window and saves everything at the end.
+/// </summary>
+internal sealed class SetupView : UserControl
+{
+    private const int Welcome = 0, Hours = 1, Numbers = 2, Projects = 3, Summary = 4;
+    /// <summary>Where the sun is at each step, see <see cref="Landscape"/>.</summary>
+    private static readonly double[] Sun = [.05, .3, .42, .75, .91];
+
+    private readonly Tracker _tracker;
+    private readonly Setup _setup;
+    private readonly Action _done;
+    private readonly ContentControl _preview = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
+    private int _step;
+    /// <summary>1 for overtime, -1 for missing hours, 0 for a start at zero.</summary>
+    private int _sign;
+    private bool _differs, _ownDiffers;
+    private bool _autostart;
+
+    public SetupView(Tracker tracker, Action done)
+    {
+        (_tracker, _done) = (tracker, done);
+        // The first time it is suggested, later it shows what is set.
+        _autostart = tracker.NeedsSetup || Autostart.On;
+        _setup = new(tracker);
+        tracker.BeginSetup();
+        _sign = Math.Sign(_setup.Balance);
+        ReadHours();
+        KeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Enter || e.Source is not TextBox || _step is Welcome or Summary)
+                return;
+            e.Handled = true;
+            Show(_step + 1);
+        };
+        Show(Welcome);
+    }
+
+    private void Show(int step)
+    {
+        _step = step;
+        Build();
+    }
+
+    /// <summary>Builds the step anew after a choice that changes which fields there are.</summary>
+    private void Build(string? focus = null)
+    {
+        Content = _step switch
+        {
+            Welcome => WelcomePage(),
+            Hours => Question("How much do you work?", "Your standard hours. Your balance is measured against them.", HoursFields(), "If you start at " + Clock(_tracker.Preferences.UsualStart)),
+            Numbers => Question("Where do you stand today?", "Take both numbers from your old list. Not at hand? Add them later in the settings.", NumberFields(), "You see this on every page"),
+            Projects => Question("What do you work on?", "Give each project a name you recognise and the cost centre it is booked on.", ProjectFields(), "One click starts a project"),
+            _ => SummaryPage(),
+        };
+        Preview();
+        if (focus is not null)
+            Dispatcher.UIThread.Post(() => (TopLevel.GetTopLevel(this) as Window)?.Restore(focus), DispatcherPriority.Input);
+    }
+
+    private void Preview() => _preview.Content = _step switch
+    {
+        Hours => HoursPreview(),
+        Numbers => NumbersPreview(),
+        Projects => ProjectsPreview(),
+        _ => null,
+    };
+
+    // The frame
+
+    private Panel WelcomePage()
+    {
+        var start = OnPicture("SetupStart", "Let’s go", () => Show(Hours), true);
+        var texts = Look.Stack(12,
+            Look.Heading("Know when it’s time to go home", 42, "White"),
+            Look.Label("Three short questions, about a minute. You can change every answer later in the settings.", 18, FontWeight.Medium, "White"),
+            Look.Side(start, OnPicture("SetupSkip", "Skip, use the usual values", () => Show(Summary), false)));
+        texts.Children[^1].Margin = new(0, 14, 0, 0);
+        (texts.Width, texts.HorizontalAlignment, texts.VerticalAlignment, texts.Margin) = (400, HorizontalAlignment.Left, VerticalAlignment.Center, new(44, 0, 0, 120));
+        return new() { Children = { new Landscape(null, Sun[Welcome]), texts } };
+    }
+
+    private static Button OnPicture(string name, string text, Action click, bool main)
+    {
+        var button = Look.Button(name, text, click, main);
+        if (!main)
+            Look.Fill(button, Look.White, Look.Night);
+        (button.MinHeight, button.CornerRadius, button.Padding) = (44, new(12), new(20, 6));
+        return button;
+    }
+
+    private Grid Question(string title, string text, Control fields, string caption)
+    {
+        (_preview.Parent as Panel)?.Children.Remove(_preview);
+        var aside = Look.Stack(8, Look.Label(caption, 14, color: "Dim"), _preview);
+        Grid.SetColumn(aside, 1);
+        var next = Look.Button("SetupNext", "Next", () => Show(_step + 1), true);
+        return Frame($"Question {_step} of 3", title, text, new Grid { ColumnDefinitions = new("*,310"), ColumnSpacing = 44, Children = { fields, aside } }, next);
+    }
+
+    private Grid Frame(string? small, string title, string text, Control body, params Control[] buttons)
+    {
+        var texts = Look.Stack(5, Look.Heading(title, 32, "White"), Look.Label(text, 16, FontWeight.Medium, "White"));
+        if (small is not null)
+            texts.Children.Insert(0, Look.Label(small, 15, FontWeight.Medium, "White"));
+        texts.Children[^2].Name = "SetupTitle";
+        (texts.Width, texts.HorizontalAlignment, texts.Margin) = (430, HorizontalAlignment.Left, new(36, 26, 0, 30));
+        var top = new Panel { MinHeight = 236, Children = { new Landscape(null, Sun[_step]), texts } };
+
+        body.Margin = new(36, 24);
+        var scroll = new ScrollViewer { Content = body };
+        Grid.SetRow(scroll, 1);
+
+        var back = Look.Button("SetupBack", "Back", () => Show(_step == Summary ? Projects : _step - 1));
+        back.HorizontalAlignment = HorizontalAlignment.Left;
+        var right = Look.Side(buttons);
+        Grid.SetColumn(right, 1);
+        foreach (var b in buttons.Append(back))
+            (b.MinHeight, b.MinWidth) = (42, 96);
+        var foot = new Border { BorderThickness = new(0, 1, 0, 0), Padding = new(36, 14), Child = new Grid { ColumnDefinitions = new("*,Auto"), Children = { back, right } } }.Paint(Border.BorderBrushProperty, "Line");
+        Grid.SetRow(foot, 2);
+        return new() { RowDefinitions = new("Auto,*,Auto"), Children = { top, scroll, foot } };
+    }
+
+    private static StackPanel Field(string title, params Control?[] parts) => Look.Stack(8, [Look.Label(title, 16, FontWeight.Bold), .. parts.OfType<Control>()]);
+
+    private static TextBlock Hint(string text) => Look.Label(text, 14, color: "Dim");
+
+    /// <summary>One of a few answers that exclude each other.</summary>
+    private static ToggleButton Choice(string name, string text, bool on, Action click)
+    {
+        var button = new ToggleButton { Name = name, Content = text, IsChecked = on, MinHeight = 38, Padding = new(14, 6), FontWeight = FontWeight.SemiBold, VerticalContentAlignment = VerticalAlignment.Center };
+        button.IsCheckedChanged += (_, _) => click(); // screen readers switch it without a click
+        return button;
+    }
+
+    /// <summary>Takes over what is typed right away, as long as it can be read. When you leave, something unreadable goes back.</summary>
+    private TextBox Box(string name, string value, string label, Func<string, bool> take, double width = 96, string? hint = null)
+    {
+        var box = new TextBox { Name = name, Text = value, MinWidth = 0, Width = width, MaxLength = 8, PlaceholderText = hint }.Say(label);
+        var good = value;
+        box.TextChanged += (_, _) =>
+        {
+            if (box.Text == good || !take(box.Text ?? ""))
+                return;
+            good = box.Text;
+            Preview();
+        };
+        box.LostFocus += (_, _) => box.Text = good;
+        return box;
+    }
+
+    private static string Text(decimal number) => number.ToString("0.##", CultureInfo.InvariantCulture);
+    private static StackPanel Unit(Control field, Control text) => new() { Orientation = Orientation.Horizontal, Spacing = 10, Children = { field, text } };
+
+    // Hours
+
+    private static readonly string[] Names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+    /// <summary>Minutes from Monday on, also for days that are not worked, in case they are switched on.</summary>
+    private int[] _standard = [], _own = [];
+
+    private void ReadHours()
+    {
+        var days = _setup.Weekdays;
+        _standard = [.. _setup.Goals.Contract.Select(m => m > 0 ? m : _setup.Goals.Contract[days[0]])];
+        _own = [.. Enumerable.Range(0, 7).Select(d => days.Contains(d) ? _setup.Goals.OwnFor(d) : _standard[d])];
+        _differs = days.Select(d => _standard[d]).Distinct().Count() > 1;
+        _ownDiffers = days.Any(d => _standard[d] != _own[d]);
+    }
+
+    /// <summary>Hands the hours over. A day that isn't worked has none.</summary>
+    private void TakeHours(IEnumerable<int> days) => _setup.SetHours([.. _standard.Select((m, d) => days.Contains(d) ? m : 0)], _ownDiffers ? _own : _standard);
+
+    private StackPanel HoursFields()
+    {
+        var days = _setup.Weekdays;
+        var chips = new WrapPanel { ItemSpacing = 6, LineSpacing = 6 }.With(Names.Select((name, i) => Choice("SetupDay" + i, name[..3], days.Contains(i), () =>
+        {
+            int[] next = [.. Enumerable.Range(0, 7).Where(d => days.Contains(d) != (d == i))];
+            if (next.Length > 0)
+            {
+                // The hours of the week stay and are shared by the new number of days.
+                if (!_differs)
+                    Share(days.Sum(d => _standard[d]), next.Length);
+                TakeHours(next);
+            }
+            Build("SetupDay" + i);
+        }).Say(name)));
+
+        var perDay = Look.Label("");
+        perDay.Name = "SetupPerDay";
+        void Describe()
+        {
+            var worked = _setup.Weekdays;
+            perDay.Text = _differs ? $"{Long(worked.Sum(d => _standard[d]))} a week" : $"hours a week, that is {Long(_standard[worked[0]])} a day";
+        }
+        Describe();
+        var week = Box("SetupWeek", Text(days.Sum(d => _standard[d]) / 60m), "Hours per week", t =>
+        {
+            if (ParseBalance(t) is not { } minutes || minutes <= 0 || minutes > days.Count * 24 * 60)
+                return false;
+            Share(minutes, days.Count);
+            TakeHours(_setup.Weekdays);
+            Describe();
+            return true;
+        });
+
+        var state = Holidays.States.FirstOrDefault(s => s.Id == _setup.Goals.State);
+        var states = new ComboBox { Name = "SetupState", ItemsSource = new[] { "Choose your state" }.Concat(Holidays.States.Select(s => s.Name)).ToList(), SelectedIndex = state is null ? 0 : Holidays.States.ToList().IndexOf(state) + 1, MinWidth = 200, MinHeight = 38 }.Say("Your state");
+        states.SelectionChanged += (_, _) =>
+        {
+            _setup.Goals = _setup.Goals.WithState(states.SelectedIndex > 0 ? Holidays.States[states.SelectedIndex - 1] : null);
+            Build("SetupState");
+        };
+        var own = Holidays.All.Where(h => state?.Days.Contains(h.Id) == true).Select(h =>
+        {
+            var box = new CheckBox { Name = "SetupHoliday_" + h.Id, Content = $"My employer also gives {h.Name}, {h.Next(_tracker.Today).ToString("d MMMM", CultureInfo.InvariantCulture)}", IsChecked = _setup.Goals.Free.Contains(h.Id) };
+            box.IsCheckedChanged += (_, _) => _setup.Goals = _setup.Goals.WithHoliday(h.Id, box.IsChecked == true);
+            return box;
+        });
+
+        return Look.Stack(24,
+            Field("Which days do you work?", chips),
+            Field("How many hours?",
+                Look.Side(Choice("StandardSame", "The same every day", !_differs, () => { if (_differs) { _differs = false; Share(days.Sum(d => _standard[d]), days.Count); TakeHours(_setup.Weekdays); } Build("SetupWeek"); }),
+                    Choice("StandardPerDay", "Different per day", _differs, () => { _differs = true; Build("Standard" + days[0]); })),
+                _differs ? PerDay("Standard", _standard, Describe) : null,
+                _differs ? perDay : Unit(week, perDay)),
+            Field("When do you want to go home?",
+                Look.Side(Choice("OwnSame", "After my standard hours", !_ownDiffers, () => { _ownDiffers = false; TakeHours(_setup.Weekdays); Build("OwnSame"); }),
+                    Choice("OwnPerDay", "Different per day", _ownDiffers, () => { if (!_ownDiffers) _own = [.. _standard]; _ownDiffers = true; TakeHours(_setup.Weekdays); Build("Own" + days[0]); })),
+                _ownDiffers ? PerDay("Own", _own, () => { }) : null),
+            Field("Public holidays", Hint("The 13 public holidays of Austria are free."), states).With(own));
+    }
+
+    /// <summary>The same share for every day, also for those that are not worked now.</summary>
+    private void Share(int week, int days) => Array.Fill(_standard, (int)Math.Round((double)week / days, MidpointRounding.AwayFromZero));
+
+    /// <summary>A field for each workday.</summary>
+    private UniformGrid PerDay(string name, int[] minutes, Action changed) => new UniformGrid { Columns = Math.Max(5, _setup.Weekdays.Count), ColumnSpacing = 8, HorizontalAlignment = HorizontalAlignment.Left }.With(_setup.Weekdays.Select(d =>
+        (Control)Look.Stack(3, Look.Label(Names[d][..3], 14, color: "Dim"), Box(name + d, Duration(minutes[d]), $"{(name == "Own" ? "Your goal" : "Standard hours")} on {Names[d]}", t =>
+        {
+            if (ParseHours(t) is not { } m || (m == 0 && name == "Standard"))
+                return false;
+            minutes[d] = m;
+            TakeHours(_setup.Weekdays);
+            changed();
+            return true;
+        }, 76))));
+
+    private StackPanel HoursPreview()
+    {
+        var goals = _setup.Goals;
+        var days = _setup.Weekdays;
+        var most = Math.Max(1, days.Max(goals.OwnFor));
+        var bars = new UniformGrid { Rows = 1, ColumnSpacing = 7, Height = 176 }.With(days.Select(d =>
+        {
+            var goal = goals.OwnFor(d);
+            var home = Look.Label(Words.Moment(goals.ReachedAt(goal, 0, 0, _tracker.Preferences.UsualStart)), 14, FontWeight.Bold);
+            var name = Look.Label(Names[d][..3], 14, color: "Dim");
+            home.HorizontalAlignment = name.HorizontalAlignment = HorizontalAlignment.Center;
+            var column = Look.Stack(4, home, new Border { Height = Math.Max(4, 118.0 * goal / most), CornerRadius = new(8, 8, 3, 3), Background = Look.Sun }, name);
+            column.VerticalAlignment = VerticalAlignment.Bottom;
+            return (Control)column;
+        }));
+        var first = Look.Heading("Feierabend at " + Words.Moment(goals.ReachedAt(goals.OwnFor(days[0]), 0, 0, _tracker.Preferences.UsualStart)), 22);
+        first.Name = "PreviewHome";
+        var pause = days.Any(d => goals.MissingBreak(goals.OwnFor(d), 0) > 0) ? $"With {Long(goals.Break)} of break on days with more than {Long(goals.BreakAfter)}." : "Without a break. You need one on days with more than " + Long(goals.BreakAfter) + ".";
+        return Look.Stack(10,
+            new Border { CornerRadius = new(16), Padding = new(18, 16), Child = Look.Stack(14, Look.Stack(0, Look.Label("On a " + Names[days[0]], 14, color: "Dim"), first), bars) }.Paint(Border.BackgroundProperty, "Side"),
+            Hint(pause));
+    }
+
+    // Balance and vacation
+
+    private StackPanel NumberFields()
+    {
+        void Pick(int sign)
+        {
+            _sign = sign;
+            _setup.Balance = sign * Math.Abs(_setup.Balance);
+            Build(sign == 0 ? "Balance0" : "SetupBalance");
+        }
+        var amount = _sign == 0 ? null : Unit(
+            Box("SetupBalance", _setup.Balance == 0 ? "" : Duration(_setup.Balance), "Hours", t =>
+            {
+                var minutes = t.Trim().Length == 0 ? 0 : ParseBalance(t);
+                if (minutes is not >= 0)
+                    return false;
+                _setup.Balance = _sign * minutes.Value;
+                return true;
+            }, hint: "12:30"),
+            Look.Label(_sign > 0 ? "hours of overtime, up to yesterday" : "hours missing, up to yesterday"));
+        var left = Box("SetupVacation", Text(_setup.VacationLeft), "Vacation days left", t => DayCount(t) is { } d && Set(() => _setup.VacationLeft = d));
+        var year = Box("SetupPerYear", Text(_setup.VacationPerYear), "Vacation days per year", t => DayCount(t) is { } d && Set(() => _setup.VacationPerYear = d));
+        var month = CultureInfo.InvariantCulture.DateTimeFormat.GetMonthName(_tracker.VacationMonth);
+        var vacation = new Grid { ColumnDefinitions = new("*,*"), ColumnSpacing = 24, Children = { Field("Vacation days left", Unit(left, Look.Label("days")), Hint("With the days you have planned but not taken yet.")), Field($"New days every {month}", Unit(year, Look.Label("days"))) } };
+        Grid.SetColumn(vacation.Children[1], 1);
+        return Look.Stack(26,
+            Field("Your hour balance", Look.Side(Choice("Balance0", "Starts at zero", _sign == 0, () => Pick(0)), Choice("BalancePlus", "I have overtime", _sign > 0, () => Pick(1)), Choice("BalanceMinus", "I owe hours", _sign < 0, () => Pick(-1))), amount),
+            vacation);
+    }
+
+    private static decimal? DayCount(string text) => decimal.TryParse(text.Trim().Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var d) && d <= 400 ? d : null;
+
+    private static bool Set(Action change)
+    {
+        change();
+        return true;
+    }
+
+    private StackPanel NumbersPreview()
+    {
+        TextBlock Small(string text) => Look.Label(text, 14, color: "NavInk");
+        var bar = VacationBar.Of(new(_setup.VacationLeft, 0, Math.Max(0, _setup.VacationPerYear - _setup.VacationLeft)));
+        bar.Margin = new(0, 8, 0, 0);
+        var balance = Look.Heading(Signed(_setup.Balance), 28, "White");
+        balance.Name = "PreviewBalance";
+        var vacation = Small("Vacation available");
+        vacation.Margin = new(0, 12, 0, 0);
+        return Look.Stack(10,
+            new Border { CornerRadius = new(16), Padding = new(20, 18), Child = Look.Stack(2, Small("Balance now"), balance, vacation, Look.Heading(Words.Days(_setup.VacationLeft), 28, "White"), bar) }.Paint(Border.BackgroundProperty, "Nav"),
+            Hint("From today on, both are counted for you."));
+    }
+
+    // Projects
+
+    private StackPanel ProjectFields()
+    {
+        if (_setup.Projects.Count == 0)
+            _setup.Projects.AddRange([new(null, "", ""), new(null, "", "")]);
+        var rows = Look.Stack(8, Row(null, Look.Label("Project", 14, FontWeight.SemiBold), Look.Label("Cost centre", 14, FontWeight.SemiBold), null));
+        for (var i = 0; i < _setup.Projects.Count; i++)
+        {
+            var p = _setup.Projects[i];
+            var name = Free("SetupName" + i, p.Name, "Project name", 80, t => p.Name = t);
+            name.PlaceholderText = i == 0 ? "For example Webshop" : null;
+            // Projects that are in use are not deleted here. They can be archived on their page.
+            var remove = p.Id is not null ? null : Look.Button("SetupRemove" + i, "×", () => { _setup.Projects.Remove(p); Build("SetupAdd"); }).Say("Remove this project");
+            if (remove is not null)
+                (remove.Padding, remove.MinWidth) = (new(0), 38);
+            rows.Children.Add(Row(ColorOf(p), name, Free("SetupCode" + i, p.CostCentre, "Cost centre", 40, t => p.CostCentre = t), remove));
+        }
+        rows.Children.Add(Row(_tracker.Find(Project.General).Color, Look.Label("Everything without a project"), Free("SetupGeneral", _setup.General.CostCentre, "Cost centre for everything without a project", 40, t => _setup.General.CostCentre = t), null));
+        var add = Look.Button("SetupAdd", "Add another project", () => { _setup.Projects.Add(new(null, "", "")); Build("SetupName" + (_setup.Projects.Count - 1)); });
+        add.HorizontalAlignment = HorizontalAlignment.Left;
+        add.Margin = new(25, 0, 0, 0);
+        rows.Children.Add(add);
+
+        var toggl = Look.Button("SetupToggl", "Copy them from Toggl", async () =>
+        {
+            if (TopLevel.GetTopLevel(this) is not Window w)
+                return;
+            await new ImportWindow(_tracker).ShowDialog(w);
+            _setup.ReadProjects();
+            Build("SetupNext");
+        });
+        return Look.Stack(20, Look.Side(toggl, Hint("Your projects, and the times you tracked there")), rows);
+    }
+
+    private TextBox Free(string name, string value, string label, int length, Action<string> take)
+    {
+        var box = new TextBox { Name = name, Text = value, MaxLength = length, MinWidth = 0 }.Say(label);
+        box.TextChanged += (_, _) =>
+        {
+            take(box.Text ?? "");
+            Preview();
+        };
+        return box;
+    }
+
+    private static Grid Row(string? color, Control name, Control code, Control? remove)
+    {
+        var row = new Grid { ColumnDefinitions = new("13,*,130,38"), ColumnSpacing = 12 };
+        var parts = new[] { color is null ? null : Look.Dot(color), name, code, remove };
+        for (var i = 0; i < parts.Length; i++)
+            if (parts[i] is { } part)
+            {
+                Grid.SetColumn(part, i);
+                row.Children.Add(part);
+            }
+        return row;
+    }
+
+    /// <summary>The colour the project has or is going to get.</summary>
+    private string ColorOf(SetupProject p) => p.Id is { } id ? _tracker.Find(id).Color : _setup.ColorsOf(Look.Palette)[p];
+
+    private UniformGrid ProjectsPreview() => new UniformGrid { Columns = 2, ColumnSpacing = 10, RowSpacing = 10 }.With(_setup.NamedProjects.Prepend(_setup.General).Take(8).Select(p =>
+    {
+        var name = Look.Label(p.Name, 15, FontWeight.Bold, "White");
+        (name.MaxLines, name.TextTrimming) = (2, TextTrimming.CharacterEllipsis);
+        var code = Look.Label(string.IsNullOrWhiteSpace(p.CostCentre) ? "No cost centre yet" : "Cost centre " + p.CostCentre.Trim(), 13, color: "White");
+        (code.MaxLines, code.TextTrimming) = (1, TextTrimming.CharacterEllipsis);
+        var texts = Look.Stack(1, name, code);
+        texts.VerticalAlignment = VerticalAlignment.Bottom;
+        return (Control)new Border { Height = 88, CornerRadius = new(14), Padding = new(13, 10), Background = Look.Paint(ColorOf(p)), Child = texts };
+    }));
+
+    // Summary
+
+    private Grid SummaryPage()
+    {
+        var goals = _setup.Goals;
+        var named = _setup.NamedProjects.ToList();
+        var missing = named.Count(p => string.IsNullOrWhiteSpace(p.CostCentre));
+        var list = Look.Stack(0);
+        foreach (var (name, text, more, step) in new[]
+        {
+            ("Work", $"{Long(goals.ContractPerWeek)} a week, on {Words.Count(_setup.Weekdays.Count, "day")}", _ownDiffers ? $"Your goals: {Long(goals.OwnPerWeek)} a week" : "", Hours),
+            ("Holidays", Words.Count(goals.Free.Count, "day") + " a year", Holidays.States.FirstOrDefault(s => s.Id == goals.State)?.Name ?? "", Hours),
+            ("Balance", Signed(_setup.Balance), "", Numbers),
+            ("Vacation", Words.Days(_setup.VacationLeft) + " left", $"{Words.Days(_setup.VacationPerYear)} a year", Numbers),
+            ("Projects", named.Count == 0 ? "None yet, everything counts as General" : string.Join(", ", named.Take(4).Select(p => p.Name.Trim())) + (named.Count > 4 ? $" and {named.Count - 4} more" : ""), missing == 0 ? "" : $"{missing} without a cost centre", Projects),
+        })
+        {
+            var value = Look.Label(text, 17, FontWeight.Bold);
+            value.Name = "Summary" + name;
+            var texts = more.Length == 0 ? Look.Stack(0, value) : Look.Stack(0, value, Hint(more));
+            texts.VerticalAlignment = VerticalAlignment.Center;
+            var change = Look.Button("Change" + name, "Change", () => Show(step)).Say("Change " + name.ToLowerInvariant());
+            var line = new Grid { ColumnDefinitions = new("120,*,Auto"), ColumnSpacing = 12, MinHeight = 60, Children = { Look.Label(name, color: "Dim"), texts, change } };
+            Grid.SetColumn(texts, 1);
+            Grid.SetColumn(change, 2);
+            change.VerticalAlignment = VerticalAlignment.Center;
+            list.Children.Add(new Border { BorderThickness = new(0, 0, 0, 1), Child = line }.Paint(Border.BorderBrushProperty, "Line"));
+        }
+        var autostart = new CheckBox { Name = "SetupAutostart", Content = "Start with Windows, so the timer is there every morning", IsChecked = _autostart, IsVisible = Autostart.Available };
+        autostart.IsCheckedChanged += (_, _) => _autostart = autostart.IsChecked == true;
+        list.Children.Add(Look.Stack(4, autostart, Hint("While you work, your time runs in the taskbar next to the clock. Click it to switch projects or take a break.")));
+        list.Children[^1].Margin = new(0, 14, 0, 0);
+
+        var open = Look.Button("SetupOpen", _tracker.Status == Status.NotIn ? "Just open the app" : "Open the app", () => Finish(false), _tracker.Status != Status.NotIn);
+        return Frame(null, "All set", "This is how Feierabend counts for you.", list,
+            _tracker.Status == Status.NotIn ? [open, Look.Button("SetupClockIn", "Clock in now", () => Finish(true), true)] : [open]);
+    }
+
+    private void Finish(bool clockIn)
+    {
+        _setup.Apply(Look.Palette);
+        if (Autostart.Available && _autostart != Autostart.On)
+            Autostart.On = _autostart;
+        if (clockIn)
+            _tracker.ClockIn();
+        _done();
+    }
+}

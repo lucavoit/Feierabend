@@ -21,7 +21,7 @@ internal sealed class SettingsView : UserControl
     private readonly StackPanel _newContract = new() { Spacing = 8, IsVisible = false };
     private readonly Action _reset;
 
-    public SettingsView(Tracker tracker, ApiServer api, DeckLink deck, string section, Action<string> show)
+    public SettingsView(Tracker tracker, ApiServer api, DeckLink deck, Action setUp, string section, Action<string> show)
     {
         _tracker = tracker;
         _reset = () => show(section);
@@ -42,7 +42,7 @@ internal sealed class SettingsView : UserControl
             "Timer" => Timer(),
             "Calendar" => CalendarHours(),
             "Programs" => Programs(api, deck),
-            "App" => AppItself(),
+            "App" => AppItself(setUp),
             _ => WorkHours(),
         };
         // What is set right now, in one sentence
@@ -267,15 +267,18 @@ internal sealed class SettingsView : UserControl
 
     // App
 
-    private (string, Control[]) AppItself()
+    private (string, Control[]) AppItself(Action setUp)
     {
         var themes = new ComboBox { Name = "Theme", ItemsSource = new[] { "Like Windows", "Light", "Dark" }, SelectedIndex = (int)_tracker.Preferences.Theme, MinWidth = 150, MinHeight = 38 }.Say("Colours");
         themes.SelectionChanged += (_, _) => _tracker.SetPreferences(_tracker.Preferences with { Theme = (Theme)themes.SelectedIndex });
         var autostart = Check("Autostart", "Start with Windows", Autostart.On, on => Autostart.On = on);
         autostart.IsVisible = Autostart.Available;
+        var again = Look.Button("SetUpAgain", "Go through it again", setUp);
+        again.HorizontalAlignment = HorizontalAlignment.Left;
         return ($"Feierabend {typeof(Program).Assembly.GetName().Version?.ToString(3)}",
         [
             Setting("Colours", themes), autostart,
+            Title("First start"), Hint("Goes through hours, balance, vacation and projects once more. Nothing changes until the end."), again,
             Title("Your data"), Hint($"Your times and a backup copy for each of the last {Store.BackupsKept} days are in {Program.DataFolder}"),
         ]);
     }

@@ -275,4 +275,44 @@ foreach ($mode in 'light', 'dark') {
     $app.Kill(); $app.WaitForExit()
     Start-Sleep 1
 }
+
+# The first start, with an empty data folder. Settings of Windows that it changes are put back.
+$run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+if (-not (Test-Path $run)) { New-Item $run -Force | Out-Null }
+$startsBefore = (Get-Item $run).GetValue('Feierabend')
+$firstData = "$Data-first"
+$env:FEIERABEND_DATA = $firstData
+$env:FEIERABEND_NOW = '2027-01-14T08:00:00'
+Set-ItemProperty $theme AppsUseLightTheme 1 -Type DWord
+$app = Start-App
+$w = Until 'the window' { Window 'Feierabend' } 40
+Picture $w 'setup-welcome'
+Press $w 'SetupStart'
+Picture $w 'setup-hours'
+Press $w 'SetupNext'
+(Part $w 'BalancePlus').GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
+Start-Sleep 1
+Write-Host "Focus: $([System.Windows.Automation.AutomationElement]::FocusedElement.Current.AutomationId)"
+[void][Native]::SetForegroundWindow([IntPtr]$w.Current.NativeWindowHandle)
+$p = Center (Part $w 'SetupBalance')
+Click $p[0] $p[1]
+[System.Windows.Forms.SendKeys]::SendWait('12:30')
+Start-Sleep 1
+Picture $w 'setup-numbers'
+Check 'the balance shows what was typed' ((Texts $w) -match '\+12:30')
+[System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+Start-Sleep 1
+Picture $w 'setup-projects'
+Press $w 'SetupNext'
+Picture $w 'setup-summary'
+Press $w 'SetupClockIn'
+Check 'the first start ends with the running day' ((Part $w 'Headline').Current.Name -eq 'Feierabend at 16:12')
+Check 'and starts with Windows from now on' ((Get-Item $run).GetValue('Feierabend') -like "*$(Split-Path $Exe -Leaf)*--tray")
+$app.Kill(); $app.WaitForExit()
+$app = Start-App
+$w = Until 'the window' { Window 'Feierabend' } 40
+Check 'it is not asked for again' (Part $w 'NavToday')
+$app.Kill(); $app.WaitForExit()
+if ($startsBefore) { Set-ItemProperty $run Feierabend $startsBefore } else { Remove-ItemProperty $run Feierabend }
+Check 'no errors were logged in the first start' (-not (Test-Path (Join-Path $firstData 'error.log')))
 Check 'no errors were logged' (-not (Test-Path (Join-Path $Data 'error.log')))
