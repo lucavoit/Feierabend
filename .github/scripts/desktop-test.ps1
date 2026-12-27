@@ -100,11 +100,13 @@ try { Set-DisplayResolution -Width 1920 -Height 1080 -Force; Start-Sleep 2 } cat
 Write-Host "Screen $([System.Windows.Forms.Screen]::PrimaryScreen.Bounds)"
 $theme = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
 New-Item $theme -Force | Out-Null
+(New-Object -ComObject Shell.Application).MinimizeAll() # an empty desktop
+Start-Sleep 1
 
 foreach ($mode in 'light', 'dark') {
     Set-ItemProperty $theme AppsUseLightTheme ([int]($mode -eq 'light')) -Type DWord
     Set-ItemProperty $theme SystemUsesLightTheme ([int]($mode -eq 'light')) -Type DWord
-    $env:FEIERABEND_NOW = '2027-01-14T14:20:12'
+    $env:FEIERABEND_NOW = if ($mode -eq 'light') { '2027-01-14T14:20:12' } else { '2027-01-14T14:52:30' }
     $app = Start-App
     $w = Until 'the window' { Window 'Feierabend' } 40
     foreach ($page in 'Today', 'Week', 'Projects', 'Export', 'Settings') {
