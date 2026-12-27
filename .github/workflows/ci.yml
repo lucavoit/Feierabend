@@ -89,7 +89,7 @@ jobs:
       - name: Update
         shell: pwsh
         timeout-minutes: 4
-        run: .github/scripts/installer-test.ps1 update 0.1.1.msi
+        run: .github/scripts/installer-test.ps1 update 0.1.1.msi -Old 0.1.0.msi -Rounds 5
       - name: Uninstall
         shell: pwsh
         timeout-minutes: 4

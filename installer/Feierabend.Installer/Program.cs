@@ -9,6 +9,9 @@ return InstallerHost.Run(args, plan =>
         .WithUpgradeCode("d2c7b0e4-51f9-4a86-b3de-7e08a94c16f5") // never change this
         .WithMainExecutable("Feierabend.exe")
         .Content(c => c.Payload("Feierabend"))
+        // Windows would look for programs that hold the exe and end them itself, before the lines below get to
+        // it. In CI that stopped the whole test machine in some of the updates.
+        .Settings(s => s.Property("MSIRESTARTMANAGERCONTROL", "Disable"))
         .Appearance(a => a.Modern().AccentColor("#F0603F"))
         .Lifecycle(l => l
             // It keeps running in the tray and holds its exe. Every change is saved at once, so ending it is safe.
