@@ -212,6 +212,9 @@ internal sealed class TaskbarTimer : Window
         return new(left, b.Y, right - left, b.Height);
     }
 
+    /// <summary>A film or a presentation covers the main screen. Always false where that can't be asked.</summary>
+    internal static bool FullScreenApp(PixelRect? screen) => OperatingSystem.IsWindows() && screen is { } s && FullScreen(s);
+
     private static bool FullScreen(PixelRect screen)
     {
         var front = Native.GetForegroundWindow();

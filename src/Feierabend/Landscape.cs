@@ -10,10 +10,21 @@ namespace Feierabend;
 /// <summary>
 /// The day as a landscape. The sun travels from clocking in to Feierabend and sets when the day is done.
 /// Drawn on a grid of 1000 × 300 that is anchored at the right. The left side is darkened, so that the text there is easy to read.
-/// Without a tracker it shows one moment, for the first start.
+/// Without a tracker it shows one moment, for the first start. An open one has no text on it: no dark side, and the sun can be seen setting.
 /// </summary>
-internal sealed class Landscape(Tracker? tracker, double moment = 0) : Control
+internal sealed class Landscape(Tracker? tracker, double moment = 0, bool open = false) : Control
 {
+    /// <summary>The moment shown without a tracker: 0 in the morning, 1 at Feierabend, 1.2 at night.</summary>
+    public double Moment
+    {
+        get => moment;
+        set
+        {
+            moment = value;
+            InvalidateVisual();
+        }
+    }
+
     private const double W = 1000, H = 300, TextWidth = 450;
 
     /// <summary>Sky left, sky right, far mountains, hills, foreground, at a part of the day.</summary>
@@ -25,7 +36,7 @@ internal sealed class Landscape(Tracker? tracker, double moment = 0) : Control
         (1, Parse("#A02F22", "#FF9350", "#C8664A", "#7C4437", "#2D3032")),
         (Night, Parse("#0A1D30", "#235470", "#1F465C", "#143546", "#091C27")),
     ];
-    private const double Night = 1.2;
+    public const double Night = 1.2;
 
     private static readonly Geometry
         Far = Geometry.Parse("M470,300L530,238L560,252L610,176L652,212L700,190L782,246L842,196L880,222L935,182L1000,236V300Z"),
@@ -65,13 +76,14 @@ internal sealed class Landscape(Tracker? tracker, double moment = 0) : Control
     {
         var at = tracker is null ? moment : Progress(tracker);
         var (c, sun, night) = (Tones(at), Math.Min(at, 1), at > 1);
+        var dusk = Math.Clamp((at - 1) / (Night - 1), 0, 1); // while the sun sinks
         var size = Bounds.Size;
         g.FillRectangle(new ImmutableSolidColorBrush(c[0]), new(size));
         var scale = Math.Max(size.Width / W, size.Height / H);
         using var clip = g.PushClip(new Rect(size));
         using var move = g.PushTransform(Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(size.Width - W * scale, size.Height - H * scale));
         // In a narrow window the sun rises further right, so its path doesn't cross the text.
-        var rise = Math.Clamp((TextWidth - size.Width) / scale + W, 541, 860);
+        var rise = open ? 541 : Math.Clamp((TextWidth - size.Width) / scale + W, 541, 860);
         var (middle, across, up) = ((rise + 955) / 2, (955 - rise) / 2, Math.Min(Math.Min(168, (955 - rise) * .7), size.Height / scale - 64 - 54));
         IBrush B(Color color, double opacity = 1) => new ImmutableSolidColorBrush(color, opacity);
 
@@ -79,15 +91,16 @@ internal sealed class Landscape(Tracker? tracker, double moment = 0) : Control
         if (night)
         {
             foreach (var (x, y) in new[] { (575, 88), (640, 30), (700, 70), (770, 36), (835, 82), (905, 44), (960, 96), (610, 130), (880, 130) })
-                g.DrawEllipse(Look.White, null, new Point(x, y), x % 3 == 0 ? 1.6 : 2.4, x % 3 == 0 ? 1.6 : 2.4);
-            g.DrawGeometry(Look.Paint("#FFE9B0"), null, Moon);
+                g.DrawEllipse(B(Colors.White, dusk), null, new Point(x, y), x % 3 == 0 ? 1.6 : 2.4, x % 3 == 0 ? 1.6 : 2.4);
+            g.DrawGeometry(B(Color.Parse("#FFE9B0"), dusk), null, Moon);
         }
-        else
+        if (dusk < 1)
         {
             var angle = Math.PI * (1 - sun);
-            var p = new Point(middle + across * Math.Cos(angle), 236 - up * Math.Sin(angle));
-            g.DrawGeometry(null, new Pen(B(Colors.White, .55), 2.5, new DashStyle([.8, 3.6], 0), PenLineCap.Round), Arc(new(955, 236)));
-            if (sun > 0)
+            var p = new Point(middle + across * Math.Cos(angle), 236 - up * Math.Sin(angle) + 80 * dusk);
+            if (!night)
+                g.DrawGeometry(null, new Pen(B(Colors.White, .55), 2.5, new DashStyle([.8, 3.6], 0), PenLineCap.Round), Arc(new(955, 236)));
+            if (sun > 0 && !night)
                 g.DrawGeometry(null, new Pen(Look.White, 3.5, lineCap: PenLineCap.Round), Arc(p));
             g.DrawEllipse(B(Colors.White, .16), null, p, 46, 46);
             g.DrawEllipse(B(Mix(Color.Parse("#FFD23F"), Color.Parse("#FF9D2E"), sun)), null, p, 31, 31);
@@ -100,7 +113,8 @@ internal sealed class Landscape(Tracker? tracker, double moment = 0) : Control
         g.DrawGeometry(B(c[3]), null, Hills);
         var dark = Mix(c[0], Color.Parse("#081C26"), .62);
         Color Shade(byte alpha) => new(alpha, dark.R, dark.G, dark.B);
-        g.FillRectangle(new ImmutableLinearGradientBrush([new(0, Shade(235)), new(.72, Shade(205)), new(1, Shade(0))], 1, null, null, GradientSpreadMethod.Pad, new(0, 0, RelativeUnit.Relative), new(1, 0, RelativeUnit.Relative)), new(0, 0, rise, H));
+        if (!open)
+            g.FillRectangle(new ImmutableLinearGradientBrush([new(0, Shade(235)), new(.72, Shade(205)), new(1, Shade(0))], 1, null, null, GradientSpreadMethod.Pad, new(0, 0, RelativeUnit.Relative), new(1, 0, RelativeUnit.Relative)), new(0, 0, rise, H));
         foreach (var front in new[] { Trees, Ground, Houses })
             g.DrawGeometry(B(c[4]), null, front);
         g.DrawGeometry(B(at > .88 ? Color.Parse("#FFD36B") : Mix(c[4], Colors.White, .18)), null, Windows);

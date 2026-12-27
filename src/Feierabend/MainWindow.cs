@@ -269,6 +269,7 @@ internal sealed class MainWindow : Window
             _ => new Control[] { Action("ClockIn", "Clock in", _tracker.ClockIn, true) },
         });
         texts.Children.Add(buttons);
+        texts.Children.Add(StatusPill());
         (texts.Width, texts.HorizontalAlignment, texts.Margin) = (380, HorizontalAlignment.Left, new(28, 22, 0, 44));
         var top = new Panel { MinHeight = 300, Children = { new Landscape(_tracker), texts } };
 
@@ -291,6 +292,26 @@ internal sealed class MainWindow : Window
         return page;
     }
 
+    /// <summary>One line that says what is going on right now, so nobody has to read the buttons to find out.</summary>
+    private Border StatusPill()
+    {
+        var (dot, text) = _tracker.Status switch
+        {
+            Status.Working => ("#6FD3A0", $"Working on {(_tracker.Running == Project.General ? "General" : _tracker.Find(_tracker.Running!.Value).Name)} since {Clock(_tracker.RunningSince!.Value)}"),
+            Status.OnBreak => ("#FFC65C", $"On a break since {Clock(_tracker.RunningSince!.Value)}"),
+            Status.Done => ("#FFC65C", "Clocked out, enjoy your evening"),
+            _ => ("#A5BAC2", "Not clocked in"),
+        };
+        var label = Look.Label(text, 14, FontWeight.SemiBold, "White");
+        label.TextTrimming = TextTrimming.CharacterEllipsis;
+        label.TextWrapping = TextWrapping.NoWrap;
+        return new Border
+        {
+            Name = "StatusPill", Background = Look.Paint("#33000000"), CornerRadius = new(99), Padding = new(10, 5), HorizontalAlignment = HorizontalAlignment.Left, Margin = new(0, 10, 0, 0),
+            Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { new Border { Width = 10, Height = 10, CornerRadius = new(5), Background = Look.Paint(dot), VerticalAlignment = VerticalAlignment.Center }, label } },
+        };
+    }
+
     private Button Tile(Project p, int minutes)
     {
         var on = _tracker.Running == p.Id;
@@ -299,6 +320,8 @@ internal sealed class MainWindow : Window
         var name = Look.Label(p.Id == Project.General ? "General, no project" : p.Name, 15, on ? FontWeight.Bold : FontWeight.Medium, ink);
         (name.TextWrapping, name.TextTrimming) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
         var texts = Look.Stack(1, Look.Heading(Duration(minutes), 24, ink), name);
+        if (on)
+            texts.Children.Insert(0, Look.Label("RUNNING NOW", 11, FontWeight.Bold, "White"));
         texts.VerticalAlignment = VerticalAlignment.Bottom;
         var icon = Look.Icon(on ? "M0,8H4V20H0ZM7,0H11V20H7ZM14,5H18V20H14Z" : Look.PlayIcon, on ? 17 : 13, on ? Look.White : new Avalonia.Media.Immutable.ImmutableSolidColorBrush(ActualThemeVariant == Avalonia.Styling.ThemeVariant.Dark ? Color.FromRgb(Light(color.R), Light(color.G), Light(color.B)) : color));
         (icon.HorizontalAlignment, icon.VerticalAlignment) = (HorizontalAlignment.Right, VerticalAlignment.Top);
@@ -308,6 +331,12 @@ internal sealed class MainWindow : Window
         IBrush Tint(byte alpha) => new Avalonia.Media.Immutable.ImmutableSolidColorBrush(new Color(on ? (byte)255 : alpha, color.R, color.G, color.B));
         Look.Fill(tile, Tint(0x2C), Look.White);
         tile.Resources["ButtonBackgroundPointerOver"] = Tint(0x48);
+        if (on)
+        {
+            (tile.BorderThickness, tile.BorderBrush) = (new(3), Look.Paint("#FFC65C"));
+            foreach (var state in new[] { "", "PointerOver", "Pressed" })
+                tile.Resources["ButtonBorderBrush" + state] = tile.BorderBrush;
+        }
         return tile;
 
         static byte Light(byte c) => (byte)(c + (255 - c) * .5);
