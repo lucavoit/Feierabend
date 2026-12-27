@@ -6,6 +6,7 @@ using Avalonia.Input;
 using Avalonia.Media;
 using Feierabend.Core;
 using static Feierabend.Core.TimeText;
+using static Feierabend.Core.Texts;
 
 namespace Feierabend;
 
@@ -70,7 +71,7 @@ internal sealed class Calendar : Panel
         private sealed class FacePeer(Face face) : ControlAutomationPeer(face)
         {
             protected override string GetClassNameCore() => "Calendar";
-            protected override string GetNameCore() => face._dates.Count == 1 ? "Entries of the day" : "Entries of the week";
+            protected override string GetNameCore() => face._dates.Count == 1 ? T("Entries of the day", "Einträge des Tages") : T("Entries of the week", "Einträge der Woche");
             protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Calendar;
         }
 
@@ -353,12 +354,12 @@ internal sealed class Calendar : Panel
                 var (date, box) = (_dates[i], Column(i));
                 var (today, future) = (date == Tracker.Today, Locked(date));
                 var goal = Tracker.OwnOn(date);
-                var title = Write(date.ToString(box.Width < 150 ? "ddd d" : "dddd d", CultureInfo.InvariantCulture), 15, C(today ? "Hot" : "Ink"), FontWeight.Bold, box.Width - (goal > 0 && box.Width > 95 ? 34 : 0));
+                var title = Write(date.In(box.Width < 150 ? "ddd d" : "dddd d"), 15, C(today ? "Hot" : "Ink"), FontWeight.Bold, box.Width - (goal > 0 && box.Width > 95 ? 34 : 0));
                 g.DrawText(title, new(box.X + 2, 4));
                 var worked = Tracker.Worked(date);
                 var (style, half) = (DayStyle.Of(Tracker, date), Tracker.Goals.IsHalfHoliday(date));
                 var mark = style ?? (Tracker.Goals.HolidayOn(date) is not null ? ("Holiday", DayStyle.HolidayIcon) : ((string, string)?)null);
-                var below = Tracker.Goals.HolidayOn(date) is { } holiday ? (half ? "½ " : "") + holiday.Name + (Tracker.AbsenceOn(date) is { } h && half ? ", " + Words.DayOff(h) : "") : (Tracker.AbsenceOn(date) is { } off ? Words.DayOff(off) + (worked > 0 ? ", " + Duration(worked) : "") : worked > 0 || (goal > 0 && date <= Tracker.Today) ? $"{Duration(worked)}{(goal > 0 ? " of " + Duration(goal) : "")}" : goal > 0 ? $"goal {Duration(goal)}" : "");
+                var below = Tracker.Goals.HolidayOn(date) is { } holiday ? (half ? "½ " : "") + holiday.Name + (Tracker.AbsenceOn(date) is { } h && half ? ", " + Words.DayOff(h) : "") : (Tracker.AbsenceOn(date) is { } off ? Words.DayOff(off) + (worked > 0 ? ", " + Duration(worked) : "") : worked > 0 || (goal > 0 && date <= Tracker.Today) ? $"{Duration(worked)}{(goal > 0 ? T(" of ", " von ") + Duration(goal) : "")}" : goal > 0 ? T($"goal {Duration(goal)}", $"Ziel {Duration(goal)}") : "");
                 var indent = mark is null ? 0 : 19;
                 if (mark is { } sign)
                     DrawIcon(g, sign.Item2, new(box.X + 2, 26), 14, new Pen(C(sign.Item1), 1.8));
@@ -484,7 +485,7 @@ internal sealed class Calendar : Panel
             else
                 g.DrawRectangle(s.Project == Project.General ? C("Filled") : Look.Paint(Tracker.Find(s.Project).Color), null, round);
 
-            var name = Write(s.Project == Project.Break ? "Break" : Tracker.Find(s.Project).Name, 13, ink, FontWeight.SemiBold, box.Width - 12);
+            var name = Write(s.Project == Project.Break ? T("Break", "Pause") : Tracker.Find(s.Project).Name, 13, ink, FontWeight.SemiBold, box.Width - 12);
             if (box.Height < name.Height)
                 return;
             var top = box.Height < name.Height + 8 ? box.Y + (box.Height - name.Height) / 2 : box.Y + 4;
@@ -492,7 +493,7 @@ internal sealed class Calendar : Panel
                 g.DrawRectangle(C("Bg"), null, new RoundedRect(new(box.X + 3, top, name.Width + 6, name.Height), 3));
             g.DrawText(name, new(box.X + 6, top));
             if (box.Height >= name.Height * 2 + 8 && box.Width > 90)
-                g.DrawText(Write($"{Clock(s.From)}–{(s.Running ? "now" : Clock(s.To))}", 13, ink, FontWeight.Normal, box.Width - 12), new(box.X + 6, top + name.Height));
+                g.DrawText(Write($"{Clock(s.From)}–{(s.Running ? T("now", "jetzt") : Clock(s.To))}", 13, ink, FontWeight.Normal, box.Width - 12), new(box.X + 6, top + name.Height));
         }
 
         /// <summary>Half a sun that fills up until the goal of the day is reached.</summary>

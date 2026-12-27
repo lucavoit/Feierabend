@@ -1,4 +1,5 @@
 using System.Globalization;
+using static Feierabend.Core.Texts;
 
 namespace Feierabend.Core;
 
@@ -25,9 +26,10 @@ public sealed partial class Tracker
     {
         _store = store;
         _time = time ?? TimeProvider.System;
-        Projects = store.LoadProjects();
-        Goals = LoadGoals();
         Preferences = LoadPreferences();
+        Texts.Use(Preferences.Language);
+        Projects = LoadProjects();
+        Goals = LoadGoals();
         RemindOfBreak = store.Setting("remind") != "0";
         HalfDays = (store.Setting("half-days-off") ?? "").Split(' ').Where(k => Enum.TryParse<AbsenceKind>(k, out _) && !char.IsDigit(k[0])).Select(Enum.Parse<AbsenceKind>).ToHashSet();
         TaskbarOn = store.Setting("taskbar-on") != "0";
@@ -118,7 +120,7 @@ public sealed partial class Tracker
     public void ClockIn()
     {
         if (Status is Status.NotIn or Status.Done)
-            Change("Clocked in", Today, BeAtWork);
+            Change(T("Clocked in", "Eingestempelt"), Today, BeAtWork);
     }
 
     public void ClockOut()
@@ -126,7 +128,7 @@ public sealed partial class Tracker
         if (Status is not (Status.Working or Status.OnBreak))
             return;
         _left = Clock;
-        Change("Clocked out", Today, day => End(day, Now));
+        Change(T("Clocked out", "Ausgestempelt"), Today, day => End(day, Now));
     }
 
     /// <summary>How long a key on the deck celebrates.</summary>
@@ -141,14 +143,14 @@ public sealed partial class Tracker
         if (Running is not { } project)
             return;
         _paused = (Today, Now, project);
-        Change("Break started", Today, day => Switch(day, Project.Break));
+        Change(T("Break started", "Pause begonnen"), Today, day => Switch(day, Project.Break));
     }
 
     /// <summary>Goes back to what was running before the break.</summary>
     public void EndBreak()
     {
         if (Status == Status.OnBreak)
-            Change("Break ended", Today, day => Switch(day, BeforeBreak(day)));
+            Change(T("Break ended", "Pause beendet"), Today, day => Switch(day, BeforeBreak(day)));
     }
 
     /// <summary>Works on a project from now on. Clocks in or ends the break when needed.</summary>
@@ -156,7 +158,7 @@ public sealed partial class Tracker
     {
         if (Running == project)
             return;
-        Change($"{Find(project).Name} started", Today, day =>
+        Change(T($"{Find(project).Name} started", $"{Find(project).Name} gestartet"), Today, day =>
         {
             BeAtWork(day);
             Switch(day, project);
@@ -215,24 +217,24 @@ public sealed partial class Tracker
     {
         if (left <= this[date].LastKnown)
             return false;
-        Change("Clock-out added", date, day => End(day, left));
+        Change(T("Clock-out added", "Ausstempeln nachgetragen"), date, day => End(day, left));
         return true;
     }
 
     // Changes by hand. They return what is wrong, or null.
 
     public string? Draw(DateOnly date, int project, int from, int to) =>
-        Check(date, from, to) ?? Try("Time added", [date], () => _days[date].Put(project, from, to));
+        Check(date, from, to) ?? Try(T("Time added", "Zeit eingetragen"), [date], () => _days[date].Put(project, from, to));
 
     public string? Move(DateOnly date, Segment s, DateOnly target, int from) =>
-        Check(target, from, from + s.Minutes) ?? Try("Time moved", [date, target], () =>
+        Check(target, from, from + s.Minutes) ?? Try(T("Time moved", "Zeit verschoben"), [date, target], () =>
         {
             _days[date].Remove(s.From, s.To);
             return _days[target].Put(s.Project, from, from + s.Minutes);
         });
 
     public string? Resize(DateOnly date, Segment s, int from, int to) =>
-        Check(date, from, to) ?? Try("Time changed", [date], () =>
+        Check(date, from, to) ?? Try(T("Time changed", "Zeit geändert"), [date], () =>
         {
             var day = _days[date];
             if (s.Running)
@@ -245,7 +247,7 @@ public sealed partial class Tracker
         });
 
     /// <summary>Gives a stretch of time to another project, to General or to a break.</summary>
-    public string? Assign(DateOnly date, Segment s, int project) => Try($"{(project == Project.Break ? "Break" : Find(project).Name)} set", [date], () =>
+    public string? Assign(DateOnly date, Segment s, int project) => Try(T($"{(project == Project.Break ? "Break" : Find(project).Name)} set", $"{(project == Project.Break ? "Pause" : Find(project).Name)} gesetzt"), [date], () =>
     {
         var day = _days[date];
         if (!s.Running)
@@ -257,7 +259,7 @@ public sealed partial class Tracker
         return true;
     });
 
-    public void Delete(DateOnly date, Segment s) => Change("Time deleted", date, day => day.Remove(s.From, s.To));
+    public void Delete(DateOnly date, Segment s) => Change(T("Time deleted", "Zeit gelöscht"), date, day => day.Remove(s.From, s.To));
 
     /// <summary>General time in the middle of a day can't be deleted, only given to a project or a break.</summary>
     public bool CanDelete(DateOnly date, Segment s) =>
@@ -272,7 +274,7 @@ public sealed partial class Tracker
             return;
         var end = day.Left ?? NowOn(date);
         var from = Preferences.BreakStart(came, end, missing);
-        Change("Break added", date, d => d.Put(Project.Break, from, from + missing));
+        Change(T("Break added", "Pause eingetragen"), date, d => d.Put(Project.Break, from, from + missing));
     }
 
     /// <summary>A running stretch keeps running; only its start moves.</summary>
@@ -295,8 +297,8 @@ public sealed partial class Tracker
     private string? Check(DateOnly date, int from, int to)
     {
         if (to <= from || from < 0 || to > Day.Length)
-            return "The end has to be after the start.";
-        return IsScenario ? null : date > Today || (date == Today && to > Now) ? "That is still in the future." : null;
+            return T("The end has to be after the start.", "Das Ende muss nach dem Beginn sein.");
+        return IsScenario ? null : date > Today || (date == Today && to > Now) ? T("That is still in the future.", "Das liegt noch in der Zukunft.") : null;
     }
 
     private string? Try(string label, DateOnly[] dates, Func<bool> change)
@@ -306,7 +308,7 @@ public sealed partial class Tracker
         {
             foreach (var day in before)
                 _days[day.Date] = day;
-            return "A break has to be inside your time at work.";
+            return T("A break has to be inside your time at work.", "Eine Pause muss innerhalb deiner Arbeitszeit liegen.");
         }
         if (IsScenario)
             foreach (var day in before)
@@ -385,9 +387,12 @@ public sealed partial class Tracker
         ProjectsChanged();
     }
 
+    /// <summary>General is the only project the app names itself, so its name follows the language.</summary>
+    private IReadOnlyList<Project> LoadProjects() => [.. _store.LoadProjects().Select(p => p.Id == Project.General ? p with { Name = T("General", "Allgemein") } : p)];
+
     private void ProjectsChanged()
     {
-        Projects = _store.LoadProjects();
+        Projects = LoadProjects();
         Raise(null);
     }
 

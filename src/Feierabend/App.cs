@@ -6,6 +6,7 @@ using Avalonia.Styling;
 using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
 using Feierabend.Core;
+using static Feierabend.Core.Texts;
 using Feierabend.Core.Dockhand;
 
 namespace Feierabend;
@@ -26,7 +27,7 @@ internal sealed class App : Application
     private MainWindow? _window;
     private TrayIcon _tray = null!;
     private WindowIcon _iconOn = null!, _iconOff = null!;
-    private NativeMenuItem _clock = null!, _break = null!;
+    private NativeMenuItem _clock = null!, _break = null!, _open = null!, _quit = null!;
     private int _minute = -1;
     private DateOnly _reminded, _backedUp;
 
@@ -59,9 +60,9 @@ internal sealed class App : Application
         _iconOn = new(AssetLoader.Open(new("avares://Feierabend/Assets/tray-on.png")));
         _iconOff = new(AssetLoader.Open(new("avares://Feierabend/Assets/tray-off.png")));
 
-        _clock = Item("Clock in", () => { if (_tracker.Status is Status.NotIn or Status.Done) _tracker.ClockIn(); else _tracker.ClockOut(); });
-        _break = Item("Take a break", () => { if (_tracker.Status == Status.OnBreak) _tracker.EndBreak(); else _tracker.StartBreak(); });
-        _tray = new() { Menu = [Item("Open Feierabend", ShowWindow), new NativeMenuItemSeparator(), _clock, _break, new NativeMenuItemSeparator(), Item("Quit", () => desktop.Shutdown())] };
+        _clock = Item("", () => { if (_tracker.Status is Status.NotIn or Status.Done) _tracker.ClockIn(); else _tracker.ClockOut(); });
+        _break = Item("", () => { if (_tracker.Status == Status.OnBreak) _tracker.EndBreak(); else _tracker.StartBreak(); });
+        _tray = new() { Menu = [_open = Item("", ShowWindow), new NativeMenuItemSeparator(), _clock, _break, new NativeMenuItemSeparator(), _quit = Item("", () => desktop.Shutdown())] };
         _tray.Clicked += (_, _) => OpenMini();
         TrayIcon.SetIcons(this, [_tray]);
 
@@ -154,8 +155,9 @@ internal sealed class App : Application
         _tray.Icon = atWork ? _iconOn : _iconOff;
         _tray.ToolTipText = Words.Tray(_tracker);
         _taskbar.Build();
-        _clock.Header = atWork ? "Clock out" : "Clock in";
-        _break.Header = _tracker.Status == Status.OnBreak ? "End break" : "Take a break";
+        (_open.Header, _quit.Header) = (T("Open Feierabend", "Feierabend öffnen"), T("Quit", "Beenden"));
+        _clock.Header = atWork ? T("Clock out", "Ausstempeln") : T("Clock in", "Einstempeln");
+        _break.Header = _tracker.Status == Status.OnBreak ? T("End break", "Pause beenden") : T("Take a break", "Pause machen");
         _break.IsEnabled = atWork;
         if (_backedUp != _tracker.Today)
         {

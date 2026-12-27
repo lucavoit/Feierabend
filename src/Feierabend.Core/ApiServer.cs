@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using static Feierabend.Core.Texts;
 
 namespace Feierabend.Core;
 
@@ -63,7 +64,7 @@ public sealed class ApiServer(Tracker tracker, Exporter exporter, Store store, F
         }
         catch (SocketException e)
         {
-            Problem = $"Port {port} can't be used: {e.Message}";
+            Problem = T($"Port {port} can't be used: {e.Message}", $"Port {port} kann nicht verwendet werden: {e.Message}");
             Stop();
         }
     }

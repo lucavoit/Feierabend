@@ -8,6 +8,7 @@ using Avalonia.Media.Immutable;
 using Avalonia.Threading;
 using Feierabend.Core;
 using static Feierabend.Core.TimeText;
+using static Feierabend.Core.Texts;
 
 namespace Feierabend;
 
@@ -36,7 +37,7 @@ internal sealed class RewardPopup : Window
     public RewardPopup(Reward reward, Liveliness lively)
     {
         Reward = reward;
-        Title = "Feierabend reward";
+        Title = T("Feierabend reward", "Belohnung von Feierabend");
         Width = 396;
         SizeToContent = SizeToContent.Height;
         WindowDecorations = WindowDecorations.None;
@@ -53,7 +54,7 @@ internal sealed class RewardPopup : Window
         heading.Name = "RewardTitle";
         var line = Look.Label(text, color: "Dim");
         line.Name = "RewardText";
-        var close = Look.Button("RewardClose", reward.Kind == RewardKind.Short ? "OK" : "Nice", Close);
+        var close = Look.Button("RewardClose", reward.Kind == RewardKind.Short ? "OK" : T("Nice", "Schön"), Close);
         Look.Fill(close, Look.Petrol, Look.White);
         close.Resources["ButtonBackgroundPointerOver"] = Look.PetrolOver;
         close.FontWeight = FontWeight.Medium;
@@ -74,8 +75,8 @@ internal sealed class RewardPopup : Window
             if (lively >= Liveliness.Normal && reward.Kind != RewardKind.Short)
                 picture.Children.Add(_sparks = new(lively == Liveliness.Party ? 150 : 50));
             var week = reward.Kind == RewardKind.WeekDone;
-            var worked = Fact(week ? Long(reward.WorkedThisWeek) : Long(reward.Worked), week ? "this week" : "worked today", "Ink", out _);
-            var balance = Fact("", "balance", reward.Balance > reward.BalanceBefore ? "Good" : "Ink", out _balance);
+            var worked = Fact(week ? Long(reward.WorkedThisWeek) : Long(reward.Worked), week ? T("this week", "diese Woche") : T("worked today", "heute gearbeitet"), "Ink", out _);
+            var balance = Fact("", T("balance", "Saldo"), reward.Balance > reward.BalanceBefore ? "Good" : "Ink", out _balance);
             _balance.Name = "RewardBalance";
             var texts = Look.Stack(2, heading, line, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new(0, 10, 0, 0), Children = { worked, balance } });
             if (reward.Week.Count > 0)
@@ -148,23 +149,23 @@ internal sealed class RewardPopup : Window
     private void Countdown()
     {
         _ring.Left = Math.Clamp(1 - _used / _seconds, 0, 1);
-        _left.Text = $"closes in {Math.Max(0, Math.Ceiling(_seconds - _used))} s";
+        _left.Text = T($"closes in {Math.Max(0, Math.Ceiling(_seconds - _used))} s", $"schließt in {Math.Max(0, Math.Ceiling(_seconds - _used))} s");
     }
 
     /// <summary>Title, text and how many seconds it stays.</summary>
     internal static (string Title, string Text, double Seconds) Say(Reward r)
     {
-        var at = $"Clocked out at {Clock(r.Now)}.";
+        var at = T($"Clocked out at {Clock(r.Now)}.", $"Ausgestempelt um {Clock(r.Now)}.");
         return r.Kind switch
         {
-            RewardKind.Reached => ("Feierabend!", r.Goal == 0 ? $"{at} No goal today, so well done." : $"{at} Goal reached.", 10),
-            RewardKind.Overtime => ("Feierabend! And then some.", $"{at} {Long(r.Worked - r.Goal)} over your goal.", 10),
-            RewardKind.Short => ("Done for today", $"{at} {Long(r.Goal - r.Worked)} short of your goal.", 7),
-            RewardKind.WeekDone => ("Week done!", $"{at} You reached your goal {(r.Week.Count == 1 ? "this week" : $"on all {r.Week.Count} days")}.", 12),
-            RewardKind.Goal => ("Goal reached", "Time for Feierabend, whenever you like.", 6),
-            RewardKind.BackInPlus => ("Back in the plus", $"Your balance just crossed zero: {Signed(r.Balance)}.", 6),
-            RewardKind.Morning => (r.Now < 12 * 60 ? "Good morning" : "Off you go", r.Goal == 0 ? "No goal today." : $"Feierabend is at {Words.Moment(r.Feierabend)} today.", 5),
-            _ => ("Welcome back", "That was all the break you need today.", 4),
+            RewardKind.Reached => ("Feierabend!", r.Goal == 0 ? T($"{at} No goal today, so well done.", $"{at} Heute kein Ziel, also gut gemacht.") : T($"{at} Goal reached.", $"{at} Ziel erreicht."), 10),
+            RewardKind.Overtime => (T("Feierabend! And then some.", "Feierabend! Und noch etwas mehr."), T($"{at} {Long(r.Worked - r.Goal)} over your goal.", $"{at} {Long(r.Worked - r.Goal)} über deinem Ziel."), 10),
+            RewardKind.Short => (T("Done for today", "Fertig für heute"), T($"{at} {Long(r.Goal - r.Worked)} short of your goal.", $"{at} {Long(r.Goal - r.Worked)} unter deinem Ziel."), 7),
+            RewardKind.WeekDone => (T("Week done!", "Woche geschafft!"), T($"{at} You reached your goal {(r.Week.Count == 1 ? T("this week", "diese Woche") : $"on all {r.Week.Count} days")}.", $"{at} Du hast dein Ziel {(r.Week.Count == 1 ? "diese Woche" : $"an allen {r.Week.Count} Tagen")} erreicht."), 12),
+            RewardKind.Goal => (T("Goal reached", "Ziel erreicht"), T("Time for Feierabend, whenever you like.", "Zeit für Feierabend, wann immer du willst."), 6),
+            RewardKind.BackInPlus => (T("Back in the plus", "Wieder im Plus"), T($"Your balance just crossed zero: {Signed(r.Balance)}.", $"Dein Saldo ist gerade über null gestiegen: {Signed(r.Balance)}."), 6),
+            RewardKind.Morning => (r.Now < 12 * 60 ? T("Good morning", "Guten Morgen") : T("Off you go", "Los geht’s"), r.Goal == 0 ? T("No goal today.", "Heute kein Ziel.") : T($"Feierabend is at {Words.Moment(r.Feierabend)} today.", $"Feierabend ist heute um {Words.Moment(r.Feierabend)}."), 5),
+            _ => (T("Welcome back", "Willkommen zurück"), T("That was all the break you need today.", "Das war die ganze Pause, die du heute brauchst."), 4),
         };
     }
 
@@ -186,12 +187,12 @@ internal sealed class RewardPopup : Window
         var row = new StackPanel { Name = "RewardWeek", Orientation = Orientation.Horizontal, Spacing = 12, Margin = new(0, 12, 0, 0) };
         foreach (var day in week)
         {
-            var name = Look.Label(day.Date.ToString("ddd", CultureInfo.InvariantCulture), 12, day.Today ? FontWeight.SemiBold : FontWeight.Normal, day.Today ? "Ink" : "Dim");
+            var name = Look.Label(day.Date.In("ddd"), 12, day.Today ? FontWeight.SemiBold : FontWeight.Normal, day.Today ? "Ink" : "Dim");
             name.HorizontalAlignment = HorizontalAlignment.Center;
             row.Children.Add(Look.Stack(3, Sun(26, 14, day.Reached), name));
         }
         var reached = week.Count(d => d.Reached);
-        row.Children.Add(Look.Label(reached == week.Count ? $"All {reached} days" : $"{reached} of {week.Count} days", 13, color: "Dim"));
+        row.Children.Add(Look.Label(reached == week.Count ? T($"All {reached} days", $"Alle {reached} Tage") : T($"{reached} of {week.Count} days", $"{reached} von {week.Count} Tagen"), 13, color: "Dim"));
         return row;
     }
 

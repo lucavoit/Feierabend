@@ -5,6 +5,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Feierabend.Core;
 using static Feierabend.Core.TimeText;
+using static Feierabend.Core.Texts;
 
 namespace Feierabend;
 
@@ -39,27 +40,27 @@ internal static class WhatIfView
     {
         var t = scenario.Tracker;
         var dates = Enumerable.Range(0, 7).Select(monday.AddDays).ToList();
-        string Date(DateOnly d) => d.ToString("d MMM", CultureInfo.InvariantCulture);
+        string Date(DateOnly d) => d.In("d MMM");
         void Turn(int week)
         {
             scenario.Week = week;
             show();
         }
 
-        var title = Look.Heading("What if", 24);
+        var title = Look.Heading(T("What if", "Was wäre wenn"), 24);
         title.VerticalAlignment = VerticalAlignment.Center;
-        var range = Look.Label($"{Date(monday)} to {Date(dates[6])}", 16, FontWeight.Bold);
+        var range = Look.Label($"{Date(monday)} {T("to", "bis")} {Date(dates[6])}", 16, FontWeight.Bold);
         range.VerticalAlignment = VerticalAlignment.Center;
-        var previous = Look.Button("PlanPrevious", "‹", () => Turn(scenario.Week - 1)).Say("Previous week");
+        var previous = Look.Button("PlanPrevious", "‹", () => Turn(scenario.Week - 1)).Say(T("Previous week", "Vorige Woche"));
         previous.IsEnabled = scenario.Week > 0;
-        var nav = Look.Side(title, previous, range, Look.Button("PlanNext", "›", () => Turn(scenario.Week + 1)).Say("Next week"));
+        var nav = Look.Side(title, previous, range, Look.Button("PlanNext", "›", () => Turn(scenario.Week + 1)).Say(T("Next week", "Nächste Woche")));
         if (scenario.Week != 0)
-            nav.Children.Add(Look.Button("PlanThisWeek", "This week", () => Turn(0)));
+            nav.Children.Add(Look.Button("PlanThisWeek", T("This week", "Diese Woche"), () => Turn(0)));
         Button off = null!;
-        off = Look.Button("PlanDayOff", "Days off", () => BalanceView.AddAbsence(t, off, dates.FirstOrDefault(d => d >= t.Today, dates[0])));
-        var over = Look.Button("StartOver", "Start over", startOver);
+        off = Look.Button("PlanDayOff", T("Days off", "Freie Tage"), () => BalanceView.AddAbsence(t, off, dates.FirstOrDefault(d => d >= t.Today, dates[0])));
+        var over = Look.Button("StartOver", T("Start over", "Neu beginnen"), startOver);
         over.IsEnabled = t.CanUndo;
-        var draft = new Border { Padding = new(12, 3), CornerRadius = new(99), VerticalAlignment = VerticalAlignment.Center, Child = Look.Label("Draft, nothing real changes", 14, FontWeight.SemiBold) }.Paint(Border.BackgroundProperty, "Soft");
+        var draft = new Border { Padding = new(12, 3), CornerRadius = new(99), VerticalAlignment = VerticalAlignment.Center, Child = Look.Label(T("Draft, nothing real changes", "Entwurf, nichts wird echt geändert"), 14, FontWeight.SemiBold) }.Paint(Border.BackgroundProperty, "Soft");
         var head = new Grid { ColumnDefinitions = new("*,Auto") };
         var actions = Look.Side(draft, off, over);
         Grid.SetColumn(actions, 1);
@@ -69,14 +70,14 @@ internal static class WhatIfView
         var (now, plain) = (t.LookAhead(monday), scenario.Plain.LookAhead(monday));
         var (vacation, vacationPlain) = (t.Vacation.Available, scenario.Plain.Vacation.Available);
         var figures = Look.Side(
-            Figure("PlanBalanceWeek", $"Balance on {Date(now.WeekEnd)}", Signed(now.BalanceAfterWeek), now.BalanceAfterWeek < 0 ? "Hot" : "Good", Delta(now.BalanceAfterWeek - plain.BalanceAfterWeek)),
-            Figure("PlanBalanceMonth", $"Balance on {Date(now.MonthEnd)}", Signed(now.BalanceAfterMonth), now.BalanceAfterMonth < 0 ? "Hot" : "Good", Delta(now.BalanceAfterMonth - plain.BalanceAfterMonth)),
-            Figure("PlanVacation", "Vacation left", Words.Days(vacation), "Ink", vacation == vacationPlain ? null : $"{(vacation > vacationPlain ? "+" : "−")}{Words.Days(Math.Abs(vacation - vacationPlain))}"));
-        var hint = Look.Label("Drag the sun to move Feierabend. Solid is done, dashed is planned.", 15, color: "Dim");
+            Figure("PlanBalanceWeek", T($"Balance on {Date(now.WeekEnd)}", $"Saldo am {Date(now.WeekEnd)}"), Signed(now.BalanceAfterWeek), now.BalanceAfterWeek < 0 ? "Hot" : "Good", Delta(now.BalanceAfterWeek - plain.BalanceAfterWeek)),
+            Figure("PlanBalanceMonth", T($"Balance on {Date(now.MonthEnd)}", $"Saldo am {Date(now.MonthEnd)}"), Signed(now.BalanceAfterMonth), now.BalanceAfterMonth < 0 ? "Hot" : "Good", Delta(now.BalanceAfterMonth - plain.BalanceAfterMonth)),
+            Figure("PlanVacation", T("Vacation left", "Offener Urlaub"), Words.Days(vacation), "Ink", vacation == vacationPlain ? null : $"{(vacation > vacationPlain ? "+" : "−")}{Words.Days(Math.Abs(vacation - vacationPlain))}"));
+        var hint = Look.Label(T("Drag the sun to move Feierabend. Solid is done, dashed is planned.", "Zieh die Sonne, um den Feierabend zu verschieben. Durchgezogen ist erledigt, gestrichelt geplant."), 15, color: "Dim");
         hint.Name = "PlanHint";
         return (Look.Stack(10, head, figures, hint), dates);
 
-        static string? Delta(int change) => change == 0 ? null : $"{Signed(change)} vs. your goals";
+        static string? Delta(int change) => change == 0 ? null : T($"{Signed(change)} vs. your goals", $"{Signed(change)} gegenüber deinen Zielen");
     }
 
     private static StackPanel Figure(string name, string caption, string value, string color, string? note)

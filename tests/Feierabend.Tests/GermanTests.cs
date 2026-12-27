@@ -1,0 +1,174 @@
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Feierabend.Core;
+using Feierabend.Core.Dockhand;
+
+namespace Feierabend.Tests;
+
+/// <summary>The language is the same for the whole app, so nothing else may run while it is German.</summary>
+[CollectionDefinition(nameof(GermanTests), DisableParallelization = true)]
+public sealed class GermanTests_Alone;
+
+[Collection(nameof(GermanTests))]
+public sealed class GermanTests
+{
+    /// <summary>Words that are the same in both languages, and names people gave.</summary>
+    private static readonly HashSet<string> Same = ["Feierabend", "Feierabend!", "Export", "Timer", "App", "Dockhand", "Normal", "Party", "English", "Deutsch", "min", "OK", "Name", "JSON", "Webshop relaunch", "Customer portal", "Support",
+        "April", "August", "September", "November",
+        "Line up", "Line down", "Page up", "Page down", "Position", "<MM/dd/yyyy>"]; // what Avalonia says itself
+
+    [Fact]
+    public void Dates_and_numbers_are_written_as_in_Austria()
+    {
+        using var t = new TestTracker();
+        try
+        {
+            Assert.Equal(("14 Jan", "Thursday 14", "General"), (TestTracker.Thursday.In("d MMM"), TestTracker.Thursday.In("dddd d"), t.Tracker.Find(0).Name));
+            t.Tracker.SetPreferences(t.Tracker.Preferences with { Language = Language.German });
+            t.Restart();
+            Assert.Equal(("14. Jän", "Donnerstag 14.", "Do 14. Jän", "Jänner 2027", "2027-01-14"),
+                (TestTracker.Thursday.In("d MMM"), TestTracker.Thursday.In("dddd d"), TestTracker.Thursday.In("ddd d MMM"), TestTracker.Thursday.In("MMMM yyyy"), TestTracker.Thursday.In("yyyy-MM-dd")));
+            Assert.Equal(("22,5 Tage", "1 Tag", "an 5 Tagen", "Allgemein"), (Words.Days(22.5m), Words.Days(1), Words.OnDays(5), t.Tracker.Find(0).Name));
+            Assert.Equal("22,5", (22.5m).ToString("0.##", Texts.Culture));
+        }
+        finally
+        {
+            Texts.Use(Language.English);
+        }
+    }
+
+    [Fact]
+    public void Holidays_and_states_have_their_German_names_in_English_too()
+    {
+        Assert.False(Texts.German);
+        Assert.Equal("Fronleichnam", Goals.Default.HolidayOn(new(2027, 5, 27))?.Name);
+        Assert.Equal(["Burgenland", "Kärnten", "Niederösterreich", "Oberösterreich", "Salzburg", "Steiermark", "Tirol", "Vorarlberg", "Wien"], Holidays.States.Select(s => s.Name));
+    }
+
+    /// <summary>Goes through the whole app in both languages. A text that comes out the same was forgotten.</summary>
+    [Fact]
+    public Task Nothing_is_left_in_English() => WindowTests.Session.Dispatch(() =>
+    {
+        try
+        {
+            var english = Walk(Language.English);
+            var german = Walk(Language.German);
+            var left = english.Intersect(german).Where(text => !Same.Contains(text)).Order().ToList();
+            Assert.True(left.Count == 0, "Not translated: " + string.Join(" | ", left));
+        }
+        finally
+        {
+            Texts.Use(Language.English);
+        }
+    }, CancellationToken.None);
+
+    private static HashSet<string> Walk(Language language)
+    {
+        using var t = WindowTests.Example();
+        t.Tracker.SetPreferences(t.Tracker.Preferences with { Language = language });
+        t.Tracker.SetStart(new(new(2027, 1, 4), 390, 25));
+        t.Tracker.SetGoals(t.Tracker.Goals.WithState(Holidays.States[1]));
+        t.Tracker.SetAbsence(new(2027, 1, 4), new(2027, 1, 5), new(AbsenceKind.Vacation, false));
+        t.Tracker.SetAbsence(new(2027, 1, 7), new(2027, 1, 7), new(AbsenceKind.Sick, false));
+        t.Tracker.SetAbsence(new(2027, 1, 8), new(2027, 1, 8), new(AbsenceKind.TimeOff, false));
+        t.Tracker.SetAbsence(new(2027, 1, 22), new(2027, 1, 22), new(AbsenceKind.Vacation, true));
+        t.Tracker.SetHalfDays(AbsenceKind.Vacation, true);
+        t.Tracker.AddCorrection(new(2027, 1, 12), -60, "");
+        var found = new HashSet<string>();
+        var names = t.Tracker.Projects.Skip(1).Select(p => p.Name).Concat(Holidays.All.Select(h => h.Name)).Concat(Holidays.States.Select(s => s.Name)).ToList();
+        var w = WindowTests.OpenWindow(t);
+
+        void Read(Avalonia.Visual root, string shot)
+        {
+            WindowTests.Settle();
+            if (language == Language.German && root is Window shown)
+                WindowTests.Shot(shown, "de-" + shot);
+            foreach (var c in root.GetVisualDescendants().OfType<Control>().Where(c => c.IsEffectivelyVisible))
+            {
+                Add((c as TextBlock)?.Text);
+                Add((c as TextBox)?.PlaceholderText);
+                Add(AutomationProperties.GetName(c));
+                Add(ToolTip.GetTip(c) as string);
+                foreach (var item in (c as ComboBox)?.ItemsSource?.OfType<string>() ?? [])
+                    Add(item);
+            }
+            void Add(string? text)
+            {
+                foreach (var name in names)
+                    text = text?.Replace(name, "");
+                if (text?.Trim(' ', ',', '½', '.', '(', ')') is { } word && word.Count(char.IsLetter) > 1 && !System.Text.RegularExpressions.Regex.IsMatch(word, @"^[\d\s:+−-]*(h|min|s)?[\d\s]*(min)?$"))
+                    if (!word.StartsWith("Feierabend 0")) // the version
+                        found.Add(word);
+            }
+        }
+        void Page(string page)
+        {
+            w.Go(page);
+            Read(w, page.ToLowerInvariant());
+        }
+        void Press(string name) => WindowTests.Click(WindowTests.Find<Button>(w, name));
+
+        foreach (var page in new[] { "Today", "Week", "WhatIf", "Projects", "Export" })
+            Page(page);
+        w.Go("Projects");
+        Press("Project_1");
+        Read(w, "project");
+        Page("Balance");
+        Press("Day_18");
+        Press("Day_19");
+        Read(w, "balance-picked");
+        Press("PickNone");
+        Read(w, "balance-none");
+        Press("PickClear");
+        Press("AddAbsence");
+        Read(((Control)BalanceView.Current!.Content!), "");
+        BalanceView.Current!.Hide();
+        Press("Correct");
+        Read(((Control)BalanceView.Current!.Content!), "");
+        BalanceView.Current!.Hide();
+        w.Go("Settings");
+        foreach (var section in new[] { "Hours", "DaysOff", "Balance", "Timer", "Calendar", "Programs", "App" })
+        {
+            Press("Section_" + section);
+            Read(w, "settings-" + section.ToLowerInvariant());
+        }
+        w.Go("Today");
+        t.Tracker.StartBreak();
+        Read(w, "break");
+        t.Tracker.ClockOut();
+        Read(w, "done");
+
+        w.SetUp();
+        Read(w, "setup");
+        Press("SetupStart");
+        Read(w, "setup-hours");
+        Press("SetupNext");
+        Read(w, "setup-numbers");
+        Press("SetupNext");
+        Read(w, "setup-projects");
+        Press("SetupNext");
+        Read(w, "setup-summary");
+        w.Close();
+
+        foreach (var kind in Enum.GetValues<RewardKind>())
+        {
+            var popup = new RewardPopup(RewardPopup.Example(t.Tracker) with { Kind = kind }, Liveliness.Calm);
+            popup.Show();
+            Read(popup, "reward-" + kind.ToString().ToLowerInvariant());
+            popup.Close();
+        }
+        var import = new ImportWindow(t.Tracker);
+        import.Show();
+        Read(import, "import");
+        import.Close();
+        foreach (var action in DeckActions())
+            found.Add(action);
+        return found;
+    }
+
+    private static IEnumerable<string> DeckActions() =>
+        DeckKeys.Actions()["actions"]!.AsArray().SelectMany(a => new[] { a!["name"]!.GetValue<string>(), a["description"]!.GetValue<string>() });
+}

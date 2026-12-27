@@ -5,6 +5,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Feierabend.Core;
 using static Feierabend.Core.TimeText;
+using static Feierabend.Core.Texts;
 
 namespace Feierabend;
 
@@ -24,7 +25,7 @@ internal sealed class MiniTimer : Window
     public MiniTimer(Tracker tracker, Action openApp)
     {
         (_tracker, _openApp) = (tracker, openApp);
-        Title = "Feierabend timer";
+        Title = T("Feierabend timer", "Feierabend-Timer");
         Width = 400;
         SizeToContent = SizeToContent.Height;
         WindowDecorations = WindowDecorations.None;
@@ -126,15 +127,15 @@ internal sealed class MiniTimer : Window
         }
         if (_tracker.MiniLayout == MiniLayout.Large)
         {
-            var (balance, vacation) = (Vital("MiniBalance", "Balance now", Signed(_tracker.Balance)), Vital("MiniVacation", "Vacation available", Words.Days(_tracker.Vacation.Available)));
+            var (balance, vacation) = (Vital("MiniBalance", T("Balance now", "Saldo jetzt"), Signed(_tracker.Balance)), Vital("MiniVacation", T("Vacation available", "Urlaub verfügbar"), Words.Days(_tracker.Vacation.Available)));
             Grid.SetColumn(vacation, 1);
             body.Children.Add(new Border { BorderThickness = new(0, 1, 0, 0), Padding = new(18, 9), Child = new Grid { ColumnDefinitions = new("*,*"), Children = { balance, vacation } } }.Paint(Border.BorderBrushProperty, "Line"));
         }
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         if (_tracker.Status == Status.Working)
-            actions.Children.Add(Look.Button("MiniBreak", "Break", _tracker.StartBreak));
-        actions.Children.Add(Look.Button("MiniOpen", "Open", () => { if (!_pinned) HideTimer(); _openApp(); }));
-        var pin = new Avalonia.Controls.Primitives.ToggleButton { Name = "MiniPin", IsChecked = _pinned, MinHeight = 38, Content = Look.Icon("M6,0 H14 V2 H13 V8 L16,11 V13 H11 V20 H9 V13 H4 V11 L7,8 V2 H6 Z", 15, Look.Sun) }.Say("Keep the timer open");
+            actions.Children.Add(Look.Button("MiniBreak", T("Break", "Pause"), _tracker.StartBreak));
+        actions.Children.Add(Look.Button("MiniOpen", T("Open", "Öffnen"), () => { if (!_pinned) HideTimer(); _openApp(); }));
+        var pin = new Avalonia.Controls.Primitives.ToggleButton { Name = "MiniPin", IsChecked = _pinned, MinHeight = 38, Content = Look.Icon("M6,0 H14 V2 H13 V8 L16,11 V13 H11 V20 H9 V13 H4 V11 L7,8 V2 H6 Z", 15, Look.Sun) }.Say(T("Keep the timer open", "Timer offen lassen"));
         pin.IsCheckedChanged += (_, _) => { _pinned = pin.IsChecked == true; if (!_pinned) _moved = false; };
         actions.Children.Add(pin);
         body.Children.Add(new Border { BorderThickness = new(0, 1, 0, 0), Padding = new(18, 10, 12, 10), Child = Look.Line(Look.Label(Words.Headline(_tracker), 14, FontWeight.Bold), actions) }.Paint(Border.BorderBrushProperty, "Line"));
@@ -156,7 +157,7 @@ internal sealed class MiniTimer : Window
     private string? Notice()
     {
         if (_tracker.Forgotten is { } day)
-            return $"You didn't clock out on {day:dddd}. Open Feierabend to add the time.";
+            return T($"You didn't clock out on {day.In("dddd")}. Open Feierabend to add the time.", $"Am {day.In("dddd")} hast du nicht ausgestempelt. Öffne Feierabend, um die Zeit einzutragen.");
         return _tracker.Status == Status.Working && _tracker.LacksBreak(_tracker.Today) ? Words.BreakNeeded(_tracker) : null;
     }
 
@@ -166,13 +167,13 @@ internal sealed class MiniTimer : Window
         var project = _tracker.Running is { } id ? _tracker.Find(id) : null;
         var (caption, title, icon, label, click) = status switch
         {
-            Status.Working => ("Working on", project!.Name, Look.StopIcon, "Clock out", (Action)_tracker.ClockOut),
-            Status.OnBreak => ("On a break", $"Since {Clock(_tracker.RunningSince!.Value)}", Look.PlayIcon, "End break", _tracker.EndBreak),
-            Status.Done => ("Finished for today", $"{Long(_tracker.Worked(_tracker.Today))} worked", Look.PlayIcon, "Clock in again", _tracker.ClockIn),
-            _ => ("Not clocked in", "Good morning", Look.PlayIcon, "Clock in", _tracker.ClockIn),
+            Status.Working => (T("Working on", "Du arbeitest an"), project!.Name, Look.StopIcon, T("Clock out", "Ausstempeln"), (Action)_tracker.ClockOut),
+            Status.OnBreak => (T("On a break", "In der Pause"), T($"Since {Clock(_tracker.RunningSince!.Value)}", $"Seit {Clock(_tracker.RunningSince!.Value)}"), Look.PlayIcon, T("End break", "Pause beenden"), _tracker.EndBreak),
+            Status.Done => (T("Finished for today", "Fertig für heute"), T($"{Long(_tracker.Worked(_tracker.Today))} worked", $"{Long(_tracker.Worked(_tracker.Today))} gearbeitet"), Look.PlayIcon, T("Clock in again", "Wieder einstempeln"), _tracker.ClockIn),
+            _ => (T("Not clocked in", "Nicht eingestempelt"), T("Good morning", "Guten Morgen"), Look.PlayIcon, T("Clock in", "Einstempeln"), _tracker.ClockIn),
         };
         if (status == Status.NotIn && _tracker.Now >= 12 * 60)
-            title = "Ready when you are";
+            title = T("Ready when you are", "Bereit, wenn du es bist");
 
         var colored = project is { Id: not Project.General };
         var ink = colored ? "White" : "Ink";

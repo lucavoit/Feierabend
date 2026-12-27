@@ -9,6 +9,7 @@ using Avalonia.Threading;
 using Feierabend.Core;
 using Microsoft.Win32;
 using static Feierabend.Core.TimeText;
+using static Feierabend.Core.Texts;
 
 namespace Feierabend;
 
@@ -32,7 +33,7 @@ internal sealed class TaskbarTimer : Window
     public TaskbarTimer(Tracker tracker, Action click)
     {
         _tracker = tracker;
-        Title = "Feierabend in the taskbar";
+        Title = T("Feierabend in the taskbar", "Feierabend in der Taskleiste");
         SizeToContent = SizeToContent.Width;
         Height = 40;
         WindowDecorations = WindowDecorations.None;
@@ -129,17 +130,17 @@ internal sealed class TaskbarTimer : Window
             }
         }
         else
-            value = Value(t.Status == Status.Done ? Duration(t.Worked(t.Today)) + (small ? "" : " worked") : small ? "–" : "Not clocked in");
+            value = Value(t.Status == Status.Done ? Duration(t.Worked(t.Today)) + (small ? "" : T(" worked", " gearbeitet")) : small ? "–" : T("Not clocked in", "Nicht eingestempelt"));
         if (small)
         {
             parts.Children.Add(value);
             return parts;
         }
-        parts.Children.Add(Pair(t.Status switch { Status.Working => project!.Name, Status.OnBreak => "On a break", Status.Done => "Feierabend!", _ => "Feierabend" }, value));
+        parts.Children.Add(Pair(t.Status switch { Status.Working => project!.Name, Status.OnBreak => T("On a break", "In der Pause"), Status.Done => "Feierabend!", _ => "Feierabend" }, value));
         if (live && layout >= TaskbarLayout.Full)
-            parts.Children.Add(Pair("Feierabend", Value(t.Worked(t.Today) >= t.OwnOn(t.Today) ? "now" : Words.Moment(t.Feierabend))));
+            parts.Children.Add(Pair("Feierabend", Value(t.Worked(t.Today) >= t.OwnOn(t.Today) ? T("now", "jetzt") : Words.Moment(t.Feierabend))));
         if (layout == TaskbarLayout.Balance)
-            parts.Children.Add(Pair("Balance", Value(Signed(t.Balance))));
+            parts.Children.Add(Pair(T("Balance", "Saldo"), Value(Signed(t.Balance))));
         return parts;
     }
 

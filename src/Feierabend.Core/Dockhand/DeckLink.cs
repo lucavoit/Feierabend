@@ -81,6 +81,7 @@ public sealed class DeckLink : IDisposable
     {
         if (_outbox is null)
             return;
+        Send("actions", DeckKeys.Actions()); // only sent again when the language changed
         Send("lists/" + DeckKeys.Projects, DeckKeys.ProjectList(_tracker));
         foreach (var (key, (action, options)) in _keys)
             Send($"instances/{Uri.EscapeDataString(key)}/state", DeckKeys.State(_tracker, action, options));
@@ -173,7 +174,8 @@ public sealed class DeckLink : IDisposable
             await Do(ct, () => _store.SaveSetting("dockhand-token", fresh)).ConfigureAwait(false);
         }
 
-        await Call(HttpMethod.Put, $"apps/{App}/actions", DeckKeys.Actions().ToJsonString(), token, ct).ConfigureAwait(false);
+        var actions = DeckKeys.Actions().ToJsonString();
+        await Call(HttpMethod.Put, $"apps/{App}/actions", actions, token, ct).ConfigureAwait(false);
         using var request = Request(HttpMethod.Get, $"apps/{App}/events", null, token);
         using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
@@ -184,6 +186,7 @@ public sealed class DeckLink : IDisposable
         await Do(ct, () =>
         {
             _outbox = outbox;
+            _sent["actions"] = actions;
             Refresh();
             Show(DeckState.Connected);
         }).ConfigureAwait(false);

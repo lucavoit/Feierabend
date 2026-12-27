@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Feierabend.Core;
+using static Feierabend.Core.Texts;
 
 namespace Feierabend;
 
@@ -14,7 +15,7 @@ internal sealed class ImportWindow : Window
 
     public ImportWindow(Tracker tracker, HttpMessageHandler? handler = null)
     {
-        Title = "Import from Toggl";
+        Title = T("Import from Toggl", "Aus Toggl importieren");
         Width = 480;
         SizeToContent = SizeToContent.Height;
         CanResize = false;
@@ -26,7 +27,7 @@ internal sealed class ImportWindow : Window
         var import = new TogglImport(tracker, http, TimeZoneInfo.Local);
         Closed += (_, _) => { _closed.Cancel(); http.Dispose(); };
 
-        var token = new TextBox { Name = "TogglToken", PasswordChar = '•', PlaceholderText = "API token" }.Say("Toggl API token");
+        var token = new TextBox { Name = "TogglToken", PasswordChar = '•', PlaceholderText = T("API token", "API-Token") }.Say(T("Toggl API token", "API-Token von Toggl"));
         var from = new CalendarDatePicker { Name = "TogglFrom", SelectedDate = new DateTime(tracker.Today.Year, 1, 1), HorizontalAlignment = HorizontalAlignment.Left };
         var status = Look.Label("");
         status.Name = "TogglStatus";
@@ -40,7 +41,7 @@ internal sealed class ImportWindow : Window
             status.IsVisible = true;
         }
 
-        look = Look.Button("TogglLook", "Look up", async () =>
+        look = Look.Button("TogglLook", T("Look up", "Nachsehen"), async () =>
         {
             if (string.IsNullOrWhiteSpace(token.Text))
             {
@@ -48,12 +49,12 @@ internal sealed class ImportWindow : Window
                 return;
             }
             look.IsEnabled = go.IsVisible = false;
-            Say("Asking Toggl…");
+            Say(T("Asking Toggl…", "Frage Toggl …"));
             try
             {
                 plan = import.Plan(await import.Download(token.Text, DateOnly.FromDateTime(from.SelectedDate ?? tracker.Clock), tracker.Today.AddDays(-1), _closed.Token));
                 Say(Describe(plan));
-                go.Content = plan.Days.Count == 1 ? "Import 1 day" : $"Import {plan.Days.Count} days";
+                go.Content = T($"Import {Words.Count(plan.Days.Count, "day")}", $"{Words.Count(plan.Days.Count, "day")} importieren");
                 go.IsVisible = plan.Days.Count > 0;
             }
             catch (OperationCanceledException)
@@ -69,7 +70,7 @@ internal sealed class ImportWindow : Window
         go = Look.Button("TogglImport", "", () =>
         {
             var count = import.Apply(plan!, Look.Palette);
-            Say($"{(count == 1 ? "1 day is" : $"{count} days are")} in Feierabend now. Add the cost centres under Projects.");
+            Say(T($"{(count == 1 ? "1 day is" : $"{count} days are")} in Feierabend now. Add the cost centres under Projects.", $"{(count == 1 ? "1 Tag ist" : $"{count} Tage sind")} jetzt in Feierabend. Trag die Kostenstellen unter Projekte ein."));
             go.IsVisible = look.IsVisible = false;
         }, true);
         go.IsVisible = false;
@@ -78,24 +79,24 @@ internal sealed class ImportWindow : Window
         {
             Padding = new(24, 20),
             Child = Look.Stack(12,
-                Look.Heading("Import from Toggl", 22),
-                Look.Label("Copies your projects and the entries up to yesterday. Gaps between entries become breaks, so each day keeps its hours. Nothing changes in Toggl.", color: "Dim"),
-                Look.Stack(4, Look.Label("API token", 14, FontWeight.SemiBold), token, Look.Label("You find it at the bottom of your profile page in Toggl. It is used once and not saved.", 14, color: "Dim")),
-                Look.Stack(4, Look.Label("Start with", 14, FontWeight.SemiBold), from),
+                Look.Heading(T("Import from Toggl", "Aus Toggl importieren"), 22),
+                Look.Label(T("Copies your projects and the entries up to yesterday. Gaps between entries become breaks, so each day keeps its hours. Nothing changes in Toggl.", "Übernimmt deine Projekte und die Einträge bis gestern. Lücken zwischen Einträgen werden zu Pausen, so behält jeder Tag seine Stunden. In Toggl ändert sich nichts."), color: "Dim"),
+                Look.Stack(4, Look.Label(T("API token", "API-Token"), 14, FontWeight.SemiBold), token, Look.Label(T("You find it at the bottom of your profile page in Toggl. It is used once and not saved.", "Du findest ihn unten auf deiner Profilseite in Toggl. Er wird einmal verwendet und nicht gespeichert."), 14, color: "Dim")),
+                Look.Stack(4, Look.Label(T("Start with", "Beginnen mit"), 14, FontWeight.SemiBold), from),
                 status,
-                Look.Side(go, look, Look.Button("TogglClose", "Close", Close))),
+                Look.Side(go, look, Look.Button("TogglClose", T("Close", "Schließen"), Close))),
         };
     }
 
     private static string Describe(ImportPlan plan)
     {
         if (plan.Days.Count == 0)
-            return plan.Skipped > 0 ? "All these days already have times in Feierabend." : "No entries in this period.";
-        var text = $"Found {(plan.Days.Count == 1 ? "1 day" : $"{plan.Days.Count} days")}, from {plan.Days[0].Date.ToString("d MMM yyyy", CultureInfo.InvariantCulture)} to {plan.Days[^1].Date.ToString("d MMM yyyy", CultureInfo.InvariantCulture)}.";
+            return plan.Skipped > 0 ? T("All these days already have times in Feierabend.", "An all diesen Tagen gibt es schon Zeiten in Feierabend.") : T("No entries in this period.", "Keine Einträge in diesem Zeitraum.");
+        var text = T($"Found {Words.Count(plan.Days.Count, "day")}, from {plan.Days[0].Date.In("d MMM yyyy")} to {plan.Days[^1].Date.In("d MMM yyyy")}.", $"{Words.Count(plan.Days.Count, "day")} gefunden, von {plan.Days[0].Date.In("d MMM yyyy")} bis {plan.Days[^1].Date.In("d MMM yyyy")}.");
         if (plan.NewProjects.Count > 0)
-            text += $" New projects: {string.Join(", ", plan.NewProjects.Take(8))}{(plan.NewProjects.Count > 8 ? $" and {plan.NewProjects.Count - 8} more" : "")}.";
+            text += T(" New projects: ", " Neue Projekte: ") + string.Join(", ", plan.NewProjects.Take(8)) + (plan.NewProjects.Count > 8 ? T($" and {plan.NewProjects.Count - 8} more", $" und {plan.NewProjects.Count - 8} weitere") : "") + ".";
         if (plan.Skipped > 0)
-            text += $" {(plan.Skipped == 1 ? "1 day is" : $"{plan.Skipped} days are")} left out because you already have times there.";
+            text += T($" {(plan.Skipped == 1 ? "1 day is" : $"{plan.Skipped} days are")} left out because you already have times there.", $" {(plan.Skipped == 1 ? "1 Tag wird" : $"{plan.Skipped} Tage werden")} ausgelassen, weil du dort schon Zeiten hast.");
         return text;
     }
 }
