@@ -78,19 +78,21 @@ jobs:
       - name: Build two versions
         shell: bash
         run: |
-          $BUILD -p:Version=0.1.0 && mv "$MSI" old.msi
-          $BUILD -p:Version=0.1.1 && mv "$MSI" new.msi
+          for v in 0.1.0 0.1.1; do
+            $BUILD -p:Version=$v
+            mv "$MSI" $v.msi
+          done
       - name: Install, update, uninstall
         shell: pwsh
         timeout-minutes: 8
-        run: .github/scripts/installer-test.ps1 -Old "$PWD/old.msi" -New "$PWD/new.msi"
+        run: .github/scripts/installer-test.ps1 -Old "$PWD/0.1.0.msi" -New "$PWD/0.1.1.msi"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: Installer logs
           path: msi-*.log
           if-no-files-found: ignore
-      - run: mv old.msi Feierabend.msi
+      - run: mv 0.1.0.msi Feierabend.msi
         shell: bash
       - uses: actions/upload-artifact@v7
         with:

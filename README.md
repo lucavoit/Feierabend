@@ -81,6 +81,7 @@ dotnet test --solution Feierabend.slnx
 The installer has to be built on Windows:
 
 ```
+dotnet tool restore
 dotnet build installer/Feierabend.Installer -c Release -p:Version=0.1.0 -p:InstallKitBuildOnBuild=true
 ```
 

@@ -1,5 +1,6 @@
 # Installs an old version, updates it while the app runs, and uninstalls it. Runs in CI.
-param([Parameter(Mandatory)] [string] $Old, [Parameter(Mandatory)] [string] $New)
+# Without an old version it only installs and uninstalls the new one.
+param([string] $Old, [Parameter(Mandatory)] [string] $New)
 $ErrorActionPreference = 'Stop'
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $data = "$env:LOCALAPPDATA\Feierabend\feierabend.db"
@@ -24,7 +25,8 @@ function Entry { Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersi
 New-Item $run -Force | Out-Null
 Set-ItemProperty $run Feierabend '"C:\Downloads\Feierabend.exe" --tray'
 
-Msi '/i' $Old 'install'
+$first = if ($Old) { $Old } else { $New }
+Msi '/i' $first 'install'
 Check 'it starts by itself' (Until { App })
 $exe = (App | Select-Object -First 1).Path
 Check "from Program Files ($exe)" ($exe -like "$env:ProgramFiles\*")
@@ -32,18 +34,21 @@ Check 'as the same user, with its own data' (Until { Test-Path $data })
 Check 'the first start opens the window' (Until { (App).MainWindowTitle -eq 'Feierabend' })
 Check 'the Start menu has it' (Get-ChildItem "$env:ProgramData\Microsoft\Windows\Start Menu\Programs" -Recurse -Filter 'Feierabend*.lnk')
 Check 'Windows starts the installed one from now on' ((Get-ItemProperty $run).Feierabend -eq "`"$exe`" --tray")
-Check 'version 0.1.0 is listed' (@(Entry).Count -eq 1 -and (Entry).DisplayVersion -eq '0.1.0')
+Check "Windows lists it once ($((Entry).DisplayVersion))" (@(Entry).Count -eq 1)
 
-$before = (App).Id
-$created = (Get-Item $data).CreationTimeUtc
-Msi '/i' $New 'update'
-Check 'the new version runs' (Until { (App) -and (App).Id -ne $before })
-Check 'only version 0.1.1 is listed' (@(Entry).Count -eq 1 -and (Entry).DisplayVersion -eq '0.1.1')
-Check 'the exe is the new one' ((Get-Item $exe).VersionInfo.FileVersion -like '0.1.1*')
-Check 'the data is still the same file' ((Get-Item $data).CreationTimeUtc -eq $created)
-Check 'it still starts with Windows' ((Get-ItemProperty $run).Feierabend -eq "`"$exe`" --tray")
-Start-Sleep 3
-Check 'after an update no window opens' ((App).MainWindowTitle -ne 'Feierabend')
+if ($Old) {
+    $before = (App).Id
+    $version = (Entry).DisplayVersion
+    $created = (Get-Item $data).CreationTimeUtc
+    Msi '/i' $New 'update'
+    Check 'the new version runs' (Until { (App) -and (App).Id -ne $before })
+    Check "only the new version is listed ($version, now $((Entry).DisplayVersion))" (@(Entry).Count -eq 1 -and [version](Entry).DisplayVersion -gt $version)
+    Check 'the exe is the new one' ((Get-Item $exe).VersionInfo.FileVersion -like "$((Entry).DisplayVersion)*")
+    Check 'the data is still the same file' ((Get-Item $data).CreationTimeUtc -eq $created)
+    Check 'it still starts with Windows' ((Get-ItemProperty $run).Feierabend -eq "`"$exe`" --tray")
+    Start-Sleep 3
+    Check 'after an update no window opens' ((App).MainWindowTitle -ne 'Feierabend')
+}
 
 Msi '/x' $New 'uninstall'
 Check 'it no longer runs' (Until { -not (App) })
