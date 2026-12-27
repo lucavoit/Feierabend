@@ -150,7 +150,7 @@ internal sealed class MiniTimer : Window
     {
         if (_tracker.Forgotten is { } day)
             return $"You didn't clock out on {day:dddd}. Open Feierabend to add the time.";
-        return _tracker.Status == Status.Working && _tracker.LacksBreak(_tracker.Today) ? "More than 6 hours without 30 minutes of break. Time to take one." : null;
+        return _tracker.Status == Status.Working && _tracker.LacksBreak(_tracker.Today) ? Words.BreakNeeded(_tracker) : null;
     }
 
     private Border Running()
@@ -161,7 +161,7 @@ internal sealed class MiniTimer : Window
         {
             Status.Working => ("Working on", project!.Name, Look.StopIcon, "Clock out", (Action)_tracker.ClockOut),
             Status.OnBreak => ("On a break", $"Since {Clock(_tracker.RunningSince!.Value)}", Look.PlayIcon, "End break", _tracker.EndBreak),
-            Status.Done => ("Finished for today", $"{Duration(_tracker.Worked(_tracker.Today))} worked", Look.PlayIcon, "Clock in again", _tracker.ClockIn),
+            Status.Done => ("Finished for today", $"{Long(_tracker.Worked(_tracker.Today))} worked", Look.PlayIcon, "Clock in again", _tracker.ClockIn),
             _ => ("Not clocked in", "Good morning", Look.PlayIcon, "Clock in", _tracker.ClockIn),
         };
         if (status == Status.NotIn && _tracker.Now >= 12 * 60)

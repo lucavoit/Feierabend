@@ -36,7 +36,10 @@ internal sealed class ProjectsView : UserControl
             box.KeyDown += (_, e) => { if (e.Key == Key.Enter) Add(); };
 
         var list = Tiles(_tracker.ActiveProjects);
-        var body = Look.Stack(14, Look.Heading("Projects", 24), Look.Side(name, code, Look.Button("AddProject", "Add project", Add, true)), list);
+        var without = _tracker.ActiveProjects.Count(p => p.CostCentreOn(_tracker.Today) is null);
+        var answer = Look.Label(Words.Count(_tracker.ActiveProjects.Count(), "project") + (without == 0 ? ", all with a cost centre" : $", {without} without a cost centre"), 18, FontWeight.Bold);
+        answer.Name = "ProjectsAnswer";
+        var body = Look.Stack(14, Look.Heading("Projects", 24), answer, Look.Side(name, code, Look.Button("AddProject", "Add project", Add, true)), list);
         var archived = _tracker.Projects.Where(p => p.Archived).ToList();
         if (archived.Count > 0)
             body.Children.Add(Look.Stack(10, Look.Label("Archived", weight: FontWeight.Bold), Tiles(archived)));
@@ -45,15 +48,22 @@ internal sealed class ProjectsView : UserControl
         _body.Content = body;
     }
 
+    /// <summary>Minutes on the project since Monday.</summary>
+    private int ThisWeek(Project p)
+    {
+        var today = _tracker.Today;
+        return Enumerable.Range(0, ((int)today.DayOfWeek + 6) % 7 + 1).Select(i => today.AddDays(-i)).Sum(d => _tracker[d].PerProject(_tracker.NowOn(d)).GetValueOrDefault(p.Id));
+    }
+
     private WrapPanel Tiles(IEnumerable<Project> projects) => new WrapPanel { ItemSpacing = 10, LineSpacing = 10 }.With(projects.Select(p =>
     {
         var code = p.CostCentreOn(_tracker.Today);
         var name = Look.Heading(p.Name, 18, "White");
         (name.MaxLines, name.TextTrimming) = (2, TextTrimming.CharacterEllipsis);
-        var texts = Look.Stack(4, name, Look.Label(code is null ? "No cost centre yet" : "Cost centre " + code, 14, code is null ? FontWeight.Bold : FontWeight.Normal, "White"));
+        var texts = Look.Stack(4, name, Look.Label(ThisWeek(p) is > 0 and var minutes ? $"{TimeText.Long(minutes)} this week" : "Nothing this week", 14, color: "White"), Look.Label(code is null ? "No cost centre yet" : "Cost centre " + code, 14, code is null ? FontWeight.Bold : FontWeight.Normal, "White"));
         texts.VerticalAlignment = VerticalAlignment.Bottom;
         var tile = Look.Button("Project_" + p.Id, texts, () => ShowProject(p));
-        (tile.Width, tile.Height, tile.CornerRadius, tile.Padding) = (200, 112, new(16), new(16, 14));
+        (tile.Width, tile.Height, tile.CornerRadius, tile.Padding) = (200, 124, new(16), new(16, 14));
         (tile.HorizontalContentAlignment, tile.VerticalContentAlignment) = (HorizontalAlignment.Stretch, VerticalAlignment.Bottom);
         Look.Fill(tile, Look.Paint(p.Color), Look.White);
         tile.Opacity = p.Archived ? .6 : 1;

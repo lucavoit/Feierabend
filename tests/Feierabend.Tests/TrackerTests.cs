@@ -98,7 +98,7 @@ public sealed class TrackerTests : IDisposable
     [Fact]
     public void A_goal_of_six_hours_needs_no_break()
     {
-        T.SetGoals(new(462, [540, 480, 480, 360, 330]));
+        T.SetGoals(new(Goals.Week(462), [540, 480, 480, 360, 330]));
         T.ClockIn();
         Assert.Equal("14:00", Clock(T.Feierabend));
         Assert.Equal("16:12", Clock(T.ContractReached));
@@ -239,7 +239,7 @@ public sealed class TrackerTests : IDisposable
     [Fact]
     public void Austria_has_thirteen_holidays()
     {
-        var days = Enumerable.Range(0, 365).Select(i => new DateOnly(2027, 1, 1).AddDays(i)).Where(d => Holidays.Name(d) is not null).ToList();
+        var days = Enumerable.Range(0, 365).Select(i => new DateOnly(2027, 1, 1).AddDays(i)).Where(d => Goals.Default.HolidayOn(d) is not null).ToList();
         Assert.Equal(13, days.Count);
         Assert.Contains(new(2027, 3, 29), days); // Easter Monday
         Assert.Contains(new(2027, 5, 27), days); // Corpus Christi

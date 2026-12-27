@@ -6,7 +6,7 @@ namespace Feierabend.Core;
 /// <summary>Everything is in one SQLite file. Each change is saved right away, a whole day at a time.</summary>
 public sealed class Store : IDisposable
 {
-    private const int BackupsKept = 14;
+    public const int BackupsKept = 14;
     private readonly SqliteConnection _db;
 
     public Store(string file)

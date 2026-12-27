@@ -38,6 +38,7 @@ internal sealed class MainWindow : Window
     private Calendar? _calendar;
     private Scenario? _scenario;
     private string _current = "Today";
+    private string _section = "Hours";
     private int _week;
     private ExportPeriod _period = new(false, 0);
     private DateOnly _shown, _month;
@@ -148,7 +149,7 @@ internal sealed class MainWindow : Window
             "WhatIf" => WhatIf(),
             "Projects" => new ProjectsView(_tracker),
             "Export" => new ExportView(_tracker, _exporter, _period, p => { _period = p; Build(); }),
-            _ => new SettingsView(_tracker, _api),
+            _ => new SettingsView(_tracker, _api, _section, s => { _section = s; _scroll.Offset = default; Build(); }),
         };
         if (focused is not null)
             this.Restore(focused);
@@ -218,7 +219,7 @@ internal sealed class MainWindow : Window
 
     private Grid Today()
     {
-        var headline = Look.Heading(Words.Headline(_tracker), 38, "White");
+        var headline = Look.Heading(Words.Headline(_tracker), 35, "White");
         headline.Name = "Headline";
         var today = _tracker.Today;
         var worked = _tracker.Worked(today);
@@ -326,9 +327,13 @@ internal sealed class MainWindow : Window
         Grid.SetColumn(add, 1);
         var worked = dates.Sum(_tracker.Worked);
         var top = Look.Stack(14, new Grid { ColumnDefinitions = new("*,Auto"), Children = { bar, add } });
+        var goal = dates.Sum(_tracker.OwnOn);
+        var answer = Look.Label(worked == 0 ? "No work here yet" : $"{Long(worked)} worked, " + (worked < goal ? $"{Long(goal - worked)} {(_week == 0 ? "to go" : "under your goal")}" : worked == goal ? "goal reached" : $"{Long(worked - goal)} over your goal"), 18, FontWeight.Bold);
+        answer.Name = "WeekAnswer";
+        top.Children.Add(answer);
+        top.Children.Add(new GoalBar(worked, dates.Sum(_tracker.ContractOn), goal, false, g => worked < g ? $"{Duration(g - worked)} to go" : worked == g ? "reached" : Signed(worked - g)));
         if (worked > 0)
             top.Children.Add(Mix(dates));
-        top.Children.Add(new GoalBar(worked, dates.Sum(_tracker.ContractOn), dates.Sum(_tracker.OwnOn), false, goal => worked < goal ? $"{Duration(goal - worked)} to go" : worked == goal ? "reached" : Signed(worked - goal)));
         var notes = Look.Stack(8, _tracker.RemindOfBreak ? dates.Where(d => d < _tracker.Today && _tracker.LacksBreak(d)).Select(BreakNote) : []);
         return Page(top, notes, CalendarFor(dates));
 
@@ -388,7 +393,7 @@ internal sealed class MainWindow : Window
     private static Border Note(params Control[] parts) => new Border { Padding = new(14, 8), CornerRadius = new(10), Child = Look.Side(parts) }.Paint(Border.BackgroundProperty, "Soft");
 
     private Control BreakNote(DateOnly date) => Note(
-        Look.Label($"{(date == _tracker.Today ? "Today" : date.ToString("dddd", CultureInfo.InvariantCulture))} has more than 6 hours of work and less than 30 minutes of break."),
+        Look.Label($"{(date == _tracker.Today ? "Today" : date.ToString("dddd", CultureInfo.InvariantCulture))} needs {Long(_tracker.Goals.MissingBreak(_tracker.Worked(date), _tracker.Breaks(date)))} more break, because you worked more than {Long(_tracker.Goals.BreakAfter)}."),
         Look.Button($"AddBreak_{date.Day}", "Add break", () => _tracker.AddMissingBreak(date)));
 
     private Border ForgottenNote(DateOnly date)

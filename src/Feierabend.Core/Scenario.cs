@@ -41,24 +41,25 @@ public sealed partial class Tracker
         {
             foreach (var date in empty)
             {
-                var (goal, from) = (OwnOn(date), 8 * 60);
+                var (goal, from) = (OwnOn(date), Preferences.UsualStart);
                 var pause = Goals.MissingBreak(goal, 0);
-                _days[date].Put(Project.General, from, Math.Min(from + goal + pause, Day.Length));
+                var to = Math.Min(from + goal + pause, Day.Length);
+                _days[date].Put(Project.General, from, to);
                 if (pause > 0)
-                    _days[date].Put(Project.Break, 12 * 60, 12 * 60 + pause);
+                    _days[date].Put(Project.Break, Preferences.BreakStart(from, to, pause), Preferences.BreakStart(from, to, pause) + pause);
             }
             return true;
         });
         return empty.Count;
     }
 
-    /// <summary>A scenario takes the break that is needed after 6 hours by itself.</summary>
+    /// <summary>A scenario takes the break that is needed on a long day by itself.</summary>
     private void TakeBreak(Day day)
     {
         var missing = Goals.MissingBreak(day.Worked(day.LastKnown), day.Breaks(day.LastKnown));
         if (missing == 0 || day.Came is not { } came || day.Left is not { } left)
             return;
-        var from = came < 12 * 60 && left >= 12 * 60 + missing ? 12 * 60 : (came + left) / 2;
+        var from = Preferences.BreakStart(came, left, missing);
         day.Put(Project.Break, from, from + missing);
     }
 

@@ -44,8 +44,8 @@ internal sealed class Calendar : Panel
     internal sealed class Face : Control
     {
         private const double Header = 52, Gutter = 46, Edge = 6;
-        private const int Snap = 15;
         private readonly IReadOnlyList<DateOnly> _dates;
+        private int Snap => Tracker.Preferences.Step;
         private Drag? _drag;
         private (int Day, int From)? _chosen;
         private int _lastProject;
@@ -89,10 +89,10 @@ internal sealed class Calendar : Panel
 
         // Where things are
 
-        /// <summary>6:00 to 21:00, and further when there is work outside of that.</summary>
+        /// <summary>The hours from the settings, and further when there is work outside of them.</summary>
         private (int From, int To) Hours()
         {
-            var (from, to) = (6 * 60, 21 * 60);
+            var (from, to) = (Tracker.Preferences.ShowFrom, Tracker.Preferences.ShowTo);
             foreach (var d in _dates)
                 if (Tracker[d] is { Came: { } came } day)
                     (from, to) = (Math.Min(from, came / 60 * 60), Math.Max(to, ((day.Left ?? Tracker.NowOn(d)) + 59) / 60 * 60));
@@ -112,7 +112,7 @@ internal sealed class Calendar : Panel
             return Math.Clamp(snap ? (int)Math.Round(minute / Snap) * Snap : (int)minute, from, to);
         }
 
-        private bool Narrow(int day) => _dates.Count > 1 && _dates[day].DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
+        private bool Narrow(int day) => _dates.Count > 1 && !Tracker.Goals.IsWeekday(_dates[day]);
 
         internal Rect Column(int day)
         {
@@ -356,7 +356,7 @@ internal sealed class Calendar : Panel
                 var title = Write(date.ToString(box.Width < 150 ? "ddd d" : "dddd d", CultureInfo.InvariantCulture), 15, C(today ? "Hot" : "Ink"), FontWeight.Bold, box.Width - (goal > 0 && box.Width > 95 ? 34 : 0));
                 g.DrawText(title, new(box.X + 2, 4));
                 var worked = Tracker.Worked(date);
-                var below = Holidays.Name(date) ?? (Tracker.AbsenceOn(date) is { } off ? Words.DayOff(off) + (worked > 0 ? ", " + Duration(worked) : "") : worked > 0 || (goal > 0 && date <= Tracker.Today) ? $"{Duration(worked)}{(goal > 0 ? " of " + Duration(goal) : "")}" : goal > 0 ? $"goal {Duration(goal)}" : "");
+                var below = Tracker.Goals.HolidayOn(date)?.Name ?? (Tracker.AbsenceOn(date) is { } off ? Words.DayOff(off) + (worked > 0 ? ", " + Duration(worked) : "") : worked > 0 || (goal > 0 && date <= Tracker.Today) ? $"{Duration(worked)}{(goal > 0 ? " of " + Duration(goal) : "")}" : goal > 0 ? $"goal {Duration(goal)}" : "");
                 g.DrawText(Write(below, 13, C("Dim"), FontWeight.Normal, box.Width), new(box.X + 2, 25));
                 if (goal > 0 && box.Width > 95)
                     DrawSun(g, new(box.Right - 18, 22), Math.Min(1, worked / (double)goal), C);

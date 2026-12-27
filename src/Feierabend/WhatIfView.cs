@@ -62,17 +62,20 @@ internal static class WhatIfView
             if (t.FillWithGoals(dates) == 0)
                 tell("There are no empty workdays left in this week.");
         }), off, over);
-        var top = Look.Stack(10, nav, Look.Label("Draw, move or shorten anything here, also on days to come. Your real times stay as they are.", color: "Dim"), actions);
-
         var (now, plain) = (t.LookAhead(monday), scenario.Plain.LookAhead(monday));
+        var (balance, change) = (now.BalanceAfterWeek, now.BalanceAfterWeek - plain.BalanceAfterWeek);
+        var answer = Look.Label($"You would end this week {Words.Ahead(balance)}{(change == 0 ? "" : $", {Long(change)} {(change > 0 ? "more" : "less")} than without your changes")}.", 18, FontWeight.Bold);
+        answer.Name = "PlanAnswer";
+        var top = Look.Stack(10, nav, answer, Look.Label("Draw, move or shorten anything here, also on days to come. Your real times stay as they are.", color: "Dim"), actions);
+
         var month = now.MonthEnd.ToString("MMMM", CultureInfo.InvariantCulture);
         var aside = Look.Stack(16,
-            Figure("PlanWorked", "Drawn this week", Duration(now.Worked), "Ink", $"of {Duration(now.Standard)} standard hours"),
-            Figure("PlanLeftWeek", "Left this week", now.LeftInWeek > 0 ? Duration(now.LeftInWeek) : "Done", "Ink", null),
-            Figure("PlanLeftMonth", $"Left in {month}", now.LeftInMonth > 0 ? Duration(now.LeftInMonth) : "Done", "Ink", null),
+            Figure("PlanWorked", "Work this week", Duration(now.Worked), "Ink", $"of {Duration(now.Standard)} standard hours"),
+            Figure("PlanLeftWeek", "Still to work this week", now.LeftInWeek > 0 ? Duration(now.LeftInWeek) : "Done", "Ink", null),
+            Figure("PlanLeftMonth", $"Still to work in {month}", now.LeftInMonth > 0 ? Duration(now.LeftInMonth) : "Done", "Ink", null),
             Balance("PlanBalanceWeek", now.WeekEnd, now.BalanceAfterWeek, plain.BalanceAfterWeek),
             Balance("PlanBalanceMonth", now.MonthEnd, now.BalanceAfterMonth, plain.BalanceAfterMonth),
-            Look.Label("For the balance, days you leave empty count with your own goal.", 14, color: "Dim"));
+            Look.Label("Workdays you leave empty count with your own goal here.", 14, color: "Dim"));
         return (top, aside, dates);
 
         StackPanel Balance(string name, DateOnly date, int balance, int before) =>
