@@ -22,7 +22,7 @@ function Msi([string] $what, [string] $file, [string] $name) {
     $null = $p.Handle # keeps the exit code
     $done = $p.WaitForExit(120000)
     # What Windows Installer did about running programs and restarts
-    Get-Content $log | Select-String 'RESTART MANAGER|REBOOT|CloseApp|Return value 3' | Select-Object -First 40 | ForEach-Object { Write-Host "    $_" }
+    Get-Content $log | Select-String 'RESTART MANAGER|REBOOT|CloseApp|Info 1903|Feierabend (did|was) not|Return value 3' | Select-Object -First 40 | ForEach-Object { Write-Host "    $_" }
     Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 1074, 6008, 41; StartTime = (Get-Date).AddMinutes(-5) } -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "    $($_.TimeCreated) $($_.Message)" }
     Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Microsoft-Windows-RestartManager'; StartTime = (Get-Date).AddSeconds(-30) } -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "    $($_.TimeCreated) $($_.Message)" }
     if (-not $done) {
