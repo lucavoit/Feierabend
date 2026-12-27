@@ -210,11 +210,10 @@ public sealed class WindowTests
             {
                 var w = new RewardPopup(r, lively) { RequestedThemeVariant = theme };
                 w.Show();
-                w.Frame(at);
+                w.Hold(at);
                 Assert.Equal(title, Find<TextBlock>(w, "RewardTitle").Text);
                 if (r.EndsDay)
                     Assert.Equal(balance, Find<TextBlock>(w, "RewardBalance").Text);
-                w.Frame(at);
                 Shot(w, $"reward-{name}-{theme.ToString().ToLowerInvariant()}");
                 Click(Find<Button>(w, "RewardClose"));
                 Assert.False(w.IsVisible);

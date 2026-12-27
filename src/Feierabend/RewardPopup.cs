@@ -126,8 +126,15 @@ internal sealed class RewardPopup : Window
             Close();
     }
 
+    /// <summary>Stops the clock at one moment, for tests and pictures.</summary>
+    internal void Hold(double at)
+    {
+        _timer.Stop();
+        Frame(at);
+    }
+
     /// <summary>The picture at that many seconds after opening.</summary>
-    internal void Frame(double at)
+    private void Frame(double at)
     {
         if (_art is not null)
             _art.Moment = _from + (_to - _from) * (1 - Math.Pow(1 - Math.Clamp(at / SunSets, 0, 1), 2));
