@@ -15,6 +15,7 @@ function Until([scriptblock] $test, [int] $seconds = 30) {
     $false
 }
 function Msi([string] $what, [string] $file, [string] $name) {
+    $file = (Resolve-Path $file).Path # msiexec takes no forward slashes
     $p = Start-Process msiexec -ArgumentList "$what `"$file`" /qn /norestart /l*v msi-$name.log" -Wait -PassThru
     Check "$name ends without an error or a restart ($($p.ExitCode))" ($p.ExitCode -eq 0)
 }
