@@ -79,7 +79,7 @@ public sealed class WindowTests
     private static MainWindow Open(TestTracker t, string page)
     {
         var exporter = new Exporter(t.Tracker, t.Store);
-        var w = new MainWindow(t.Tracker, exporter, new ApiServer(t.Tracker, exporter, t.Store, f => Task.FromResult(f())));
+        var w = new MainWindow(t.Tracker, exporter, new ApiServer(t.Tracker, exporter, t.Store, f => Task.FromResult(f())), new(t.Tracker, t.Store, work => Dispatcher.UIThread.Post(work), () => { }, port: 1));
         w.Show();
         w.Go(page);
         Settle();
@@ -422,6 +422,20 @@ public sealed class WindowTests
         Shot(w, "settings-top");
         Click(Find<Button>(w, "ContractFromDay"));
         Assert.Equal((462, 360), (t.Tracker.ContractOn(Monday), t.Tracker.ContractOn(Today)));
+        w.Close();
+    });
+
+    [Fact]
+    public Task The_deck_is_switched_on_in_the_settings() => On(t =>
+    {
+        var w = Open(t, "Settings");
+        Assert.False(Find<ContentControl>(w, "DockhandState").IsVisible);
+        Find<CheckBox>(w, "Dockhand").BringIntoView();
+        Find<CheckBox>(w, "Dockhand").IsChecked = true;
+        Assert.StartsWith("Dockhand isn't running", ((TextBlock)Find<ContentControl>(w, "DockhandState").Content!).Text);
+        Shot(w, "settings-dockhand");
+        Find<CheckBox>(w, "Dockhand").IsChecked = false;
+        Assert.False(Find<ContentControl>(w, "DockhandState").IsVisible);
         w.Close();
     });
 

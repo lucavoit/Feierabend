@@ -5,6 +5,7 @@ using Avalonia.Platform;
 using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
 using Feierabend.Core;
+using Feierabend.Core.Dockhand;
 
 namespace Feierabend;
 
@@ -16,6 +17,7 @@ internal sealed class App : Application
     private Tracker _tracker = null!;
     private Exporter _exporter = null!;
     private ApiServer _api = null!;
+    private DeckLink _deck = null!;
     private MiniTimer _mini = null!;
     private TaskbarTimer _taskbar = null!;
     private MainWindow? _window;
@@ -46,6 +48,8 @@ internal sealed class App : Application
         _api = new(_tracker, _exporter, _store, async work => await Dispatcher.UIThread.InvokeAsync(work));
         if (_api.Enabled)
             _api.Start();
+        _deck = new(_tracker, _store, work => Dispatcher.UIThread.Post(work), ShowWindow, $"\"{Environment.ProcessPath}\" {Program.TrayOnly}");
+        _deck.Start();
         _mini = new(_tracker, ShowWindow);
         _taskbar = new(_tracker, OpenMini);
         _iconOn = new(AssetLoader.Open(new("avares://Feierabend/Assets/tray-on.png")));
@@ -62,7 +66,7 @@ internal sealed class App : Application
         _tick.Start();
         Refresh();
         _ = Program.ListenForSecondStart(ShowWindow);
-        desktop.Exit += (_, _) => { _api.Dispose(); _store.Dispose(); };
+        desktop.Exit += (_, _) => { _deck.Dispose(); _api.Dispose(); _store.Dispose(); };
         if (desktop.Args?.Contains(Program.TrayOnly) != true)
             ShowWindow();
     }
@@ -86,7 +90,7 @@ internal sealed class App : Application
     {
         if (_window is null)
         {
-            _window = new(_tracker, _exporter, _api) { Icon = _iconOn };
+            _window = new(_tracker, _exporter, _api, _deck) { Icon = _iconOn };
             _window.Closed += (_, _) => _window = null;
         }
         _window.Show();
@@ -104,6 +108,7 @@ internal sealed class App : Application
         if (_minute == _tracker.Now)
             return;
         _window?.Tick();
+        _deck.Refresh();
         Refresh();
         if (_tracker.RemindOfBreak && _tracker.Status == Status.Working && _reminded != _tracker.Today && _tracker.LacksBreak(_tracker.Today))
         {

@@ -7,6 +7,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Feierabend.Core;
+using Feierabend.Core.Dockhand;
 using static Feierabend.Core.TimeText;
 
 namespace Feierabend;
@@ -16,7 +17,7 @@ internal sealed class SettingsView : UserControl
     private static readonly string[] Days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
     private readonly Tracker _tracker;
 
-    public SettingsView(Tracker tracker, ApiServer api)
+    public SettingsView(Tracker tracker, ApiServer api, DeckLink deck)
     {
         _tracker = tracker;
         var goals = tracker.Goals;
@@ -66,6 +67,7 @@ internal sealed class SettingsView : UserControl
             Title("Timer in the taskbar"), Check("TaskbarOn", "Show the running time in the taskbar", tracker.TaskbarOn, on => tracker.SetTaskbar(on, tracker.TaskbarLayout)), bar,
             Title("Mini timer"), Look.Label("Opens when you click the time in the taskbar or the tray icon. Switched off, a click opens this window.", 14, color: "Dim"),
             Check("MiniOn", "Use the mini timer", tracker.MiniOn, on => tracker.SetMini(on, tracker.MiniLayout)), mini,
+            Title("Dockhand"), Look.Label("Keys on your deck to clock in and out, take a break and switch projects. They also show your day, balance and vacation.", 14, color: "Dim"), new DeckSettings(deck),
             Title("Export interface"), Look.Label("Lets other programs on this computer read your times, such as a helper that enters them somewhere else.", 14, color: "Dim"), Interface(api),
             Title("Move over from Toggl"), import,
             Title("Everything else"), remind, autostart,
