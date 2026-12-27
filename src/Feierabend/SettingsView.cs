@@ -70,7 +70,8 @@ internal sealed class SettingsView : UserControl
             Title("Move over from Toggl"), import,
             Title("Everything else"), remind, autostart,
             Look.Label("Austrian public holidays have no goal.", color: "Dim"),
-            Look.Label($"Your data and its daily backups are in {Program.DataFolder}", 14, color: "Dim"));
+            Look.Label($"Your data and its daily backups are in {Program.DataFolder}", 14, color: "Dim"),
+            Look.Label($"Version {typeof(Program).Assembly.GetName().Version?.ToString(3)}", 14, color: "Dim"));
         body.MaxWidth = 640;
         body.HorizontalAlignment = HorizontalAlignment.Left;
         body.Margin = new(28, 22);

@@ -10,8 +10,13 @@
 A small work time tracker for Windows. *Feierabend* is the German word for the moment work is over
 for the day.
 
-> **Status: first test version.** Tracking, the balance and the export work. There is
-> no installer yet.
+## Install it
+
+Download `Feierabend-…-x64.msi` from the [releases](https://github.com/lucavoit/feierabend/releases) and
+open it. Windows warns about it because the installer isn't signed: click *More info*, then *Run anyway*.
+To update, install the newer version on top. Your times stay as they are, also when you uninstall.
+
+If you want the timer to be there every morning, turn on *Start with Windows* in the settings.
 
 ## How to use it
 
@@ -71,6 +76,13 @@ You need the [.NET 10 SDK](https://dotnet.microsoft.com/download).
 ```
 dotnet run --project src/Feierabend
 dotnet test --solution Feierabend.slnx
+```
+
+The installer has to be built on Windows:
+
+```
+dotnet tool restore
+dotnet build installer/Feierabend.Installer -c Release -p:Version=0.1.0 -p:InstallKitBuildOnBuild=true
 ```
 
 It is written in C# with [Avalonia](https://avaloniaui.net) and keeps its data in SQLite. The fonts
