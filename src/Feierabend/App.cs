@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Platform;
+using Avalonia.Styling;
 using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
 using Feierabend.Core;
@@ -118,7 +119,7 @@ internal sealed class App : Application
             else
             {
                 ShowWindow();
-                _window!.Tell("More than 6 hours without 30 minutes of break. Time to take one.");
+                _window!.Tell(Words.BreakNeeded(_tracker));
             }
         }
     }
@@ -126,6 +127,7 @@ internal sealed class App : Application
     private void Refresh()
     {
         _minute = _tracker.Now;
+        RequestedThemeVariant = _tracker.Preferences.Theme switch { Theme.Light => ThemeVariant.Light, Theme.Dark => ThemeVariant.Dark, _ => ThemeVariant.Default };
         var atWork = _tracker.Status is Status.Working or Status.OnBreak;
         _tray.Icon = atWork ? _iconOn : _iconOff;
         _tray.ToolTipText = Words.Tray(_tracker);

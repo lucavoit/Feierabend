@@ -106,7 +106,7 @@ public sealed class BalanceTests : IDisposable
         s.Undo();
         s.SetAbsence(Today.AddDays(1), Today.AddDays(1), new(AbsenceKind.TimeOff, false));
         Assert.Equal(120 + 120 - 480, s.LookAhead(Monday).BalanceAfterWeek);
-        Assert.Equal(5, s.FillWithGoals(Enumerable.Range(4, 6).Select(i => Today.AddDays(i)).Where(Goals.IsWorkday).Append(Today)));
+        Assert.Equal(5, s.FillWithGoals(Enumerable.Range(4, 6).Select(i => Today.AddDays(i)).Where(T.Goals.IsWorkday).Append(Today)));
         store.Dispose();
         _t.Restart();
         Assert.Equal((true, true, 0), (T[Today].IsOpen, T[Today.AddDays(1)].IsEmpty, T.Absences.Count));
@@ -128,5 +128,57 @@ public sealed class BalanceTests : IDisposable
         Assert.Equal([480, 300, 300], Enumerable.Range(0, 3).Select(i => T.ContractOn(Monday.AddDays(i))));
         T.SetGoals(T.Goals.WithContract(450, null));
         Assert.Equal(90, T.Balance);
+    }
+
+    [Fact]
+    public void New_workdays_leave_earlier_days_alone()
+    {
+        T.SetStart(new(Monday, 0, 25));
+        T.SetGoals(T.Goals.WithContract(480, Today, Weekdays.Thursday | Weekdays.Saturday));
+        _t.Restart();
+        Assert.Equal([480, 480, 480, 480, 0, 480, 0], Enumerable.Range(0, 7).Select(i => T.ContractOn(Monday.AddDays(i))));
+        Assert.Equal(T.Goals.OwnFor(5), T.OwnOn(Monday.AddDays(5)));
+        Assert.Equal((960, 2), (T.Goals.ContractPerWeek, T.SetAbsence(Today, Today.AddDays(6), new(AbsenceKind.Vacation, false))));
+    }
+
+    [Fact]
+    public void A_day_that_becomes_a_holiday_gives_its_vacation_day_back()
+    {
+        var eve = new DateOnly(2027, 12, 24);
+        T.SetStart(new(Monday, 0, 25));
+        T.SetAbsence(eve, eve, new(AbsenceKind.Vacation, false));
+        Assert.Equal(24, T.Vacation.Available);
+        T.SetGoals(T.Goals.WithHoliday("christmas-eve", true));
+        Assert.Equal((25, 0), (T.Vacation.Available, T.ContractOn(eve)));
+        T.SetGoals(T.Goals.WithState(Holidays.States.First(s => s.Name == "Salzburg")).WithHoliday("st-rupert", true));
+        _t.Restart();
+        Assert.Equal(("salzburg", "St Rupert's Day", 15), (T.Goals.State, T.Goals.HolidayOn(new(2027, 9, 24))?.Name, T.Goals.Free.Count));
+        T.SetGoals(T.Goals.WithState(null)); // the day goes with its state
+        Assert.Equal((null, 14), (T.Goals.HolidayOn(new(2027, 9, 24)), T.Goals.Free.Count));
+    }
+
+    [Fact]
+    public void The_vacation_year_can_begin_in_another_month()
+    {
+        T.SetStart(new(Monday, 0, 10));
+        T.SetVacationMonth(4);
+        Assert.Equal((2026, 10m), (T.VacationYear(Today), T.Vacation.Available));
+        T.SetAbsence(new(2027, 4, 5), new(2027, 4, 6), new(AbsenceKind.Vacation, false));
+        Assert.Equal(new VacationDays(10, 0, 0), T.Vacation);
+        Assert.Equal(new VacationDays(33, 2, 0), T.VacationIn(2027));
+    }
+
+    [Fact]
+    public void The_break_rule_and_the_usual_times_are_used()
+    {
+        T.SetGoals(T.Goals with { BreakAfter = 240, Break = 45 });
+        T.SetPreferences(T.Preferences with { UsualStart = 7 * 60, UsualBreak = 11 * 60 });
+        _t.Restart();
+        Work(Monday, 5);
+        T.AddMissingBreak(Monday);
+        Assert.Equal("08:00-11:00 G, 11:00-11:45 break, 11:45-13:00 G", _t.Show(Monday));
+        T.SetGoals(T.Goals with { Break = 0 });
+        Work(Monday.AddDays(1), 9);
+        Assert.False(T.LacksBreak(Monday.AddDays(1)));
     }
 }

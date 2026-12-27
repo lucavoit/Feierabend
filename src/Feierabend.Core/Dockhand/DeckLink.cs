@@ -49,14 +49,15 @@ public sealed class DeckLink : IDisposable
         _store.SaveSetting("dockhand", on ? "1" : "0");
         Stop();
         if (on)
-        {
             Start();
-            return;
+        else
+        {
+            if (Token is { Length: > 0 } token)
+                _ = Forget(token);
+            _store.SaveSetting("dockhand-token", "");
+            Show(DeckState.Off);
         }
-        if (Token is { Length: > 0 } token)
-            _ = Forget(token);
-        _store.SaveSetting("dockhand-token", "");
-        Show(DeckState.Off);
+        _tracker.Announce();
     }
 
     public void Start()
@@ -130,6 +131,7 @@ public sealed class DeckLink : IDisposable
                     _store.SaveSetting("dockhand-token", "");
                     Stop();
                     Show(DeckState.Refused);
+                    _tracker.Announce();
                 }).ConfigureAwait(false);
                 return;
             }

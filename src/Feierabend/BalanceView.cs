@@ -29,11 +29,11 @@ internal sealed class BalanceView : UserControl
 
         var headline = Look.Heading(Signed(tracker.Balance), 40, "White");
         headline.Name = "BalanceNow";
-        var hero = Look.Stack(4, Look.Label("Balance now", color: "White"), headline);
+        var hero = Look.Stack(4, Look.Label("Balance now", color: "White"), headline, Look.Label($"You are {Words.Ahead(tracker.Balance)}.", 16, FontWeight.SemiBold, "White"));
         if (!tracker[today].IsEmpty)
-            hero.Children.Add(Look.Label($"{Signed(tracker.UntilYesterday)} until yesterday, {Signed(tracker.Balance - tracker.UntilYesterday)} today", color: "White"));
+            hero.Children.Add(Look.Label($"{Signed(tracker.UntilYesterday)} until yesterday, {Signed(tracker.Balance - tracker.UntilYesterday)} today", 14, color: "White"));
         hero.Children.Add(Look.Label(start.Date > today ? $"Counting starts on {Date(start.Date)}" : $"Counted since {Date(start.Date)}", 14, color: "White"));
-        hero.Margin = new(28, 24);
+        (hero.Margin, hero.Width, hero.HorizontalAlignment) = (new(28, 24), 330, HorizontalAlignment.Left);
 
         var title = Look.Heading(month.ToString("MMMM yyyy", CultureInfo.InvariantCulture), 24);
         title.VerticalAlignment = VerticalAlignment.Center;
@@ -67,14 +67,14 @@ internal sealed class BalanceView : UserControl
             var sum = counted.Sum(Difference);
             aside.Children.Add(Look.Stack(2, Look.Label($"{month.ToString("MMMM", CultureInfo.InvariantCulture)}{(last >= today ? " until yesterday" : "")}", 14, color: "Dim"), Look.Heading(Signed(sum), 26, sum < 0 ? "Hot" : "Good")));
         }
-        aside.Children.Add(VacationBox(month.Year));
+        aside.Children.Add(VacationBox(tracker.VacationYear(month)));
         var corrections = tracker.Corrections.Where(c => c.Date >= start.Date).Reverse().Take(8).ToList();
         if (corrections.Count > 0)
             aside.Children.Add(Look.Stack(2, [Look.Label("Corrections", 14, color: "Dim"), .. corrections.Select(c =>
                 (Control)Look.Line(Look.Label($"{Signed(c.Minutes)} on {Date(c.Date)}{(c.Note.Length > 0 ? ", " + c.Note : "")}", 14), Remove(c)))]));
 
         Grid.SetColumn(aside, 1);
-        var columns = new Grid { ColumnDefinitions = new("*,215"), ColumnSpacing = 24, Children = { Look.Stack(5, weekdays, calendar), aside } };
+        var columns = new Grid { ColumnDefinitions = new("*,215"), ColumnSpacing = 24, Children = { Look.Stack(5, weekdays, calendar, Look.Label("Each day shows the hours you worked, and below how much that was over (+) or under (−) your standard hours. Click a day to take it off.", 14, color: "Dim")), aside } };
         var page = Look.Stack(12, top, columns);
         page.Margin = new(28, 20, 28, 24);
         Content = Look.Stack(0, new Panel { MinHeight = 190, Children = { new Hill(days), hero } }, page);
@@ -102,8 +102,8 @@ internal sealed class BalanceView : UserControl
             Grid.SetColumn(part, i);
             numbers.Children.Add(part);
         }
-        var box = Look.Stack(8, Look.Label($"Vacation days {year}", 14, color: "Dim"), VacationBar.Of(v), numbers);
-        var planned = _tracker.Absences.Where(a => a.Value.Kind == AbsenceKind.Vacation && a.Key > _tracker.Today && a.Key.Year == year).OrderBy(a => a.Key).ToList();
+        var box = Look.Stack(8, Look.Label(_tracker.VacationMonth == 1 ? $"Vacation days {year}" : $"Vacation days from {new DateOnly(year, _tracker.VacationMonth, 1).ToString("MMMM yyyy", CultureInfo.InvariantCulture)}", 14, color: "Dim"), VacationBar.Of(v), numbers);
+        var planned = _tracker.VacationTaken.Where(a => a.Key > _tracker.Today && _tracker.VacationYear(a.Key) == year).OrderBy(a => a.Key).ToList();
         if (planned.Count > 0)
             box.Children.Add(Look.Label("Next: " + string.Join(", ", planned.Take(4).Select(a => a.Key.ToString("d MMM", CultureInfo.InvariantCulture) + (a.Value.Half ? " (half)" : ""))) + (planned.Count > 4 ? " …" : ""), 14, color: "Dim"));
         return box;
@@ -111,7 +111,7 @@ internal sealed class BalanceView : UserControl
 
     private Button DayButton(DateOnly date, Action<DateOnly> openWeek)
     {
-        var (worked, off, holiday) = (_tracker.Worked(date), _tracker.AbsenceOn(date), Holidays.Name(date));
+        var (worked, off, holiday) = (_tracker.Worked(date), _tracker.AbsenceOn(date), _tracker.Goals.HolidayOn(date)?.Name);
         var texts = Look.Stack(0, Look.Label(date.Day.ToString(CultureInfo.InvariantCulture), 14, FontWeight.Bold));
         void Add(string text, string color = "Ink")
         {
@@ -134,7 +134,7 @@ internal sealed class BalanceView : UserControl
         button = Look.Card("Day_" + date.Day, texts, () => EditDay(button, date, openWeek), false);
         (button.MinHeight, button.Padding) = (74, new(8, 5));
         Avalonia.Automation.AutomationProperties.SetName(button, date.ToString("dddd, d MMMM", CultureInfo.InvariantCulture));
-        var weekend = date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
+        var weekend = !_tracker.Goals.IsWeekday(date);
         if (holiday is not null || off is not null || weekend)
         {
             button.Paint(BackgroundProperty, weekend && holiday is null ? "Side" : "Off");
@@ -153,7 +153,7 @@ internal sealed class BalanceView : UserControl
         var flyout = new Flyout { Placement = PlacementMode.Bottom };
         var body = Look.Stack(8, Look.Label(date.ToString("dddd, d MMMM", CultureInfo.InvariantCulture), 16, FontWeight.Bold));
         var off = _tracker.AbsenceOn(date);
-        if (Goals.IsWorkday(date))
+        if (_tracker.Goals.IsWorkday(date))
         {
             var half = new CheckBox { Name = "DayHalf", Content = "Only half the day", IsChecked = off?.Half == true };
             Button Choice(string name, string text, AbsenceKind? kind)
@@ -168,7 +168,7 @@ internal sealed class BalanceView : UserControl
             body.Children.Add(half);
         }
         else
-            body.Children.Add(Look.Label(Holidays.Name(date) ?? "Weekend", color: "Dim"));
+            body.Children.Add(Look.Label(_tracker.Goals.HolidayOn(date)?.Name ?? "Not a workday", color: "Dim"));
         if (date <= _tracker.Today)
             body.Children.Add(Look.Button("DayTimes", "Show times", () => { flyout.Hide(); openWeek(date); }));
         Open(flyout, at, body);
@@ -193,7 +193,7 @@ internal sealed class BalanceView : UserControl
                 flyout.Hide();
             error.IsVisible = true;
         }, true);
-        Open(flyout, at, Look.Stack(10, kind, Field("From", from), Field("Until", to), half, Look.Label("Weekends and holidays are skipped.", 14, color: "Dim"), error, save));
+        Open(flyout, at, Look.Stack(10, kind, Field("From", from), Field("Until", to), half, Look.Label("Free days and holidays in between are skipped.", 14, color: "Dim"), error, save));
     }
 
     private void AddCorrection(Button at)

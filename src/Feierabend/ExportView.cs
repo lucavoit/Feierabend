@@ -54,6 +54,25 @@ internal sealed class ExportView : UserControl
             return;
         }
 
+        var (unsent, changed) = (days.Count(d => d.Status == SentStatus.New), days.Count(d => d.Status == SentStatus.Changed));
+        var answer = Look.Label((unsent, changed) switch
+        {
+            (0, 0) => "Everything here is sent",
+            (0, _) => $"{Words.Count(changed, "day")} changed after you sent {(changed == 1 ? "it" : "them")}",
+            (_, 0) => $"{Words.Count(unsent, "day")} still to send, {Long(days.Where(d => d.Status == SentStatus.New).Sum(d => d.Minutes))}",
+            _ => $"{Words.Count(unsent, "day")} still to send, {changed} changed after you sent {(changed == 1 ? "it" : "them")}",
+        }, 18, FontWeight.Bold);
+        answer.Name = "ExportAnswer";
+        body.Children.Add(answer);
+        var pending = days.Where(d => d.Status != SentStatus.Sent).ToList();
+        var mark = Look.Button("MarkSent", "Mark as sent", () => exporter.MarkSent(pending.Select(d => (d.Date, d.Revision))));
+        mark.IsEnabled = pending.Count > 0;
+        var name = $"feierabend-{Date(from, "yyyy-MM-dd")}-{Date(to, "yyyy-MM-dd")}";
+        body.Children.Add(Look.Side(
+            Look.Button("SaveCsv", "Save for Excel", () => Save(name + ".csv", "Table", Exporter.ToCsv(days, CultureInfo.CurrentCulture), true), true),
+            Look.Button("SaveJson", "Save as JSON", () => Save(name + ".json", "JSON", new TogglFormat(tracker, exporter).DaysAsJson(from, to), false)),
+            mark));
+
         var missing = days.SelectMany(d => d.Entries).Where(e => e.CostCentre is null).Select(e => e.Project.Name).Distinct().ToList();
         if (missing.Count > 0)
             body.Children.Add(Note($"No cost centre yet: {string.Join(", ", missing)}. Add it under Projects."));
@@ -91,11 +110,11 @@ internal sealed class ExportView : UserControl
         }
         foreach (var d in days)
         {
-            var parts = d.Entries.GroupBy(e => e.CostCentre ?? e.Project.Name).Select(g => $"{g.Key} {Duration(g.Sum(e => e.Minutes))}");
+            var parts = new WrapPanel { ItemSpacing = 16, LineSpacing = 4 }.With(d.Entries.Select(e => new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { Look.Dot(e.Project.Color), Look.Label($"{e.Project.Name} {Duration(e.Minutes)}", 14) } }));
             var (word, color) = d.Status switch { SentStatus.Sent => ("Sent", "Dim"), SentStatus.Changed => ("Changed since", "Hot"), _ => ("Not sent", "Ink") };
             var status = Look.Label(word, 15, d.Status == SentStatus.Changed ? FontWeight.Bold : FontWeight.Normal, color);
             status.Name = $"Status_{d.Date.Day}";
-            Line([Look.Label(Date(d.Date, "ddd d MMM"), weight: FontWeight.SemiBold), Look.Label(string.Join("   ", parts), 14, color: "Dim"), Hours(d.Minutes, FontWeight.SemiBold), status], table.RowDefinitions.Count > 0);
+            Line([Look.Label(Date(d.Date, "ddd d MMM"), weight: FontWeight.SemiBold), parts, Hours(d.Minutes, FontWeight.SemiBold), status], table.RowDefinitions.Count > 0);
         }
         Line([Look.Label("Total", weight: FontWeight.Bold), null, Hours(days.Sum(d => d.Minutes), FontWeight.Bold)], true);
         body.Children.Add(table);
@@ -106,16 +125,8 @@ internal sealed class ExportView : UserControl
         sum.Width = 420;
         sum.HorizontalAlignment = HorizontalAlignment.Left;
 
-        var pending = days.Where(d => d.Status != SentStatus.Sent).ToList();
-        var mark = Look.Button("MarkSent", "Mark as sent", () => exporter.MarkSent(pending.Select(d => (d.Date, d.Revision))));
-        mark.IsEnabled = pending.Count > 0;
-        var name = $"feierabend-{Date(from, "yyyy-MM-dd")}-{Date(to, "yyyy-MM-dd")}";
-        body.Children.Add(Look.Side(
-            Look.Button("SaveCsv", "Save for Excel", () => Save(name + ".csv", "Table", Exporter.ToCsv(days, CultureInfo.CurrentCulture), true), true),
-            Look.Button("SaveJson", "Save as JSON", () => Save(name + ".json", "JSON", new TogglFormat(tracker, exporter).DaysAsJson(from, to), false)),
-            mark));
         body.Children.Add(sum);
-        body.Children.Add(Look.Label("Other programs can also read these days directly. Switch that on in the settings.", 14, color: "Dim"));
+        body.Children.Add(Look.Label("Other programs can also read these days directly. Switch that on in the settings, under Other programs.", 14, color: "Dim"));
     }
 
     private static Border Note(string text) => new Border { Padding = new(14, 10), CornerRadius = new(10), Child = Look.Label(text) }.Paint(Border.BackgroundProperty, "Soft");

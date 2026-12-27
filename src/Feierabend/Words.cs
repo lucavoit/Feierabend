@@ -18,10 +18,10 @@ internal static class Words
     {
         var goal = t.OwnOn(t.Today);
         if (t.Status == Status.NotIn)
-            return goal > 0 ? $"Your goal today is {Duration(goal)}" : t.AbsenceOn(t.Today) is { } off ? $"Today: {DayOff(off).ToLowerInvariant()}" : Holidays.Name(t.Today) is { } holiday ? $"Today is {holiday}" : "No goal today";
+            return goal > 0 ? $"Your goal today is {Long(goal)}" : t.AbsenceOn(t.Today) is { } off ? $"Today: {DayOff(off).ToLowerInvariant()}" : t.Goals.HolidayOn(t.Today) is { } holiday ? $"Today is {holiday.Name}" : "No goal today";
         var worked = t.Worked(t.Today);
-        var rest = worked < goal ? $"{Duration(goal - worked)} to go" : goal == 0 ? "no goal today" : worked == goal ? "goal reached" : $"{Duration(worked - goal)} over your goal";
-        return $"{Duration(worked)} worked, {rest}";
+        var rest = worked < goal ? $"{Long(goal - worked)} to go" : goal == 0 ? "no goal today" : worked == goal ? "goal reached" : $"{Long(worked - goal)} over your goal";
+        return $"{Long(worked)} worked, {rest}";
     }
 
     /// <summary>A smaller line below: the break still to take.</summary>
@@ -30,9 +30,9 @@ internal static class Words
         if (t.Status is not (Status.Working or Status.OnBreak))
             yield break;
         var worked = t.Worked(t.Today);
-        var missing = Goals.MissingBreak(Math.Max(worked, t.OwnOn(t.Today)), t.Breaks(t.Today));
+        var missing = t.Goals.MissingBreak(Math.Max(worked, t.OwnOn(t.Today)), t.Breaks(t.Today));
         if (missing > 0)
-            yield return $"{(worked < t.OwnOn(t.Today) ? "Includes" : "You still have to take")} {missing} minutes of break{(worked < t.OwnOn(t.Today) ? " you still have to take" : "")}";
+            yield return worked < t.OwnOn(t.Today) ? $"With the {Long(missing)} of break you still need" : $"You still need {Long(missing)} of break";
     }
 
     public static string Tray(Tracker t) => t.Status switch
@@ -49,7 +49,15 @@ internal static class Words
     public static string Number(decimal n) => n.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture).Replace('-', '−');
 
     /// <summary>What the balance will be when the goal is reached, while that is still ahead.</summary>
-    public static string? Later(Tracker t) => t.Status is Status.Working or Status.OnBreak && t.Worked(t.Today) < t.OwnOn(t.Today) ? $"{Signed(t.BalanceAtFeierabend)} at {Moment(t.Feierabend)}" : null;
+    public static string? Later(Tracker t) => t.Status is Status.Working or Status.OnBreak && t.Worked(t.Today) < t.OwnOn(t.Today) ? $"{Signed(t.BalanceAtFeierabend)} at Feierabend" : null;
+
+    /// <summary>247 → "4 h 7 min ahead"</summary>
+    public static string Ahead(int balance) => balance == 0 ? "exactly even" : $"{Long(balance)} {(balance < 0 ? "behind" : "ahead")}";
+
+    public static string BreakNeeded(Tracker t) => $"Time for a break. You worked more than {Long(t.Goals.BreakAfter)} without {Long(t.Goals.Break)} of break.";
+
+    /// <summary>1, "day" → "1 day"; 2, "day" → "2 days"</summary>
+    public static string Count(int n, string what) => $"{n} {what}{(n == 1 ? "" : "s")}";
 
     public static string Moment(int minutes) => Clock(minutes % Day.Length);
 }

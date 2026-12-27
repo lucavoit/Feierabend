@@ -16,7 +16,7 @@ public sealed record Correction(int Id, DateOnly Date, int Minutes, string Note)
 /// <summary>What the balance and the vacation days were on the day counting began.</summary>
 public sealed record StartingPoint(DateOnly Date, int Balance, decimal Vacation);
 
-/// <summary>Vacation days of one calendar year. Days that are left over move on to the next year.</summary>
+/// <summary>Vacation days of one vacation year. Days that are left over move on to the next year.</summary>
 public readonly record struct VacationDays(decimal Available, decimal Planned, decimal Used);
 
 /// <summary>The hour balance runs on forever: hours worked minus contract hours, from the starting point on.</summary>
@@ -28,6 +28,8 @@ public sealed partial class Tracker
     public IReadOnlyDictionary<DateOnly, Absence> Absences => _absences;
     public IReadOnlyList<Correction> Corrections { get; private set; }
     public decimal VacationPerYear { get; private set; }
+    /// <summary>The month in which the new vacation days are added.</summary>
+    public int VacationMonth { get; private set; }
 
     /// <summary>Until it is set, counting begins with the first day that was tracked.</summary>
     public StartingPoint StartingPoint => _start ?? new(_store.FirstDay() ?? Today, 0, VacationPerYear);
@@ -84,18 +86,24 @@ public sealed partial class Tracker
     /// <summary>A workday that counts towards the balance but has neither times nor a day off.</summary>
     public bool IsMissing(DateOnly date) => date < Today && date >= StartingPoint.Date && this[date].IsEmpty && AbsenceOn(date) is null && ContractOn(date) > 0;
 
+    /// <summary>A vacation year has the number of the calendar year it begins in.</summary>
+    public int VacationYear(DateOnly date) => date.Month < VacationMonth ? date.Year - 1 : date.Year;
+
+    /// <summary>Vacation days, without those that became a holiday or are no workday any more.</summary>
+    public IEnumerable<KeyValuePair<DateOnly, Absence>> VacationTaken => _absences.Where(a => a.Value.Kind == AbsenceKind.Vacation && Goals.IsWorkday(a.Key));
+
     public VacationDays VacationIn(int year)
     {
         var start = StartingPoint;
-        var taken = _absences.Where(a => a.Value.Kind == AbsenceKind.Vacation && a.Key >= start.Date && a.Key.Year <= year).ToList();
-        var thisYear = taken.Where(a => a.Key.Year == year).ToList();
+        var taken = VacationTaken.Where(a => a.Key >= start.Date && VacationYear(a.Key) <= year).ToList();
+        var thisYear = taken.Where(a => VacationYear(a.Key) == year).ToList();
         return new(
-            start.Vacation + VacationPerYear * Math.Max(0, year - start.Date.Year) - taken.Sum(a => a.Value.Days),
+            start.Vacation + VacationPerYear * Math.Max(0, year - VacationYear(start.Date)) - taken.Sum(a => a.Value.Days),
             thisYear.Where(a => a.Key > Today).Sum(a => a.Value.Days),
             thisYear.Where(a => a.Key <= Today).Sum(a => a.Value.Days));
     }
 
-    public VacationDays Vacation => VacationIn(Today.Year);
+    public VacationDays Vacation => VacationIn(VacationYear(Today));
 
     /// <summary>Weekends and holidays in between are skipped. Returns how many days were set.</summary>
     public int SetAbsence(DateOnly from, DateOnly to, Absence? absence)
@@ -152,6 +160,13 @@ public sealed partial class Tracker
     {
         _start = start;
         _store.SaveSetting("start", string.Create(CultureInfo.InvariantCulture, $"{start.Date:yyyy-MM-dd} {start.Balance} {start.Vacation}"));
+        Raise(null);
+    }
+
+    public void SetVacationMonth(int month)
+    {
+        VacationMonth = month;
+        _store.SaveSetting("vacation-month", month.ToString(CultureInfo.InvariantCulture));
         Raise(null);
     }
 
