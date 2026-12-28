@@ -11,6 +11,7 @@ using static Feierabend.Tests.WindowTests;
 namespace Feierabend.Tests;
 
 /// <summary>That new versions find their places in the window. How they work is tested in otter-kit.</summary>
+[Collection(nameof(GermanTests))] // the language is one for the whole app, and other tests set it back
 public sealed class NewVersionTests
 {
     private static readonly byte[] File = new byte[46 << 20];
@@ -29,7 +30,12 @@ public sealed class NewVersionTests
     }
 
     /// <summary>Dispatch waits only for a task with a result.</summary>
-    private static Task Do(Func<Task> test) => Session.Dispatch(async () => { await test(); return true; }, CancellationToken.None);
+    private static Task Do(Func<Task> test) => Session.Dispatch(async () =>
+    {
+        try { await test(); }
+        finally { Texts.Use(Language.English); }
+        return true;
+    }, CancellationToken.None);
 
     private static Updates At(TestTracker t, string version) => new("a/b", new(version), t.Folder, new HttpClient(new GitHub()), package: PackageKind.Msi);
 
