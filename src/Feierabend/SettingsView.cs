@@ -238,7 +238,7 @@ internal sealed class SettingsView : UserControl
             Title(T("Mini timer", "Mini-Timer")),
             Hint(TaskbarTimer.Available
                 ? T("Opens when you click the time in the taskbar or the tray icon. Switched off, a click opens this window.", "Öffnet sich, wenn du auf die Zeit in der Taskleiste oder das Symbol daneben klickst. Ausgeschaltet öffnet ein Klick dieses Fenster.")
-                : T("Opens when you click the tray icon. Switched off, a click opens this window.", "Öffnet sich, wenn du auf das Symbol neben der Uhr klickst. Ausgeschaltet öffnet ein Klick dieses Fenster.")),
+                : T("Opens when you click the tray icon. In GNOME, double-click it. It is in the icon's menu, too.", "Öffnet sich, wenn du auf das Symbol neben der Uhr klickst. In GNOME mit einem Doppelklick. Er steht auch im Menü des Symbols.")),
             Check("MiniOn", T("Use the mini timer", "Mini-Timer verwenden"), tracker.MiniOn, on => tracker.SetMini(on, tracker.MiniLayout)), mini,
         ];
         if (!TaskbarTimer.Available)

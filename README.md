@@ -40,7 +40,8 @@ again under **Settings, App**.
 ## How to use it
 
 On Windows, Feierabend shows the running time in the taskbar, next to the clock. Click it to open the
-small timer, or right-click the tray icon for the menu. On Linux, click the tray icon for the small timer.
+small timer, or right-click the tray icon for the menu. On Linux, click the tray icon for the
+small timer (in GNOME, double-click it), or choose **Show mini timer** in its menu.
 In the settings you choose how much space both take up, or switch them off.
 
 1. **Clock in** when you start, and **clock out** when you leave.
