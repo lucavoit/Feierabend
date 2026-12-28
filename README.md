@@ -131,8 +131,10 @@ While Dockhand isn't running, the switches are grey and nothing is shared.
 ## Heli
 
 Helpmut, Heli for short, is an otter who lives on the meadow of your day. He says hello at the first start.
-His eyes follow your mouse, he naps when the day is over and he has a coffee in your break. He never needs
-anything from you, and he is drawn only while you can see him. To send him away, untick him under **Settings, App**.
+His eyes follow your mouse, he naps when the day is over and he has a coffee in your break. When you clock out he is
+in the small reward: he jumps when you reached your goal, stretches after a long day and waves after a short one. After a
+full week his whole tribe comes along. He cheers when you reach your goal at work, dresses for your days off and tells
+you what comes next on a page that is still empty. He never needs anything from you, and he is drawn only while you can see him. To send him away, untick him under **Settings, App**.
 
 ## Get your hours out
 

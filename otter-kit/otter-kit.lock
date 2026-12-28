@@ -1,0 +1,32 @@
+{
+  "commit": "0d0d6c930e6c82fcb2834e84d19d1031d7ee736e",
+  "files": {
+    ".gitattributes": "09af704fa665145f67f694847a0eba01be38071987fa559c68a5647014e3e81a",
+    "OtterKit/App/AppStart.cs": "0467d5fe9b87168ccfed9361ec1e7d5f605d43f7ddd715e2ef56b35168bcfd6d",
+    "OtterKit/App/LinuxAutostart.cs": "08d835e638d19e7dcc48fe61a863136aed72d53551aa6530ecd8fd5a4477a0b8",
+    "OtterKit/App/UpdateCheck.cs": "ddf08e891f6330cd23e1faf2fa20b30dcf8ff8cc6eaf33c0401af9accf84c536",
+    "OtterKit/OtterKit.csproj": "c3a0289eea355b1880aec8060194ace49c31e5aa34faf4326c933f476bac8438",
+    "OtterKit/Otters/Gaze.cs": "69682f5fe348283f0717f761c90d5b3d9fc983f0c35e1fc5cfee12ea23231ba8",
+    "OtterKit/Otters/Moves.cs": "5ddb8bbf4946974cfdc0ce069c28e11beece04a256bbb993021c2fc890d05a1a",
+    "OtterKit/Otters/Otter.cs": "9a06e0502487872027467280ed6120a236afeb413d2ce0981c13b783c4d9db7d",
+    "OtterKit/Otters/PixelSheet.cs": "e34ea7775859f0eeed2e731e052c50fc0a36b84873d622e29079f9aca0cfcb73",
+    "OtterKit/Otters/dark.txt": "797739e2b902f742be88a2d64fc6459f02823cbfc99fba2d86ead1f88184826e",
+    "OtterKit/Otters/frido.txt": "800dfce578b0c3b61b2f290d2b278c3ccb661753eb16c05b086a2d424af8bd18",
+    "OtterKit/Otters/grey.txt": "b334529c9a5c43e50ba576cf382dd32821d60dda6645e871670f50f39379924b",
+    "OtterKit/Otters/helpmut.txt": "0fe3f3717e65f4ffd9ecc068db717c00deefa3886a1007ca24e6697a14e94ab1",
+    "OtterKit/Otters/sand.txt": "cb6a36992b28baca1bb6ba1aa0c5ce552428676ca19b64691681d4faab511b7a",
+    "OtterKit.Ui/OtterArt.cs": "1cf8cc0377f099337b1150f183ec45f40ccaaa860b3e7a49ee9d19b17ba40cea",
+    "OtterKit.Ui/OtterKit.Ui.csproj": "ecec664fed1f3d5efbc1715775a8d74df72f9f5194adad9403c0169344cd6482",
+    "OtterKit.Ui/Otters/helpmut-blink.png": "95d4290fc4bc12bf7b953597ffa3129004c108ceadfce960f12d15d02c199263",
+    "OtterKit.Ui/Otters/helpmut-sit.png": "c41173e7c923b927722bc7dca72bf25f8155aab100738e22f0678e1684afbbac",
+    "OtterKit.Ui/Otters/helpmut-wave.png": "f925afddb955d826f7bfb1167213f26e94b26dcd3927ba53ceeeb688cdb295bb",
+    "OtterKit.Ui/Otters/tribe-dark.png": "5b89cdaea4a3efde10e05114d3ad810d11540eae3f076e7c1656e438b411215b",
+    "OtterKit.Ui/Otters/tribe-frido.png": "e314b2213381a11a1cabdd6cad09ceb6e726f733269a0f35fa3d58c10bb31532",
+    "OtterKit.Ui/Otters/tribe-grey.png": "9c2454732445deb55a5b1dc3bb611e8b557fc2b131927c6a8ecd61be7a600583",
+    "OtterKit.Ui/Otters/tribe-sand.png": "127e06689645e603ac28afc455587fd40651deac0b05f9ec773794ae246100ee",
+    "OtterKit.Ui/TitleBar.cs": "a4c9bb336a95f2ded43509bb76f45e8fdbce87b6546a75236ed4e481b4507f4f",
+    "README.md": "9e5e02321ad835a4f98b769ab15a49743cc1d9e7ca7cfe9bfac87bc25634bc39",
+    "scripts/release_notes.py": "15843c8c081bb93c089de894eb4403e16c4bea496f57660c96ba00ae2307988a",
+    "tests/OtterKitIsUntouched.cs": "5b0b4be3be87cdfc71a2b68459ca1a2ab79b25891a623a7b363ef26567df21e1"
+  }
+}

@@ -17,12 +17,14 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Feierabend.Core\Feierabend.Core.csproj" />
+    <ProjectReference Include="..\..\otter-kit\OtterKit.Ui\OtterKit.Ui.csproj" />
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.Desktop" />
     <PackageReference Include="Avalonia.Themes.Fluent" />
     <PackageReference Include="Tmds.DBus.Protocol" />
     <AvaloniaResource Include="Assets\**" Exclude="Assets\*.ico" />
-    <EmbeddedResource Include="Heli\*.png" LogicalName="heli.%(Filename)%(Extension)" />
+    <Using Include="OtterKit" />
+    <Using Include="OtterKit.Ui" />
     <InternalsVisibleTo Include="Feierabend.Tests" />
   </ItemGroup>
 </Project>

@@ -39,6 +39,11 @@ public sealed partial class Tracker
     public StartingPoint StartingPoint => _start ?? new(_store.FirstDay() ?? Today, 0, VacationPerYear);
     private StartingPoint? _start;
 
+    /// <summary>What kind of day off today is while nobody has clocked in, or null. A half day off is a workday.</summary>
+    public OtterKit.DayOff? Off => Status != Status.NotIn ? null
+        : AbsenceOn(Today) is { Half: false } a ? a.Kind switch { AbsenceKind.Vacation => OtterKit.DayOff.Vacation, AbsenceKind.Sick => OtterKit.DayOff.Sick, _ => OtterKit.DayOff.Rest }
+        : Goals.HolidayOn(Today) is not null && !Goals.IsHalfHoliday(Today) ? OtterKit.DayOff.Rest : null;
+
     public Absence? AbsenceOn(DateOnly date) => _absences.TryGetValue(date, out var a) ? a : null;
 
     /// <summary>Contract hours of the day. Time off for overtime doesn't lower them, so it uses up the balance.</summary>

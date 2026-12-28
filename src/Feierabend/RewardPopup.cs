@@ -7,6 +7,7 @@ using Avalonia.Media;
 using Avalonia.Media.Immutable;
 using Avalonia.Threading;
 using Feierabend.Core;
+using Feierabend.Core.Dockhand;
 using static Feierabend.Core.TimeText;
 using static Feierabend.Core.Texts;
 
@@ -27,14 +28,34 @@ internal sealed class RewardPopup : Window
     private readonly TextBlock? _balance;
     private readonly Ring _ring = new() { Width = 20, Height = 20 };
     private readonly TextBlock _left = Look.Label("", 13, color: "Dim");
+    private readonly HeliParty? _party;
+    private readonly HeliNote? _heli;
     private readonly double _seconds, _from, _to;
     private readonly bool _counts;
     private long _last;
+    private bool _sunIsDown;
     private double _shown, _used;
+    private readonly bool _still;
 
     public Reward Reward { get; }
 
-    public RewardPopup(Reward reward, Liveliness lively)
+    /// <summary>Opens it with Heli, if he isn't somewhere else to be seen. He is only ever in one place.</summary>
+    public static RewardPopup For(Reward reward, Tracker tracker, DeckLink deck)
+    {
+        var heli = tracker.HeliOn && (reward.EndsDay || Win(reward.Kind) is not null && !deck.HeliIsHere && !deck.HeliIsOnDeck);
+        var popup = new RewardPopup(reward, tracker.Preferences.Liveliness, heli);
+        if (heli)
+        {
+            popup.Opened += (_, _) => deck.SetHeliInReward(true, atOnce: reward.Kind == RewardKind.Short);
+            popup.Closed += (_, _) => deck.SetHeliInReward(false);
+        }
+        return popup;
+    }
+
+    /// <summary>The small win he cheers about, or null for a note without him.</summary>
+    public static SmallWin? Win(RewardKind kind) => kind switch { RewardKind.Goal => SmallWin.Goal, RewardKind.BackInPlus => SmallWin.BackInPlus, _ => null };
+
+    public RewardPopup(Reward reward, Liveliness lively, bool heli = false)
     {
         Reward = reward;
         Title = T("Feierabend reward", "Belohnung von Feierabend");
@@ -70,11 +91,13 @@ internal sealed class RewardPopup : Window
         {
             // A short day ends while the sun is still up.
             (_from, _to) = reward.Kind == RewardKind.Short ? (.6, .85) : (.8, Landscape.Night);
-            _art = new(null, _from, true);
+            var week = reward.Kind == RewardKind.WeekDone;
+            _art = new(null, _from, true) { Bare = heli && week };
             var picture = new Panel { Height = 168, ClipToBounds = true, Children = { _art } };
             if (lively >= Liveliness.Normal && reward.Kind != RewardKind.Short)
-                picture.Children.Add(_sparks = new(lively == Liveliness.Party ? 150 : 50));
-            var week = reward.Kind == RewardKind.WeekDone;
+                picture.Children.Add(_sparks = new(lively == Liveliness.Party ? 150 : 50, heli && week));
+            if (heli)
+                picture.Children.Add(_party = new(reward.Kind, lively));
             var worked = Fact(week ? Long(reward.WorkedThisWeek) : Long(reward.Worked), week ? T("this week", "diese Woche") : T("worked today", "heute gearbeitet"), "Ink", out _);
             var balance = Fact("", T("balance", "Saldo"), reward.Balance > reward.BalanceBefore ? "Good" : "Ink", out _balance);
             _balance.Name = "RewardBalance";
@@ -87,9 +110,11 @@ internal sealed class RewardPopup : Window
         }
         else
         {
-            var icon = Sun(44, 24, true);
+            Control icon = Sun(44, 24, true);
             icon.Margin = new(0, 14, 0, 0);
             icon.VerticalAlignment = VerticalAlignment.Top;
+            if (heli && Win(reward.Kind) is { } win)
+                icon = _heli = new(win, lively != Liveliness.Calm) { Name = "RewardHeli", Width = 72, Margin = new(-6, 0, -8, -14) };
             var texts = Look.Stack(2, heading, line, foot);
             Grid.SetColumn(texts, 1);
             body = new Grid { ColumnDefinitions = new("Auto,*"), ColumnSpacing = 14, Margin = new(16, 12, 16, 14), Children = { icon, texts } };
@@ -98,7 +123,8 @@ internal sealed class RewardPopup : Window
             .Paint(Border.BackgroundProperty, "Bg").Paint(Border.BorderBrushProperty, "Line");
 
         _counts = lively >= Liveliness.Normal;
-        Frame(_shown = StillWindows() ? Still : 0);
+        _still = StillWindows();
+        Frame(_shown = _still ? Still : 0);
         SizeChanged += (_, _) => Place();
         Opened += (_, _) =>
         {
@@ -118,7 +144,7 @@ internal sealed class RewardPopup : Window
         _last = now;
         if (!IsPointerOver)
             _used += passed;
-        if (_shown < Still)
+        if (_shown < Still || !_still && (_party is not null || _heli is not null))
             Frame(_shown += passed);
         else
             _timer.Interval = TimeSpan.FromMilliseconds(100); // only the ring still moves
@@ -137,9 +163,15 @@ internal sealed class RewardPopup : Window
     /// <summary>The picture at that many seconds after opening.</summary>
     private void Frame(double at)
     {
-        if (_art is not null)
+        _party?.At(at);
+        _heli?.At(at);
+        if (_art is not null && (at <= SunSets || !_sunIsDown))
+        {
+            _sunIsDown = at > SunSets;
             _art.Moment = _from + (_to - _from) * (1 - Math.Pow(1 - Math.Clamp(at / SunSets, 0, 1), 2));
-        _sparks?.At(at - SparksFly);
+        }
+        if (at < Still + 1)
+            _sparks?.At(at - SparksFly);
         var part = _counts ? Math.Clamp((at - Counts) / Counted, 0, 1) : 1;
         if (_balance is not null)
             _balance.Text = Signed((int)Math.Round(Reward.BalanceBefore + (Reward.Balance - Reward.BalanceBefore) * part));
@@ -264,8 +296,13 @@ internal sealed class RewardPopup : Window
         private readonly (double Vx, double Vy, double Size, double Turn, double Life, Color Color, bool Square)[] _all;
         private double _at = -1;
 
-        public Sparks(int count)
+        private readonly bool _middle;
+
+        /// <param name="count">How many fly.</param>
+        /// <param name="middle">From the middle of the picture, not from the sun.</param>
+        public Sparks(int count, bool middle)
         {
+            _middle = middle;
             IsHitTestVisible = false;
             var speed = count > 100 ? 1.25 : 1;
             _all = [.. Enumerable.Range(0, count).Select(_ =>
@@ -288,7 +325,9 @@ internal sealed class RewardPopup : Window
             // Where the landscape has its sun at 1: 45 of 1000 from the right, 64 of 300 from the bottom.
             var scale = Math.Max(Bounds.Width / 1000, Bounds.Height / 300);
             var sun = new Point(Bounds.Width - 45 * scale, Bounds.Height - 64 * scale);
-            if (_at < .9)
+            if (_middle)
+                sun = new(Bounds.Width / 2, Bounds.Height - 60);
+            else if (_at < .9)
             {
                 var pen = new Pen(new ImmutableSolidColorBrush(Warm[1], 1 - _at / .9), 2.5, lineCap: PenLineCap.Round);
                 for (var i = 0; i < 13; i++)
