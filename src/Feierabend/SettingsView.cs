@@ -24,7 +24,7 @@ internal sealed class SettingsView : UserControl
     private readonly StackPanel _newContract = new() { Spacing = 8, IsVisible = false };
     private readonly Action _reset;
 
-    public SettingsView(Tracker tracker, DeckLink deck, Action setUp, string section, Action<string> show)
+    public SettingsView(Tracker tracker, DeckLink deck, Presence presence, Action setUp, string section, Action<string> show)
     {
         (_tracker, _deck) = (tracker, deck);
         _reset = () => show(section);
@@ -45,7 +45,7 @@ internal sealed class SettingsView : UserControl
         var body = Look.Stack(10, [Look.Heading(T("Settings", "Einstellungen"), 24), line, .. section switch
         {
             "DaysOff" => DaysOff(),
-            "Reminders" => Reminders(),
+            "Reminders" => Reminders(presence),
             "Display" => Display(),
             "App" => AppItself(deck, setUp),
             _ => WorkHours(),
@@ -219,8 +219,10 @@ internal sealed class SettingsView : UserControl
 
     // Reminders
 
-    private Control[] Reminders()
+    private Control[] Reminders(Presence presence)
     {
+        var minutes = new ComboBox { Name = "AwayMinutes", ItemsSource = Presence.Lengths.Select(Long).ToList(), SelectedIndex = Math.Max(0, Array.IndexOf(Presence.Lengths, presence.AtLeast)), MinWidth = 150, MinHeight = 38, IsEnabled = presence.AskAway }.Say(T("Away for at least", "Mindestens so lange weg"));
+        minutes.SelectionChanged += (_, _) => presence.SetAtLeast(Presence.Lengths[minutes.SelectedIndex]);
         var lively = new ComboBox { Name = "Liveliness", ItemsSource = new[] { T("Off", "Aus"), T("Calm", "Ruhig"), "Normal", T("Party", "Party") }, SelectedIndex = (int)_tracker.Preferences.Liveliness, MinWidth = 150, MinHeight = 38 }.Say(T("How lively", "Wie lebhaft"));
         lively.SelectionChanged += (_, _) => _tracker.SetPreferences(_tracker.Preferences with { Liveliness = (Liveliness)lively.SelectedIndex });
         var show = Look.Button("ShowReward", T("Show me", "Zeig mal"), () =>
@@ -234,6 +236,11 @@ internal sealed class SettingsView : UserControl
         [
             Check("Remind", T("Remind me when the break is due", "Erinnere mich, wenn die Pause fällig ist"), _tracker.RemindOfBreak, _tracker.SetRemindOfBreak),
             Check("RemindExport", T("Show the export page when I clock out on an export day", "Zeig mir den Export, wenn ich an einem Exporttag ausstemple"), _tracker.RemindOfExport, _tracker.SetRemindOfExport),
+            Title(T("When I come back", "Wenn ich zurückkomme")), Hint(T("Feierabend notices when the screen is locked, nothing else. It asks and never changes a time by itself.", "Feierabend merkt nur, wann der Bildschirm gesperrt ist. Es fragt nach und ändert nie von selbst eine Zeit.")),
+            Check("AskAway", T("Ask what it was after the screen was locked", "Frag mich, was war, wenn der Bildschirm gesperrt war"), presence.AskAway, presence.SetAskAway),
+            Setting(T("Away for at least", "Mindestens so lange weg"), minutes),
+            Check("AskClockIn", T("Ask when I forgot to clock in", "Frag nach, wenn ich nicht eingestempelt habe"), presence.AskClockIn, presence.SetAskClockIn),
+            Check("AskClockOut", T("Suggest a time when I forgot to clock out", "Schlag eine Zeit vor, wenn ich nicht ausgestempelt habe"), presence.AskClockOut, presence.SetAskClockOut),
             Title(T("Small rewards", "Kleine Belohnungen")), Hint(T("A little sunset when you clock out, and a short note at nice moments in between.", "Ein kleiner Sonnenuntergang beim Ausstempeln und ein kurzer Hinweis bei schönen Momenten dazwischen.")),
             Setting(T("How lively", "Wie lebhaft"), Look.Side(show, lively)),
         ];

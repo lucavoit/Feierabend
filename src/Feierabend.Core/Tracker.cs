@@ -132,6 +132,30 @@ public sealed partial class Tracker
             Change(T("Clocked in", "Eingestempelt"), Today, BeAtWork);
     }
 
+    /// <summary>For a clock-in that was forgotten.</summary>
+    public void ClockInFrom(int minute)
+    {
+        if (Status == Status.NotIn && minute <= Now)
+            Change(T("Clocked in", "Eingestempelt"), Today, day => day.Came = minute);
+    }
+
+    /// <summary>For a clock-out that was forgotten earlier today. What came after it is taken out.</summary>
+    public void ClockOutAt(int minute)
+    {
+        if (Status is not (Status.Working or Status.OnBreak) || this[Today].Came >= minute || minute > Now)
+            return;
+        Change(T("Clocked out", "Ausgestempelt"), Today, day =>
+        {
+            End(day, Now);
+            day.Remove(minute, Day.Length);
+        });
+    }
+
+    /// <summary>When it would be time for Feierabend if more of today was a break, or if it had begun at another time.</summary>
+    public int FeierabendWith(int moreBreak, int? came = null) => came is { } from
+        ? Goals.ReachedAt(OwnOn(Today), Now - from, 0, Now)
+        : Goals.ReachedAt(OwnOn(Today), Worked(Today) - moreBreak, Breaks(Today) + moreBreak, Now);
+
     public void ClockOut()
     {
         if (Status is not (Status.Working or Status.OnBreak))

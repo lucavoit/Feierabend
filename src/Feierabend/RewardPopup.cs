@@ -125,11 +125,11 @@ internal sealed class RewardPopup : Window
         _counts = lively >= Liveliness.Normal;
         _still = StillWindows();
         Frame(_shown = _still ? Still : 0);
-        SizeChanged += (_, _) => Place();
+        SizeChanged += (_, _) => Place(this);
         Opened += (_, _) =>
         {
             NeverFocus();
-            Place();
+            Place(this);
             _last = Environment.TickCount64;
             _timer.Start();
         };
@@ -235,12 +235,12 @@ internal sealed class RewardPopup : Window
     }
 
     /// <summary>In the corner next to the tray, wherever the taskbar is.</summary>
-    private void Place()
+    internal static void Place(Window popup)
     {
-        if (Screens.Primary is not { } screen)
+        if ((popup.Screens.Primary ?? popup.Screens.All.FirstOrDefault()) is not { } screen)
             return;
-        var (area, all, size) = (screen.WorkingArea, screen.Bounds, PixelSize.FromSize(Bounds.Size, screen.Scaling));
-        Position = new(area.X > all.X ? area.X : area.Right - size.Width, area.Y > all.Y ? area.Y : area.Bottom - size.Height);
+        var (area, all, size) = (screen.WorkingArea, screen.Bounds, PixelSize.FromSize(popup.Bounds.Size, screen.Scaling));
+        popup.Position = new(area.X > all.X ? area.X : area.Right - size.Width, area.Y > all.Y ? area.Y : area.Bottom - size.Height);
     }
 
     /// <summary>Also a click on it leaves the focus where you type.</summary>

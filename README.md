@@ -68,6 +68,22 @@ block to see its times. A day that lacks a break says so next to its hours. `Ctr
 
 The pin in the small timer keeps it open on top of other windows.
 
+## When you come back
+
+Feierabend notices when the screen is locked and asks about what you may have forgotten. It asks in the
+corner of the screen, each answer says when your Feierabend would be, and no time changes by itself.
+
+| When | The question |
+| --- | --- |
+| You were away for 10 minutes or more while a project was running | Was it a break, or were you still working? |
+| Your break still runs when you are back | Is your break over? |
+| You have been at the computer for a while on a workday without clocking in | Clock in from when you started? |
+| You didn't clock out on an earlier day | Did you leave when the screen was locked for the last time? |
+
+*Later* leaves the time away open on the page of today until you answer it. All of this can be changed or
+switched off under **Settings, Reminders**. Feierabend keeps the time you left and the first time you were
+there today, only on your computer. It doesn't see what you do or which apps you use.
+
 ## Balance and days off
 
 Your hour balance and your free vacation days are visible on every page, and the balance moves while
@@ -88,7 +104,7 @@ Most rules can be changed in the settings:
   public holidays of Austria are ticked at first. Choose your state to see its own day, and tick it if
   your employer gives it, just like Karfreitag, Heiliger Abend or Silvester. Holidays and states keep their
   German names in both languages.
-- **Reminders:** the break that is due, and how lively the small rewards are.
+- **Reminders:** the break that is due, what to ask when you come back, and how lively the small rewards are.
 - **Display:** English or German, light or dark, the timers, the hours a day shows and what drawing snaps to.
 - **App:** starting with Windows, your deck, the import from Toggl and where your data is.
 
