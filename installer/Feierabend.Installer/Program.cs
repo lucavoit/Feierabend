@@ -29,5 +29,8 @@ return InstallerHost.Run(args, plan =>
             // (Dockhand is on this computer), and the tray icon is shown by the desktop over D-Bus.
             .WithFlatpakPermission("--share=network")
             .WithFlatpakPermission("--talk-name=org.kde.StatusNotifierWatcher")
+            // They say when the screen is locked, on GNOME and on KDE.
+            .WithFlatpakPermission("--talk-name=org.gnome.ScreenSaver")
+            .WithFlatpakPermission("--talk-name=org.freedesktop.ScreenSaver")
             // Starting with the desktop is an entry in ~/.config/autostart, which is outside the sandbox.
             .WithFlatpakPermission("--filesystem=xdg-config/autostart:create"))));

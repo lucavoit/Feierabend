@@ -96,7 +96,7 @@ public sealed class WindowTests
     internal static MainWindow OpenWindow(TestTracker t, OtterKit.Updates? updates = null)
     {
         var exporter = new Exporter(t.Tracker, t.Store);
-        var w = new MainWindow(t.Tracker, exporter, new ApiServer(t.Tracker, exporter, f => Task.FromResult(f())), new(t.Tracker, t.Store, work => Dispatcher.UIThread.Post(work), () => { }, port: 1), updates);
+        var w = new MainWindow(t.Tracker, exporter, new ApiServer(t.Tracker, exporter, f => Task.FromResult(f())), new(t.Tracker, t.Store, work => Dispatcher.UIThread.Post(work), () => { }, port: 1), new Presence(t.Tracker, t.Store), updates);
         w.Show();
         Settle();
         return w;
@@ -247,6 +247,135 @@ public sealed class WindowTests
         Assert.Equal(Liveliness.Off, t.Tracker.Preferences.Liveliness);
         Assert.False(Find<Button>(settings, "ShowReward").IsVisible);
         settings.Close();
+    });
+
+    /// <summary>Opens what the app would show in the corner.</summary>
+    private static QuestionPopup Ask(TestTracker t, Presence presence, QuestionKind kind, DateOnly date, int from, int to = 0)
+    {
+        var w = new QuestionPopup(t.Tracker, presence, new(kind, date, from, to));
+        w.Show();
+        Settle();
+        return w;
+    }
+
+    private static string Text(Window w, string name) => Find<TextBlock>(w, name).Text!;
+    private static string Says(Window w, string button) => Avalonia.Automation.AutomationProperties.GetName(Find<Button>(w, button))!;
+
+    [Fact]
+    public Task Coming_back_can_be_answered_with_one_click() => On(t =>
+    {
+        var presence = new Presence(t.Tracker, t.Store);
+        foreach (var theme in new[] { ThemeVariant.Light, ThemeVariant.Dark })
+        {
+            var shown = new QuestionPopup(t.Tracker, presence, new(QuestionKind.Away, Today, 825, 855)) { RequestedThemeVariant = theme };
+            shown.Show();
+            Settle();
+            Shot(shown, "question-away-" + theme);
+            Click(Find<Button>(shown, "More"));
+            Shot(shown, "question-more-" + theme);
+            Click(Find<Button>(shown, "Answer_Still"));
+            Assert.False(shown.IsVisible);
+        }
+        var w = Ask(t, presence, QuestionKind.Away, Today, 825, 855);
+        Assert.Equal(("You were away for 30 min", "13:45 to 14:15"), (Text(w, "QuestionTitle"), Text(w, "QuestionText")));
+        Assert.Equal($"Still Webshop relaunch, Feierabend {Words.Moment(t.Tracker.Feierabend)}", Says(w, "Answer_Still"));
+        Assert.Equal($"Break, Feierabend {Words.Moment(t.Tracker.Feierabend + 30)}", Says(w, "Answer_Break"));
+        var before = t.Show();
+        Click(Find<Button>(w, "Answer_Break"));
+        Assert.Contains("13:45-14:15 break", t.Show());
+        Assert.Equal("Break, 13:45 to 14:15", Text(w, "QuestionDone"));
+        Shot(w, "question-done");
+        Click(Find<Button>(w, "QuestionUndo"));
+        Assert.Equal(before, t.Show());
+
+        Click(Find<Button>(w, "More"));
+        Find<TextBox>(w, "AwayFrom").Text = "14:30";
+        Click(Find<Button>(w, "AwaySet"));
+        Assert.StartsWith("Type two times", Text(w, "AwayProblem"));
+        Find<TextBox>(w, "AwayFrom").Text = "13:50";
+        Find<TextBox>(w, "AwayTo").Text = "1410";
+        Find<ComboBox>(w, "AwayWhat").SelectedIndex = 2;
+        Click(Find<Button>(w, "AwaySet"));
+        Assert.Contains("13:50-14:10 Customer portal", t.Show());
+        t.Tracker.StartBreak(); // something else happened
+        Assert.False(w.IsVisible);
+        t.Tracker.EndBreak();
+
+        w = Ask(t, presence, QuestionKind.Away, Today, 852, 860);
+        Click(Find<Button>(w, "More"));
+        Click(Find<Button>(w, "AwayLeft"));
+        Assert.Equal((Status.Done, 852), (t.Tracker.Status, t.Tracker[Today].Left));
+        w.Close();
+        Assert.Empty(presence.Open);
+    });
+
+    [Fact]
+    public Task A_question_put_off_waits_on_the_page_of_today() => On(t =>
+    {
+        var presence = new Presence(t.Tracker, t.Store);
+        Click(Find<Button>(Ask(t, presence, QuestionKind.Away, Today, 825, 855), "Later"));
+        Assert.Single(presence.Open);
+        var w = Open(t, "Today");
+        Shot(w, "today-away");
+        Find<Button>(w, "AnswerAway_825");
+        var popup = Ask(t, presence, QuestionKind.Away, Today, 825, 855);
+        Click(Find<Button>(popup, "Answer_Break"));
+        popup.Close();
+        Assert.Empty(presence.Open);
+        w.Close();
+    });
+
+    [Fact]
+    public Task Forgotten_breaks_clock_ins_and_clock_outs_are_asked_for() => On(t =>
+    {
+        var presence = new Presence(t.Tracker, t.Store);
+        t.Tracker.StartBreak();
+        t.At("14:54");
+        var w = Ask(t, presence, QuestionKind.BreakOver, Today, 860, 894);
+        Assert.Equal("34 min so far", Text(w, "QuestionText"));
+        Shot(w, "question-break");
+        t.At("14:55");
+        w.Tick();
+        Assert.Equal("35 min so far", Text(w, "QuestionText"));
+        Click(Find<Button>(w, "Answer_Back"));
+        Assert.Equal(Status.Working, t.Tracker.Status);
+        w.Close();
+
+        t.At("07:55", 1);
+        w = Ask(t, presence, QuestionKind.ClockOut, Today, 1008);
+        Assert.Equal("Did you leave at 16:48 yesterday?", Text(w, "QuestionTitle"));
+        Shot(w, "question-left");
+        Click(Find<Button>(w, "Answer_Yes"));
+        Assert.Equal(1008, t.Tracker[Today].Left);
+        Click(Find<Button>(w, "QuestionUndo"));
+        Find<TextBox>(w, "LeftAt").Text = "17:10";
+        Click(Find<Button>(w, "LeftSet"));
+        Assert.Equal(1030, t.Tracker[Today].Left);
+        w.Close();
+
+        t.At("08:20", 1);
+        w = Ask(t, presence, QuestionKind.ClockIn, Today.AddDays(1), 472);
+        Shot(w, "question-morning");
+        Assert.StartsWith("From 07:52, Feierabend ", Says(w, "Answer_From"));
+        Click(Find<Button>(w, "Answer_From"));
+        Assert.Equal(472, t.Tracker[Today.AddDays(1)].Came);
+        w.Close();
+    });
+
+    [Fact]
+    public Task When_to_ask_can_be_set() => On(t =>
+    {
+        var w = Open(t, "Settings");
+        Section(w, "Reminders");
+        var presence = new Presence(t.Tracker, t.Store);
+        Find<ComboBox>(w, "AwayMinutes").SelectedIndex = 2;
+        Assert.Equal(20, presence.AtLeast);
+        foreach (var name in new[] { "AskAway", "AskClockIn", "AskClockOut" })
+            Find<CheckBox>(w, name).IsChecked = false;
+        Settle();
+        Assert.Equal((false, false, false), (presence.AskAway, presence.AskClockIn, presence.AskClockOut));
+        Assert.False(Find<ComboBox>(w, "AwayMinutes").IsEnabled);
+        w.Close();
     });
 
     [Fact]

@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -22,11 +23,16 @@ internal sealed class App : Application
     private DeckLink _deck = null!;
     private MiniTimer _mini = null!;
     private TaskbarTimer _taskbar = null!;
+    private Presence _presence = null!;
+    private ScreenLock _lock = null!;
+    private QuestionPopup? _question;
+    private Question? _waiting; // until nothing covers the whole screen
     private Rewards _rewards = null!;
     private RewardPopup? _reward;
     private MainWindow? _window;
     private TrayIcon? _tray; // Windows
     private LinuxTray? _linuxTray;
+    private PosixSignalRegistration? _signedOut;
     private NativeMenu _menu = null!;
     private readonly Dictionary<NativeMenuItemBase, Action> _clicks = [];
     private WindowIcon _iconOn = null!, _iconOff = null!;
@@ -90,13 +96,27 @@ internal sealed class App : Application
         _tracker.Changed += _ => { if (_reward is { Reward.EndsDay: true } && _tracker.Status != Status.Done) _reward.Close(); }; // clocked in again, or taken back
         _tracker.Changed += _ => Refresh();
         _tracker.Changed += _ => OfferExport();
+        _presence = new(_tracker, _store);
+        _presence.Asked += q =>
+        {
+            if (_waiting is { } other)
+                _presence.PutOff(other);
+            _waiting = q;
+            Dispatcher.UIThread.Post(ShowQuestion);
+        };
+        _lock = new(locked => Dispatcher.UIThread.Post(() => { if (locked) _presence.Leave(); else _presence.Return(); }));
         _tick.Tick += (_, _) => Tick();
         _tick.Start();
         Refresh();
+        _presence.Return();
+        _ = _lock.Start();
         _ = _linuxTray?.Start();
         _ = Program.ListenForSecondStart(ShowWindow, () => desktop.Shutdown());
         _ = _updates.KeepLookingAsync(_ends.Token);
-        desktop.Exit += (_, _) => { _ends.Cancel(); _linuxTray?.Dispose(); _deck.Dispose(); _api.Dispose(); _store.Dispose(); };
+        // Linux ends apps with this signal when someone signs out. Then too the time is kept.
+        if (OperatingSystem.IsLinux())
+            _signedOut = PosixSignalRegistration.Create(PosixSignal.SIGTERM, signal => { signal.Cancel = true; Dispatcher.UIThread.Post(() => desktop.Shutdown()); });
+        desktop.Exit += (_, _) => { _signedOut?.Dispose(); _ends.Cancel(); _presence.Leave(); _lock.Dispose(); _linuxTray?.Dispose(); _deck.Dispose(); _api.Dispose(); _store.Dispose(); };
         // The installer starts only the tray icon, but whoever updated from the window gets it back.
         if (_updates.OpensWindow() || desktop.Args?.Contains(Program.TrayOnly) != true)
             ShowWindow();
@@ -113,6 +133,8 @@ internal sealed class App : Application
     /// <summary>Shows a reward in the corner by the tray, also when the window is closed or minimized.</summary>
     private void Celebrate(Reward reward)
     {
+        if (_question is not null) // it has the same place, and says what it did
+            return;
         // The end of the day was asked for. Anything else must not turn up in a presentation.
         if (!reward.EndsDay && TaskbarTimer.FullScreenApp(_taskbar.Screens.Primary?.Bounds))
             return;
@@ -130,6 +152,21 @@ internal sealed class App : Application
         }
         if (_tracker.Celebrating)
             DispatcherTimer.RunOnce(_deck.Refresh, Tracker.Celebration + TimeSpan.FromSeconds(.5));
+    }
+
+    private void ShowQuestion()
+    {
+        if (_waiting is not { } question || TaskbarTimer.FullScreenApp(_taskbar.Screens.Primary?.Bounds))
+            return;
+        _waiting = null;
+        if (!_presence.Applies(question))
+            return;
+        _question?.Close();
+        _reward?.Close();
+        _question = new(_tracker, _presence, question);
+        _question.Closed += (popup, _) => { if (_question == popup) _question = null; };
+        _mini.GiveWay();
+        _question.Show();
     }
 
     /// <summary>Right after clocking out on an export day, the days are complete and can be handed over.</summary>
@@ -161,7 +198,7 @@ internal sealed class App : Application
     {
         if (_window is null)
         {
-            _window = new(_tracker, _exporter, _api, _deck, _updates) { Icon = _iconOn };
+            _window = new(_tracker, _exporter, _api, _deck, _presence, _updates) { Icon = _iconOn };
             _window.Closed += (_, _) => _window = null;
         }
         _window.Show();
@@ -182,6 +219,9 @@ internal sealed class App : Application
         _window?.Tick();
         _deck.Refresh();
         _rewards.Tick();
+        _presence.Tick();
+        _question?.Tick();
+        ShowQuestion();
         Refresh();
         if (_tracker.RemindOfBreak && _tracker.Status == Status.Working && _reminded != _tracker.Today && _tracker.LacksBreak(_tracker.Today))
         {
