@@ -20,6 +20,9 @@ namespace Feierabend;
 /// </summary>
 internal sealed class TaskbarTimer : Window
 {
+    /// <summary>Linux desktops don't let an app put its own window into their panel.</summary>
+    public static bool Available => OperatingSystem.IsWindows();
+
     private readonly Tracker _tracker;
     private readonly bool _windows; // false in tests, which have no real windows
     private readonly Native.EventHandler _raise; // Windows keeps calling it, so it must not be collected
@@ -59,7 +62,7 @@ internal sealed class TaskbarTimer : Window
             Dispatcher.UIThread.Post(quit);
         };
         Closed += (_, _) => _closed = true;
-        _windows = OperatingSystem.IsWindows() && TryGetPlatformHandle()?.HandleDescriptor == "HWND";
+        _windows = Available && TryGetPlatformHandle()?.HandleDescriptor == "HWND";
         if (!_windows)
             return;
         Opened += (_, _) =>

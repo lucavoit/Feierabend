@@ -583,11 +583,17 @@ public sealed class WindowTests
     {
         var w = Open(t, "Settings");
         Section(w, "Timer");
-        Click(Find<Button>(w, "Taskbar_Small"));
         Click(Find<Button>(w, "Mini_Medium"));
-        Find<CheckBox>(w, "TaskbarOn").IsChecked = false;
-        Settle();
-        Assert.Equal((false, TaskbarLayout.Small, true, MiniLayout.Medium), (t.Tracker.TaskbarOn, t.Tracker.TaskbarLayout, t.Tracker.MiniOn, t.Tracker.MiniLayout));
+        Assert.Equal((true, MiniLayout.Medium), (t.Tracker.MiniOn, t.Tracker.MiniLayout));
+        if (OperatingSystem.IsWindows())
+        {
+            Click(Find<Button>(w, "Taskbar_Small"));
+            Find<CheckBox>(w, "TaskbarOn").IsChecked = false;
+            Settle();
+            Assert.Equal((false, TaskbarLayout.Small), (t.Tracker.TaskbarOn, t.Tracker.TaskbarLayout));
+        }
+        else // there is nothing to switch on
+            Assert.DoesNotContain(w.GetVisualDescendants().OfType<Control>(), c => c.Name == "TaskbarOn" || c.Name?.StartsWith("Taskbar_") == true);
         var heights = new List<double>();
         foreach (var layout in Enum.GetValues<MiniLayout>())
         {

@@ -39,9 +39,9 @@ again under **Settings, App**.
 
 ## How to use it
 
-Feierabend shows the running time in the taskbar, next to the clock. Click it to open the small timer,
-or right-click the tray icon for the menu. In the settings you choose how much space both take up, or
-switch them off.
+On Windows, Feierabend shows the running time in the taskbar, next to the clock. Click it to open the
+small timer, or right-click the tray icon for the menu. On Linux, click the tray icon for the small timer.
+In the settings you choose how much space both take up, or switch them off.
 
 1. **Clock in** when you start, and **clock out** when you leave.
 2. **Take a break** with one click. The project you were working on continues afterwards.
