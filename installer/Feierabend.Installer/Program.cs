@@ -28,4 +28,6 @@ return InstallerHost.Run(args, plan =>
             // The sandbox of a Flatpak allows nothing but a window. Toggl and Dockhand need the network
             // (Dockhand is on this computer), and the tray icon is shown by the desktop over D-Bus.
             .WithFlatpakPermission("--share=network")
-            .WithFlatpakPermission("--talk-name=org.kde.StatusNotifierWatcher"))));
+            .WithFlatpakPermission("--talk-name=org.kde.StatusNotifierWatcher")
+            // Starting with the desktop is an entry in ~/.config/autostart, which is outside the sandbox.
+            .WithFlatpakPermission("--filesystem=xdg-config/autostart:create"))));
