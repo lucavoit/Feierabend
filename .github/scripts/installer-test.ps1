@@ -34,6 +34,8 @@ function Msi([string] $what, [string] $file, [string] $name) {
 }
 function App { Get-Process Feierabend -ErrorAction SilentlyContinue }
 function Entry { Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -eq 'Feierabend' } }
+# Whether the version of $Msi, such as 0.1.1.msi, is installed. Windows lists it as 0.1.1.0.
+function IsNew { ([version](Entry).DisplayVersion).ToString(3) -eq [IO.Path]::GetFileNameWithoutExtension($Msi) }
 
 $exe = "$env:ProgramFiles\lucavoit\Feierabend\Feierabend.exe"
 
@@ -55,12 +57,12 @@ if ($Part -eq 'install') {
 # The way a person updates: with the button in the app
 if ($Part -eq 'inside') {
     & "$PSScriptRoot/../../otter-kit/scripts/update-test.ps1" -Exe $exe -First SetupSkip, SetupOpen -Data "$env:LOCALAPPDATA\Feierabend" -Msi (Resolve-Path $Msi).Path -Version ([IO.Path]::GetFileNameWithoutExtension($Msi))
-    Check "only the new version is listed ($((Entry).DisplayVersion))" (@(Entry).Count -eq 1 -and $Msi -like "*$((Entry).DisplayVersion).msi")
+    Check "only the new version is listed ($((Entry).DisplayVersion))" (@(Entry).Count -eq 1 -and (IsNew))
 }
 
 if ($Part -eq 'update') {
     foreach ($round in 1..$Rounds) {
-        if ($Msi -like "*$((Entry).DisplayVersion).msi") { # the new one is there already, from the round before
+        if (IsNew) { # the new one is there already, from the round before
             Msi '/x' $Msi 'uninstall'
             Set-ItemProperty $run Feierabend "`"$exe`" --tray"
             Msi '/i' $Old 'install'
