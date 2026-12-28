@@ -8,14 +8,16 @@ using Avalonia.Media;
 using Avalonia.Rendering;
 using Avalonia.Threading;
 using Feierabend.Core;
-using Feierabend.Core.Companion;
 using Feierabend.Core.Dockhand;
 using static Feierabend.Core.Texts;
 
 namespace Feierabend;
 
+/// <summary>Where he is in the window: on the meadow of the day, or on a page that has nothing to show yet.</summary>
+internal enum HeliPlace { Meadow, Paper, Week }
+
 /// <summary>
-/// Heli on the meadow of the day. He breathes, blinks and looks around, and his eyes follow the mouse. While Dockhand runs
+/// Heli in the window, mostly on the meadow of the day. He breathes, blinks and looks around, and his eyes follow the mouse. While Dockhand runs
 /// he walks between the two apps. There is one of these for as long as the window lives, so he goes on where he was when
 /// the page is built anew. It draws only when something about him changed, and rests while nobody can see it.
 /// </summary>
@@ -35,7 +37,11 @@ internal sealed class HeliView : Control, ICustomHitTest
     private Point? _mouse;
     private long _mouseAt;
     private (string Move, long At)? _reaction;
+    private (SmallWin Win, bool Jumps, long At)? _win;
     private long? _doneSince;
+    private string? _hat;
+    private double _up;
+    private HeliPlace _on;
     /// <summary>How far he is from his place, to the right. Null while he is with Dockhand.</summary>
     private double? _way = 0;
     private long _last;
@@ -50,10 +56,27 @@ internal sealed class HeliView : Control, ICustomHitTest
         _timer.Tick += (_, _) => Tick();
         PointerPressed += (_, e) =>
         {
-            _reaction = ("giggle", Now);
+            _reaction = (_tracker.Off == DayOff.Sick ? "blink2" : "giggle", Now);
             e.Handled = true;
             Tick();
         };
+    }
+
+    public HeliPlace On
+    {
+        get => _on;
+        set
+        {
+            _on = value;
+            IsHitTestVisible = value != HeliPlace.Week; // the days behind him can still be drawn in
+        }
+    }
+
+    /// <summary>A small win: he cheers right where he is.</summary>
+    public void Cheer(SmallWin win, bool jumps)
+    {
+        _win = (win, jumps, Now);
+        Tick();
     }
 
     /// <summary>For tests: the time in ms instead of the clock.</summary>
@@ -70,7 +93,7 @@ internal sealed class HeliView : Control, ICustomHitTest
         _top = TopLevel.GetTopLevel(this);
         _top?.AddHandler(PointerMovedEvent, OnMouse, RoutingStrategies.Tunnel, handledEventsToo: true);
         if (Now - _last > 1000) // the page was closed meanwhile: he is where he belongs, without a walk
-            _way = _deck.HeliIsOnDeck ? null : 0;
+            _way = Leaves ? null : 0;
         _last = Now;
         _timer.Start();
         Tick();
@@ -105,6 +128,8 @@ internal sealed class HeliView : Control, ICustomHitTest
     {
         get
         {
+            if (_on != HeliPlace.Meadow)
+                return new(Bounds.Width / 2, Bounds.Height - 2);
             var scale = Math.Max(Bounds.Width / 1000, Bounds.Height / 300);
             return new(Math.Max(Bounds.Width - 385 * scale, 480), Bounds.Height - 16 * scale);
         }
@@ -117,7 +142,7 @@ internal sealed class HeliView : Control, ICustomHitTest
         if (_top is Window { WindowState: WindowState.Minimized })
         {
             // Nobody sees him walk, so he is where he should be at once, and never in both apps.
-            _way = _deck.HeliIsOnDeck ? null : 0;
+            _way = Leaves ? null : 0;
             _deck.SetHeliHere(_way is not null);
             _last = Now;
             return;
@@ -125,55 +150,77 @@ internal sealed class HeliView : Control, ICustomHitTest
         if (Bounds.Width == 0)
             return;
         var now = Now;
-        var step = Math.Clamp(now - _last, 0, 200) / 1000.0 * Speed;
+        var step = Math.Clamp(now - _last, 0, 200) / 1000.0 * (_deck.HeliIsInReward ? 4 * Speed : Speed);
         _last = now;
         var outside = Bounds.Width - Place.X + 70;
-        if (_deck.HeliIsOnDeck)
+        if (_deck is { HeliIsInReward: true, HeliHurries: true })
+            _way = null;
+        else if (Leaves)
             _way = _way is { } way && way + step < outside ? way + step : null;
         else
             _way = Math.Max(0, (_way ?? outside) - step);
         _deck.SetHeliHere(_way is not null);
 
+        (_hat, _up) = (null, 0);
         Pose = _way is null ? null : _way > 0 ? now / 130 % 2 == 0 ? "walk0" : "walk1" : Standing(now);
-        var seen = $"{Pose} {_way:0} {Visitor(now)?.Along}";
+        var seen = $"{Pose} {_way:0} {Visitor(now)?.Along} {(_win is null && _tracker.Off != DayOff.Sick ? 0 : now / 16)}";
         if (seen != _seen)
             InvalidateVisual();
         _seen = seen;
         // Every picture of the screen while he moves softly, eight looks a second otherwise.
-        var wait = TimeSpan.FromMilliseconds(_gaze.Busy && _way == 0 ? 16 : _way > 0 ? 33 : 120);
+        var wait = TimeSpan.FromMilliseconds((_gaze.Busy || _win is not null) && _way == 0 ? 16 : _way > 0 ? 33 : 120);
         if (_timer.Interval != wait)
             _timer.Interval = wait;
     }
 
+    private bool Leaves => _deck.HeliIsOnDeck || _deck.HeliIsInReward;
     private bool Evening => _tracker.Clock.Hour is < 7 or >= 18;
 
-    private Visitor? Visitor(long now) => _tracker.Status is Status.OnBreak or Status.Done ? null : Heli.Passing(now, _gaze.Busy ? 60 : 240);
+    private Visitor? Visitor(long now) => _on != HeliPlace.Meadow || _tracker.Status is Status.OnBreak or Status.Done || _tracker.Off is DayOff.Sick or DayOff.Rest ? null : Moves.Passing(now, _gaze.Busy ? 60 : 240);
 
     private string Standing(long now)
     {
         _doneSince = _tracker.Status == Status.Done ? _doneSince ?? now : null;
+        if (_win is { } w)
+        {
+            if (Moves.Win(w.Win, now - w.At, w.Jumps) is { } act)
+            {
+                _up = act.Up;
+                return act.Pose;
+            }
+            _win = null;
+        }
+        var off = _on == HeliPlace.Meadow ? _tracker.Off : null;
+        var (rests, hat) = off is { } day ? Moves.Off(day, now) : (null, null);
+        _hat = hat;
         if (_reaction is { } r)
         {
-            if (Heli.During(r.Move, now - r.At) is { } pose)
+            if (Moves.During(r.Move, now - r.At) is { } pose)
                 return pose;
             _reaction = null;
         }
+        if (_on == HeliPlace.Paper)
+            return now % 5200 < 180 ? "paper2" : now % 2600 > 1700 ? "paperd" : "paper";
+        if (rests is not null)
+            return rests;
         var follows = _mouse is not null && now - _mouseAt < Forgets;
-        switch (_tracker.Status)
+        if (_on == HeliPlace.Week && now % 15_000 < 2800)
+            return Moves.Waving(now % 15_000);
+        switch (_on == HeliPlace.Week ? Status.Working : _tracker.Status)
         {
             case Status.Done when _tracker.Celebrating || now - _doneSince < 8000:
                 return now % 1400 < 1000 ? "wave" : "happy";
             case Status.Done when !follows:
-                return Heli.Asleep(now);
+                return Moves.Asleep(now);
             case Status.OnBreak when !follows:
-                return Heli.Drinking(now);
+                return Moves.Drinking(now);
         }
-        var own = Heli.Idle(now, late: Landscape.Progress(_tracker) > .85);
+        var own = Moves.Idle(now, late: Landscape.Progress(_tracker) > .85);
         // From his eyes to what he looks at: the mouse, then whoever flies by, then his own glances.
         var eyes = new Point(Place.X, Place.Y - 38 * Size);
-        (double, double)? to = follows ? Heli.Aim(_mouse!.Value.X - eyes.X, _mouse.Value.Y - eyes.Y)
-            : Visitor(now) is { } v ? Heli.Aim(XOf(v) - eyes.X, 24 - eyes.Y) : Heli.Glance(own);
-        return _gaze.Step(now, to) is { } looks && (to is not null || own is "sit" or "breath" or "blink" || Heli.Glance(own) is not null) ? looks : own;
+        (double, double)? to = follows ? Moves.Aim(_mouse!.Value.X - eyes.X, _mouse.Value.Y - eyes.Y)
+            : Visitor(now) is { } v ? Moves.Aim(XOf(v) - eyes.X, 24 - eyes.Y) : Moves.Glance(own);
+        return _gaze.Step(now, to) is { } looks && (to is not null || own is "sit" or "breath" or "blink" || Moves.Glance(own) is not null) ? looks : own;
     }
 
     private static int SkyPixels => 110;
@@ -187,10 +234,22 @@ internal sealed class HeliView : Control, ICustomHitTest
         if (Visitor(Now) is { } visitor)
         {
             var sky = new PixelSheet(SkyPixels, 24);
-            Heli.Draw(sky, visitor, 12, Evening);
-            HeliArt.Draw(g, sky, Math.Round(place.X - SkyPixels), Math.Round(place.Y - 76 * Size), Size);
+            Moves.Draw(sky, visitor, 12, Evening);
+            OtterArt.Draw(g, sky, Math.Round(place.X - SkyPixels), Math.Round(place.Y - 76 * Size), Size);
+        }
+        if (_way == 0 && _win is { Jumps: true } win)
+        {
+            var around = new PixelSheet(80, 80);
+            Moves.Sparkle(around, win.Win, Now - win.At, 40, 40);
+            OtterArt.Draw(g, around, Math.Round(place.X - 40 * Size), Math.Round(place.Y - 80 * Size), Size);
         }
         // He looks where he walks: in from the right he comes to the left, and out again to the right.
-        HeliArt.Stand(g, pose, Math.Round(place.X + way), Math.Round(place.Y), Size, left: way > 0 && !_deck.HeliIsOnDeck);
+        OtterArt.Stand(g, pose, Math.Round(place.X + way), Math.Round(place.Y - 17 * Size * _up), Size, _hat, left: way > 0 && !Leaves);
+        if (way == 0 && _hat is null && _on == HeliPlace.Meadow && _tracker.Off == DayOff.Sick)
+        {
+            var steam = new PixelSheet(40, 40);
+            Moves.Steam(steam, Now, 20, 36);
+            OtterArt.Draw(g, steam, Math.Round(place.X - 20 * Size), Math.Round(place.Y - 55 * Size), Size);
+        }
     }
 }

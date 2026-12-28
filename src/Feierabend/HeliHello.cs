@@ -4,7 +4,6 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
-using Feierabend.Core.Companion;
 
 namespace Feierabend;
 
@@ -47,21 +46,21 @@ internal sealed class HeliHello : Control
             if (_known) // he comes in from the right, small already
             {
                 var walks = now < WalksIn;
-                HeliArt.Stand(g, walks ? now / 130 % 2 == 0 ? "walk0" : "walk1" : Heli.Idle(now), width / 2 + (walks ? 300 * (1 - now / (double)WalksIn) : 0), height - 14, 3, left: walks);
+                OtterArt.Stand(g, walks ? now / 130 % 2 == 0 ? "walk0" : "walk1" : Moves.Idle(now), width / 2 + (walks ? 300 * (1 - now / (double)WalksIn) : 0), height - 14, 3, left: walks);
                 return;
             }
             var size = height / 62;
-            HeliArt.DrawFull(g, now, new((width - 56 * size) / 2, height - 58 * size, size));
+            OtterArt.DrawFull(g, now, new((width - 56 * size) / 2, height - 58 * size, size));
             return;
         }
         var ground = height - 16;
-        var to = new HeliSpot(Math.Max(width * .56, 560), ground - 112, 2);
+        var to = new OtterSpot(Math.Max(width * .56, 560), ground - 112, 2);
         if (_known && now < WalksIn)
-            HeliArt.Stand(g, now / 130 % 2 == 0 ? "walk0" : "walk1", to.X + 50 + (width - to.X) * (1 - now / (double)WalksIn), ground, 2, left: true);
-        else if (!_known && now < HeliArt.Arrived)
-            HeliArt.DrawChange(g, now, new(to.X - 190, ground - 168, 3), to);
+            OtterArt.Stand(g, now / 130 % 2 == 0 ? "walk0" : "walk1", to.X + 50 + (width - to.X) * (1 - now / (double)WalksIn), ground, 2, left: true);
+        else if (!_known && now < OtterArt.Arrived)
+            OtterArt.DrawChange(g, now, new(to.X - 190, ground - 168, 3), to);
         else
-            HeliArt.Stand(g, Heli.Idle(now), to.X + 50, ground, 2);
+            OtterArt.Stand(g, Moves.Idle(now), to.X + 50, ground, 2);
     }
 
     /// <summary>The others of his tribe, small and pale behind him.</summary>
@@ -71,7 +70,24 @@ internal sealed class HeliHello : Control
         Children = { One("grey", 92, 4), One("frido", 100, 8), One("dark", 96, 5), One("sand", 90, 0) },
     };
 
-    private static Image One(string name, double width, double up) => new() { Source = HeliArt.Picture("tribe-" + name), Width = width, VerticalAlignment = VerticalAlignment.Bottom, Margin = new(0, 0, 0, up) };
+    private static Image One(string name, double width, double up) => new() { Source = OtterArt.Picture("tribe-" + name), Width = width, VerticalAlignment = VerticalAlignment.Bottom, Margin = new(0, 0, 0, up) };
+
+    /// <summary>What he says on a page, with a tip that points left to him.</summary>
+    public static Panel Bubble(string text)
+    {
+        var words = Look.Label(text, 15);
+        words.Name = "HeliText";
+        return new()
+        {
+            VerticalAlignment = VerticalAlignment.Center,
+            Children =
+            {
+                new Border { CornerRadius = new(14), Padding = new(16, 12), Margin = new(12, 0, 0, 0), MaxWidth = 290, BorderThickness = new(1), Child = words }.Paint(Border.BackgroundProperty, "Bg").Paint(Border.BorderBrushProperty, "Line"),
+                new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse("M13,0L0,14L13,19"), StrokeThickness = 1, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center }
+                    .Paint(Avalonia.Controls.Shapes.Shape.FillProperty, "Bg").Paint(Avalonia.Controls.Shapes.Shape.StrokeProperty, "Line"),
+            },
+        };
+    }
 
     /// <summary>What he says, with a tip that points down to him or right.</summary>
     public static Panel Says(string? title, string text, bool down)

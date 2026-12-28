@@ -16,7 +16,17 @@ public sealed record RideHome(string Line, DateTime Leave, DateTime Departs);
 public sealed partial class DeckLink
 {
     private const string DayPath = "together";
-    private bool _front, _heliHere;
+    private bool _front;
+    private (OtterKit.SmallWin Win, bool Calm)? _cheer;
+
+    /// <summary>He can be seen here, also while he still walks out.</summary>
+    public bool HeliIsHere { get; private set; }
+
+    /// <summary>He is in the reward for the end of the day, so he is neither on the deck nor on his meadow.</summary>
+    public bool HeliIsInReward { get; private set; }
+
+    /// <summary>He has no time to walk out first.</summary>
+    public bool HeliHurries { get; private set; }
 
     /// <summary>True while Dockhand runs and knows this connection. Everything below only counts then.</summary>
     public bool IsTogether { get; private set; }
@@ -45,12 +55,24 @@ public sealed partial class DeckLink
         TellDay();
     }
 
-    /// <summary>He can be seen here, also while he still walks out.</summary>
     public void SetHeliHere(bool here)
     {
-        if (_heliHere == here)
+        if (HeliIsHere == here)
             return;
-        _heliHere = here;
+        HeliIsHere = here;
+        TellDay();
+    }
+
+    public void SetHeliInReward(bool inReward, bool atOnce = false)
+    {
+        (HeliIsInReward, HeliHurries) = (inReward, atOnce);
+        TellDay();
+    }
+
+    /// <summary>A small win: he cheers on the deck too, if he is there. Null once it is over.</summary>
+    public void SetCheer(OtterKit.SmallWin? win, bool calm = false)
+    {
+        _cheer = win is { } w ? (w, calm) : null;
         TellDay();
     }
 
@@ -78,10 +100,10 @@ public sealed partial class DeckLink
     private void TellDay()
     {
         if (_outbox is not null)
-            Send(DayPath, DayFor(_tracker, Links, _front && _tracker.HeliOn, heliLeft: !_heliHere));
+            Send(DayPath, DayFor(_tracker, Links, _front && _tracker.HeliOn, heliLeft: !HeliIsHere, HeliIsInReward, _cheer));
     }
 
-    internal static JsonObject DayFor(Tracker t, DeckLinks links, bool front, bool heliLeft)
+    internal static JsonObject DayFor(Tracker t, DeckLinks links, bool front, bool heliLeft, bool inReward = false, (OtterKit.SmallWin Win, bool Calm)? cheer = null)
     {
         var working = t.Status is Status.Working or Status.OnBreak;
         var day = new JsonObject
@@ -90,10 +112,16 @@ public sealed partial class DeckLink
             // On a workday, in the hours after you usually start. Later you may have the day off.
             ["clockInDue"] = t.Status == Status.NotIn && t.OwnOn(t.Today) > 0 && t.Now >= t.Preferences.UsualStart && t.Now < t.Preferences.UsualStart + 4 * 60,
             ["breakDue"] = t.Status == Status.Working && t.RemindOfBreak && t.LacksBreak(t.Today),
-            ["front"] = front,
-            ["heliLeft"] = heliLeft,
+            ["front"] = front || inReward,
+            ["heliLeft"] = heliLeft && !inReward,
             ["met"] = t.HeliMet,
         };
+        if (inReward)
+            day["inReward"] = true;
+        if (t.Off is { } off)
+            day["dayOff"] = off switch { OtterKit.DayOff.Vacation => "vacation", OtterKit.DayOff.Sick => "sick", _ => "rest" };
+        if (cheer is { } c)
+            (day["cheer"], day["calm"]) = (c.Win == OtterKit.SmallWin.Goal ? "goal" : "plus", c.Calm);
         if (working && links.End && t.OwnOn(t.Today) > 0)
         {
             var end = t.Today.ToDateTime(TimeOnly.MinValue).AddMinutes(t.Feierabend);

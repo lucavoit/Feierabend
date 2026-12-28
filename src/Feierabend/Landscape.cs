@@ -38,6 +38,10 @@ internal sealed class Landscape(Tracker? tracker, double moment = 0, bool open =
         (Night, Parse("#0A1D30", "#235470", "#1F465C", "#143546", "#091C27")),
     ];
     public const double Night = 1.2;
+    private const double Midday = .3;
+
+    /// <summary>Without the houses and trees, to make room.</summary>
+    public bool Bare { get; init; }
 
     private static readonly Geometry
         Far = Geometry.Parse("M470,300L530,238L560,252L610,176L652,212L700,190L782,246L842,196L880,222L935,182L1000,236V300Z"),
@@ -75,7 +79,7 @@ internal sealed class Landscape(Tracker? tracker, double moment = 0, bool open =
 
     public override void Render(DrawingContext g)
     {
-        var at = tracker is null ? moment : Progress(tracker);
+        var at = tracker is null ? moment : tracker.Off is null ? Progress(tracker) : Midday; // a day off doesn't wait for anybody to clock in
         var (c, sun, night) = (Tones(at), Math.Min(at, 1), at > 1);
         var dusk = Math.Clamp((at - 1) / (Night - 1), 0, 1); // while the sun sinks
         var size = Bounds.Size;
@@ -116,9 +120,10 @@ internal sealed class Landscape(Tracker? tracker, double moment = 0, bool open =
         Color Shade(byte alpha) => new(alpha, dark.R, dark.G, dark.B);
         if (!open)
             g.FillRectangle(new ImmutableLinearGradientBrush([new(0, Shade(235)), new(.72, Shade(205)), new(1, Shade(0))], 1, null, null, GradientSpreadMethod.Pad, new(0, 0, RelativeUnit.Relative), new(1, 0, RelativeUnit.Relative)), new(0, 0, rise, H));
-        foreach (var front in new[] { Trees, Ground, Houses })
+        foreach (var front in Bare ? [Ground] : new[] { Trees, Ground, Houses })
             g.DrawGeometry(B(c[4]), null, front);
-        g.DrawGeometry(B(at > .88 ? Color.Parse("#FFD36B") : Mix(c[4], Colors.White, .18)), null, Windows);
+        if (!Bare)
+            g.DrawGeometry(B(at > .88 ? Color.Parse("#FFD36B") : Mix(c[4], Colors.White, .18)), null, Windows);
 
         Geometry Arc(Point to) => Geometry.Parse(FormattableString.Invariant($"M{rise:0.##},236A{across:0.##},{up:0.##} 0 0 1 {to.X:0.##},{to.Y:0.##}"));
     }

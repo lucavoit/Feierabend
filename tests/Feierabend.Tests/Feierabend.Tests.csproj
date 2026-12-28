@@ -18,5 +18,7 @@
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="OtterKit" />
+    <Compile Include="..\..\otter-kit\tests\*.cs" LinkBase="OtterKit" />
   </ItemGroup>
 </Project>

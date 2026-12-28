@@ -3,25 +3,24 @@ using Avalonia;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
-using Feierabend.Core.Companion;
 
-namespace Feierabend;
+namespace OtterKit.Ui;
 
-/// <summary>Where Heli is drawn: the top left corner of his 56 × 56 pixels, and how large each one is.</summary>
-internal readonly record struct HeliSpot(double X, double Y, double Size)
+/// <summary>Where an otter is drawn: the top left corner of his 56 × 56 pixels, and how large each one is.</summary>
+public readonly record struct OtterSpot(double X, double Y, double Size)
 {
-    public static HeliSpot Between(HeliSpot a, HeliSpot b, double share, double hop)
+    public static OtterSpot Between(OtterSpot a, OtterSpot b, double share, double hop)
     {
         // His middle and his feet move, not the corner, as he shrinks on the way.
-        const double middle = 25, feet = Heli.Height;
+        const double middle = 25, feet = Otter.Height;
         double Mix(double from, double to) => from + (to - from) * share;
         var size = Mix(a.Size, b.Size);
-        return new HeliSpot(Mix(a.X + middle * a.Size, b.X + middle * b.Size) - middle * size, Mix(a.Y + feet * a.Size, b.Y + feet * b.Size) - hop - feet * size, size);
+        return new OtterSpot(Mix(a.X + middle * a.Size, b.X + middle * b.Size) - middle * size, Mix(a.Y + feet * a.Size, b.Y + feet * b.Size) - hop - feet * size, size);
     }
 }
 
 /// <summary>Draws Helpmut in a window: at full size, as pixels, and while he turns from one into the other.</summary>
-internal static class HeliArt
+public static class OtterArt
 {
     // How long each part of the change takes, in ms.
     private const int Hello = 1300, Melt = 1300, Sweep = 900, Rest = 450, Jump = 800;
@@ -39,7 +38,7 @@ internal static class HeliArt
     {
         if (!Pictures.TryGetValue(name, out var picture))
         {
-            using var stream = typeof(HeliArt).Assembly.GetManifestResourceStream($"heli.{name}.png")!;
+            using var stream = typeof(OtterArt).Assembly.GetManifestResourceStream($"otter.{name}.png")!;
             Pictures[name] = picture = new Bitmap(stream);
         }
         return picture;
@@ -65,7 +64,7 @@ internal static class HeliArt
                 Marshal.Copy(row, 0, target.Address + y * target.RowBytes, row.Length);
             }
         }
-        if (Recent.Count > 12)
+        if (Recent.Count > 24)
             Recent.RemoveAt(0);
         Recent.Add((sheet, picture));
         return picture;
@@ -78,28 +77,28 @@ internal static class HeliArt
     }
 
     /// <summary>He in one pose, standing on a point.</summary>
-    public static void Stand(DrawingContext context, string pose, double x, double feet, double size, string? hat = null, bool left = false)
+    public static void Stand(DrawingContext context, string pose, double x, double feet, double size, string? hat = null, bool left = false, Otter? who = null)
     {
-        var sheet = Heli.Picture(pose, out var middle, hat, left);
+        var sheet = (who ?? Otter.Helpmut).Picture(pose, out var middle, hat, left);
         Draw(context, sheet, x - middle * size, feet - sheet.Height * size, size);
     }
 
-    private static void Stand(DrawingContext context, string pose, HeliSpot at) => Stand(context, pose, at.X + 25 * at.Size, at.Y + Heli.Height * at.Size, at.Size);
+    private static void Stand(DrawingContext context, string pose, OtterSpot at) => Stand(context, pose, at.X + 25 * at.Size, at.Y + Otter.Height * at.Size, at.Size);
 
     // The drawings are 60 of his pixels wide and lie a little around the 56 he has.
-    private static Rect FullAt(HeliSpot at) => new(at.X - 2.4 * at.Size, at.Y - 0.28 * at.Size, 60 * at.Size, 60 * at.Size);
+    private static Rect FullAt(OtterSpot at) => new(at.X - 2.4 * at.Size, at.Y - 0.28 * at.Size, 60 * at.Size, 60 * at.Size);
 
-    public static void DrawFull(DrawingContext context, string name, HeliSpot at)
+    public static void DrawFull(DrawingContext context, string name, OtterSpot at)
     {
         using (context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = BitmapInterpolationMode.HighQuality }))
             context.DrawImage(Picture(name), FullAt(at));
     }
 
     /// <summary>At full size he breathes, blinks and waves now and then.</summary>
-    public static void DrawFull(DrawingContext context, long ms, HeliSpot at) =>
+    public static void DrawFull(DrawingContext context, long ms, OtterSpot at) =>
         DrawFull(context, ms % 5200 is > 700 and < 1700 ? "helpmut-wave" : ms % 2600 > 2440 ? "helpmut-blink" : "helpmut-sit", at with { Y = at.Y + Math.Sin(ms / 900.0) * 1.2 });
 
-    private static void DrawBlocks(DrawingContext context, HeliSpot at, int blocks)
+    private static void DrawBlocks(DrawingContext context, OtterSpot at, int blocks)
     {
         if (!Coarse.TryGetValue(blocks, out var picture))
             Coarse[blocks] = picture = InBlocks(blocks);
@@ -135,7 +134,7 @@ internal static class HeliArt
     }
 
     /// <summary>He waves at full size, gets blocky, snaps into his pixels from the feet up and hops from one place to the other.</summary>
-    public static void DrawChange(DrawingContext context, long ms, HeliSpot from, HeliSpot to)
+    public static void DrawChange(DrawingContext context, long ms, OtterSpot from, OtterSpot to)
     {
         if (ms < Hello)
         {
@@ -151,12 +150,12 @@ internal static class HeliArt
         ms -= Melt;
         if (ms < Sweep)
         {
-            var row = (int)Math.Round(Heli.Height * (1 - ms / (double)Sweep));
+            var row = (int)Math.Round(Otter.Height * (1 - ms / (double)Sweep));
             var line = from.Y + row * from.Size;
             var (left, width) = (from.X - 9 * from.Size, 75 * from.Size);
             using (context.PushClip(new Rect(left, from.Y - 5 * from.Size, width, (row + 5) * from.Size)))
                 DrawBlocks(context, from, 60);
-            using (context.PushClip(new Rect(left, line, width, (Heli.Height - row) * from.Size)))
+            using (context.PushClip(new Rect(left, line, width, (Otter.Height - row) * from.Size)))
                 Stand(context, "sit", from);
             var spark = new SolidColorBrush(Color.FromRgb(0xFF, 0xD7, 0x66));
             for (var i = 0; i < 9; i++)
@@ -170,9 +169,9 @@ internal static class HeliArt
             DrawHop(context, (ms - Rest) / (double)Jump, from, to);
     }
 
-    public static void DrawHop(DrawingContext context, double share, HeliSpot from, HeliSpot to)
+    public static void DrawHop(DrawingContext context, double share, OtterSpot from, OtterSpot to)
     {
         share = Math.Clamp(share, 0, 1);
-        Stand(context, share < 1 ? "alert" : "happy", HeliSpot.Between(from, to, share * share * (3 - 2 * share), Math.Sin(Math.PI * share) * 90));
+        Stand(context, share < 1 ? "alert" : "happy", OtterSpot.Between(from, to, share * share * (3 - 2 * share), Math.Sin(Math.PI * share) * 90));
     }
 }

@@ -81,11 +81,12 @@ internal sealed class ExportView : UserControl
     private readonly ExportState _state;
     private readonly Action _build;
     private readonly Action<DateOnly> _showWeek;
+    private readonly Func<string, Control?> _says;
     private TextBlock? _name, _said;
 
-    public ExportView(Tracker tracker, Exporter exporter, ApiServer api, ExportState state, Action build, Action<DateOnly> showWeek)
+    public ExportView(Tracker tracker, Exporter exporter, ApiServer api, ExportState state, Action build, Action<DateOnly> showWeek, Func<string, Control?> says)
     {
-        (_tracker, _exporter, _api, _state, _build, _showWeek) = (tracker, exporter, api, state, build, showWeek);
+        (_tracker, _exporter, _api, _state, _build, _showWeek, _says) = (tracker, exporter, api, state, build, showWeek, says);
         var connectors = exporter.Connectors;
         if (state.Selected is not { } chosen || exporter[chosen] is null)
             state.Selected = (connectors.FirstOrDefault(c => exporter.DueSince(c) is not null) ?? connectors.FirstOrDefault())?.Id;
@@ -820,7 +821,8 @@ internal sealed class ExportView : UserControl
                 Combo("ExportRounding", T("Rounding", "Rundung"), RoundingNames, Math.Max(0, Array.IndexOf(Steps, _exporter.Rounding)), i => _exporter.SetRounding(Steps[i])))));
         if (days.Count == 0)
         {
-            body.Children.Add(Look.Label(T("No finished days here yet.", "Hier gibt es noch keine fertigen Tage."), color: "Dim"));
+            body.Children.Add(_says(T("No finished days here yet. Clock out once, and that day is ready to export.", "Hier gibt es noch keine fertigen Tage. Stemple einmal aus, dann kannst du den Tag exportieren."))
+                ?? Look.Label(T("No finished days here yet.", "Hier gibt es noch keine fertigen Tage."), color: "Dim"));
             return;
         }
 
