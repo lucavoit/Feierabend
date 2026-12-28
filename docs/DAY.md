@@ -1,0 +1,51 @@
+# Your day
+
+On Windows, Feierabend shows the running time in the taskbar, next to the clock. Click it to open the
+small timer, or right-click the tray icon for the menu. On Linux, click the tray icon for the
+small timer (in GNOME, double-click or middle-click it), or choose **Show mini timer** in its menu.
+GNOME also shows the running time next to the icon.
+In the settings you choose how much space both take up, or switch them off.
+
+1. **Clock in** when you start, and **clock out** when you leave.
+2. **Take a break** with one click. The project you were working on continues afterwards.
+3. **Pick a project** while you work. Time without a project counts as *General*.
+4. **Set your goals** in the settings, one per weekday if you like. The app then shows when it is time
+   for Feierabend, including the break you still have to take.
+
+When you clock out, a small sunset shows what you worked and what it did to your balance. It appears next
+to the taskbar, also when you clock out from the tray or a deck. Reaching your goal, getting your balance
+back into the plus, the first clock-in and a finished break get a short note. You can make all of it
+calmer, livelier or switch it off.
+
+Forgot something? Open the week and draw it in: drag on a free spot to add time, drag a block to move
+it, drag its edge to change its length, and click it to edit it. Point at a
+block to see its times. A day that lacks a break says so next to its hours. `Ctrl+Z` takes back the last change.
+
+The pin in the small timer keeps it open on top of other windows.
+
+![A week with a block being edited](images/week.png)
+
+## When you come back
+
+![The question after 30 minutes away](images/question.png)
+
+Feierabend notices when the screen is locked and asks about what you may have forgotten. It asks in the
+corner of the screen, each answer says when your Feierabend would be, and no time changes by itself.
+
+| When | The question |
+| --- | --- |
+| You were away for 10 minutes or more while a project was running | Was it a break, or were you still working? |
+| Your break still runs when you are back | Is your break over? |
+| You have been at the computer for a while on a workday without clocking in | Clock in from when you started? |
+| You didn't clock out on an earlier day | Did you leave when the screen was locked for the last time? |
+
+*Later* leaves the time away open on the page of today until you answer it. All of this can be changed or
+switched off under **Settings, Reminders**. Feierabend keeps the time you left and the first time you were
+there today, only on your computer. It doesn't see what you do or which apps you use.
+
+## Try out a week
+
+*What if* is a copy of your week that you can draw in, also on days that are still to come. Next to it
+you see how much work is left this week and this month, and where your balance would end up. The break
+you need on a long day is added for you. Your real times stay as they are, and the copy is gone when
+you close the app.

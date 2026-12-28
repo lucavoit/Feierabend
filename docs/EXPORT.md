@@ -14,11 +14,37 @@ own what it was given.
 Everything stays on your computer. Feierabend never sends hours anywhere. If they have to go to a website
 or a server, that is the job of your program.
 
+- [Days and reminders](#days-and-reminders)
+- [Days and reminders](#days-and-reminders)
 - [Files](#files)
 - [Your own program](#your-own-program)
 - [A complete example in C#](#a-complete-example-in-c)
 - [Moving from Toggl](#moving-from-toggl)
 - [Reference](#reference)
+
+## Days and reminders
+
+- **Days:** every week, every second week, the first or last workday of the month, a fixed day of the
+  month or every workday, also combined. When such a day is a holiday or a day off, it moves to the
+  workday before or after, or is skipped.
+- **Before you send:** the page shows what is missing, such as a clock-out, a break or a cost centre,
+  and you can fix it right there. A day you change later shows up again.
+- **Reminders:** a small sun next to *Export* says that something is due. When you clock out on an export
+  day, the page opens by itself. You can switch that off under **Settings, Reminders**.
+
+*Just export once* saves any week or month without setting anything up.
+
+## Days and reminders
+
+- **Days:** every week, every second week, the first or last workday of the month, a fixed day of the
+  month or every workday, also combined. When such a day is a holiday or a day off, it moves to the
+  workday before or after, or is skipped.
+- **Before you send:** the page shows what is missing, such as a clock-out, a break or a cost centre,
+  and you can fix it right there. A day you change later shows up again.
+- **Reminders:** a small sun next to *Export* says that something is due. When you clock out on an export
+  day, the page opens by itself. You can switch that off under **Settings, Reminders**.
+
+*Just export once* saves any week or month without setting anything up.
 
 ## Files
 
