@@ -16,7 +16,7 @@ public sealed class GermanTests_Alone;
 public sealed class GermanTests
 {
     /// <summary>Words that are the same in both languages, and names people gave.</summary>
-    private static readonly HashSet<string> Same = ["Feierabend", "Feierabend!", "Export", "Timer", "App", "Dockhand", "Normal", "Party", "English", "Deutsch", "min", "OK", "Name", "JSON", "Webshop relaunch", "Customer portal", "Support",
+    private static readonly HashSet<string> Same = ["Feierabend", "Heli", "Feierabend!", "Export", "Timer", "App", "Dockhand", "Normal", "Party", "English", "Deutsch", "min", "OK", "Name", "JSON", "Webshop relaunch", "Customer portal", "Support",
         "April", "August", "September", "November",
         "Line up", "Line down", "Page up", "Page down", "Position"]; // what Avalonia says itself
 

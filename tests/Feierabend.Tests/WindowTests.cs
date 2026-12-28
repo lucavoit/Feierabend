@@ -660,6 +660,9 @@ public sealed class WindowTests
         Assert.False(Find<ContentControl>(w, "DockhandState").IsVisible);
         Find<CheckBox>(w, "Dockhand").IsChecked = true;
         Assert.StartsWith("Dockhand isn't running", ((TextBlock)Find<ContentControl>(w, "DockhandState").Content!).Text);
+        Assert.False(Find<StackPanel>(w, "TogetherSwitches").IsEnabled);
+        Assert.StartsWith("Dockhand isn't running", Find<TextBlock>(w, "TogetherWhy").Text);
+        Find<StackPanel>(w, "TogetherSwitches").BringIntoView();
         Shot(w, "settings-dockhand");
         Find<CheckBox>(w, "Dockhand").IsChecked = false;
         Assert.False(Find<ContentControl>(w, "DockhandState").IsVisible);
@@ -818,7 +821,17 @@ public sealed class WindowTests
         Click(Find<Button>(w, "SetupNext"));
 
         Assert.Equal(("+12:30", "14 days left", "Webshop, Customer portal"), (Text("SummaryBalance"), Text("SummaryVacation"), Text("SummaryProjects")));
+        var setup = w.GetVisualDescendants().OfType<SetupView>().Single();
+        foreach (var moment in new[] { 0, 1800, 2900, 3600, 4300, 6500 })
+        {
+            setup.Helpmut!.Moment = moment;
+            setup.Helpmut.InvalidateVisual();
+            Shot(w, "setup-heli-" + moment);
+        }
         Shot(w, "setup-summary");
+        Find<CheckBox>(w, "SetupHeli").IsChecked = false;
+        Assert.False(setup.Helpmut!.IsVisible);
+        Find<CheckBox>(w, "SetupHeli").IsChecked = true;
         Assert.Single(t.Tracker.Projects);
         // Leaves the registry of the computer that runs this test as it is
         Find<CheckBox>(w, "SetupAutostart").IsChecked = Autostart.On;
@@ -827,6 +840,8 @@ public sealed class WindowTests
         Assert.Equal("Feierabend at 16:12", Text("Headline")); // Thursday
         Assert.Equal((Status.Working, 525, 330, "vienna"), (t.Tracker.Status, t.Tracker.Goals.OwnFor(0), t.Tracker.Goals.OwnFor(4), t.Tracker.Goals.State));
         Assert.Equal((750, 14m), (t.Tracker.StartingPoint.Balance, t.Tracker.Vacation.Available));
+        Assert.True(t.Tracker.HeliMet);
+        Assert.Equal("sit", Find<HeliView>(w, "Heli").Pose);
         Shot(w, "setup-done");
         w.Close();
         w = OpenWindow(t);

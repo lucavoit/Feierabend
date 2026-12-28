@@ -32,6 +32,8 @@ public sealed partial class Tracker
         Goals = LoadGoals();
         RemindOfBreak = store.Setting("remind") != "0";
         HalfDays = (store.Setting("half-days-off") ?? "").Split(' ').Where(k => Enum.TryParse<AbsenceKind>(k, out _) && !char.IsDigit(k[0])).Select(Enum.Parse<AbsenceKind>).ToHashSet();
+        HeliOn = store.Setting("heli") != "0";
+        HeliMet = store.Setting("heli-met") == "1";
         TaskbarOn = store.Setting("taskbar-on") != "0";
         TaskbarLayout = Enum.TryParse<TaskbarLayout>(store.Setting("taskbar"), out var bar) ? bar : TaskbarLayout.Full;
         MiniOn = store.Setting("mini-on") != "0";
@@ -52,6 +54,10 @@ public sealed partial class Tracker
     public bool RemindOfBreak { get; private set; }
     /// <summary>The kinds of days off that can be half a day. Half days that are set already stay.</summary>
     public IReadOnlySet<AbsenceKind> HalfDays { get; private set; }
+    /// <summary>Heli lives on the meadow of the day.</summary>
+    public bool HeliOn { get; private set; }
+    /// <summary>Helpmut said hello at the first start.</summary>
+    public bool HeliMet { get; private set; }
     public bool TaskbarOn { get; private set; }
     public TaskbarLayout TaskbarLayout { get; private set; }
     public bool MiniOn { get; private set; }
@@ -413,6 +419,22 @@ public sealed partial class Tracker
     {
         HalfDays = (on ? HalfDays.Append(kind) : HalfDays.Where(k => k != kind)).ToHashSet();
         _store.SaveSetting("half-days-off", string.Join(' ', HalfDays.Order()));
+        Raise(null);
+    }
+
+    public void SetHeli(bool on)
+    {
+        HeliOn = on;
+        _store.SaveSetting("heli", on ? "1" : "0");
+        Raise(null);
+    }
+
+    public void MeetHeli()
+    {
+        if (HeliMet)
+            return;
+        HeliMet = true;
+        _store.SaveSetting("heli-met", "1");
         Raise(null);
     }
 

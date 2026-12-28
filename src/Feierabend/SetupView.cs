@@ -8,6 +8,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Feierabend.Core;
+using Feierabend.Core.Dockhand;
 using static Feierabend.Core.TimeText;
 using static Feierabend.Core.Texts;
 
@@ -32,10 +33,16 @@ internal sealed class SetupView : UserControl
     private int _sign;
     private bool _differs, _ownDiffers;
     private bool _autostart;
+    private bool _heli;
+    /// <summary>Dockhand introduced Helpmut already, so he is short about it and comes small.</summary>
+    private bool _known;
 
-    public SetupView(Tracker tracker, Action done)
+    public SetupView(Tracker tracker, DeckLink deck, Action done)
     {
         (_tracker, _done) = (tracker, done);
+        (_heli, _known) = (tracker.HeliOn, deck.HeliIsKnown);
+        if (!_known)
+            _ = Ask();
         // The first time it is suggested, later it shows what is set.
         _autostart = tracker.NeedsSetup || Autostart.On;
         _setup = new(tracker);
@@ -50,7 +57,27 @@ internal sealed class SetupView : UserControl
             Show(_step + 1);
         };
         Show(Welcome);
+
+        async Task Ask()
+        {
+            if (await deck.KnowsHeli())
+                Dispatcher.UIThread.Post(() => KnowsHim = true);
+        }
     }
+
+    internal bool KnowsHim
+    {
+        get => _known;
+        set
+        {
+            _known = value;
+            if (_step is Welcome or Summary)
+                Build();
+        }
+    }
+
+    /// <summary>Helpmut in the step on show, for tests.</summary>
+    internal HeliHello? Helpmut { get; private set; }
 
     private void Show(int step)
     {
@@ -93,7 +120,27 @@ internal sealed class SetupView : UserControl
             Look.Side(start, OnPicture("SetupSkip", T("Skip, use the usual values", "Überspringen, übliche Werte nehmen"), () => Show(Summary), false)));
         texts.Children[^1].Margin = new(0, 14, 0, 0);
         (texts.Width, texts.HorizontalAlignment, texts.VerticalAlignment, texts.Margin) = (400, HorizontalAlignment.Left, VerticalAlignment.Center, new(44, 0, 0, 120));
-        return new() { Children = { new Landscape(null, Sun[Welcome]), texts } };
+
+        var says = _known
+            ? HeliHello.Says(T("Good to see you again!", "Schön, dich wiederzusehen!"), T("You know me from your deck. I’ll keep an eye on your workday, too.", "Du kennst mich von deinem Deck. Ich passe auch auf deinen Arbeitstag auf."), true)
+            : HeliHello.Says(T("Hi, I’m Helpmut!", "Hallo, ich bin Helpmut!"), T("My friends call me Heli. I come from a tribe of very friendly otters, and we love to help. I’ll keep an eye on your workday.", "Meine Freunde nennen mich Heli. Ich komme aus einer Sippe sehr freundlicher Otter, und wir helfen für unser Leben gern. Ich passe auf deinen Arbeitstag auf."), true);
+        says.Name = "HeliSays";
+        (says.Width, says.HorizontalAlignment, says.VerticalAlignment) = (340, HorizontalAlignment.Right, VerticalAlignment.Bottom);
+        Helpmut = new(false, _known) { Width = 250, Height = 250, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom };
+        var page = new Panel { Children = { new Landscape(null, Sun[Welcome]), texts, Helpmut, says } };
+        if (!_known)
+        {
+            var tribe = HeliHello.Tribe();
+            (tribe.HorizontalAlignment, tribe.VerticalAlignment, tribe.Margin) = (HorizontalAlignment.Left, VerticalAlignment.Bottom, new(36, 0, 0, 10));
+            page.Children.Insert(1, tribe);
+        }
+        var helpmut = Helpmut;
+        page.SizeChanged += (_, e) =>
+        {
+            var right = Math.Clamp((e.NewSize.Width - 640) * .5, 100, 270);
+            (helpmut.Margin, says.Margin) = (new(0, 0, right, 4), new(0, 0, Math.Max(24, right - 190), _known ? 192 : 252));
+        };
+        return page;
     }
 
     private static Button OnPicture(string name, string text, Action click, bool main)
@@ -450,6 +497,14 @@ internal sealed class SetupView : UserControl
             change.VerticalAlignment = VerticalAlignment.Center;
             list.Children.Add(new Border { BorderThickness = new(0, 0, 0, 1), Child = line }.Paint(Border.BorderBrushProperty, "Line"));
         }
+        var lives = new CheckBox { Name = "SetupHeli", Content = T("Lives on your meadow", "Wohnt auf deiner Wiese"), IsChecked = _heli, FontSize = 17 }.Say(T("Heli lives on your meadow", "Heli wohnt auf deiner Wiese"));
+        var again = Look.Button("SetupHeliAgain", T("Show me again", "Noch einmal zeigen"), () => Helpmut?.Again());
+        var his = new Grid { ColumnDefinitions = new("120,*,Auto"), ColumnSpacing = 12, MinHeight = 60, Children = { Look.Label("Heli", color: "Dim"), lives, again } };
+        Grid.SetColumn(lives, 1);
+        Grid.SetColumn(again, 2);
+        (lives.VerticalAlignment, again.VerticalAlignment, again.IsVisible) = (VerticalAlignment.Center, VerticalAlignment.Center, _heli);
+        list.Children.Add(new Border { BorderThickness = new(0, 0, 0, 1), Child = his }.Paint(Border.BorderBrushProperty, "Line"));
+
         var autostart = new CheckBox { Name = "SetupAutostart", Content = T("Start when I sign in, so the timer is there every morning", "Beim Anmelden starten, damit der Timer jeden Morgen da ist"), IsChecked = _autostart, IsVisible = Autostart.Available };
         autostart.IsCheckedChanged += (_, _) => _autostart = autostart.IsChecked == true;
         list.Children.Add(Look.Stack(4, autostart, Hint(TaskbarTimer.Available
@@ -458,13 +513,27 @@ internal sealed class SetupView : UserControl
         list.Children[^1].Margin = new(0, 14, 0, 0);
 
         var open = Look.Button("SetupOpen", _tracker.Status == Status.NotIn ? T("Just open the app", "Nur die App öffnen") : T("Open the app", "App öffnen"), () => Finish(false), _tracker.Status != Status.NotIn);
-        return Frame(null, T("All set", "Alles bereit"), T("This is how Feierabend counts for you.", "So zählt Feierabend für dich."), list,
+        var frame = Frame(null, T("All set", "Alles bereit"), T("This is how Feierabend counts for you.", "So zählt Feierabend für dich."), list,
             _tracker.Status == Status.NotIn ? [open, Look.Button("SetupClockIn", T("Clock in now", "Jetzt einstempeln"), () => Finish(true), true)] : [open]);
+        var picture = (Panel)frame.Children[0];
+        Helpmut = new(true, _known) { IsVisible = _heli };
+        var says = HeliHello.Says(null, T("I live here, on your meadow. I make myself small, so I’m never in the way.", "Ich wohne hier, auf deiner Wiese. Ich mache mich klein, damit ich nie im Weg bin."), false);
+        (says.Name, says.Width, says.HorizontalAlignment, says.VerticalAlignment, says.Margin, says.IsVisible) = ("HeliSays", 300, HorizontalAlignment.Left, VerticalAlignment.Bottom, new(36, 0, 0, 24), _heli);
+        picture.Children.AddRange([Helpmut, says]);
+        lives.IsCheckedChanged += (_, _) =>
+        {
+            _heli = Helpmut.IsVisible = says.IsVisible = again.IsVisible = lives.IsChecked == true;
+            if (_heli)
+                Helpmut.Again();
+        };
+        return frame;
     }
 
     private void Finish(bool clockIn)
     {
         _setup.Apply(Look.Palette);
+        _tracker.SetHeli(_heli);
+        _tracker.MeetHeli();
         if (Autostart.Available && _autostart != Autostart.On)
             Autostart.On = _autostart;
         if (clockIn)

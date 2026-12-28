@@ -14,7 +14,7 @@ public enum DeckState { Off, Searching, Asking, Connected, Refused }
 /// Feierabend may do that. Everything here runs where the tracker lives, only the requests don't.
 /// </summary>
 /// <param name="launch">Starts Feierabend when a key is pressed while it isn't running.</param>
-public sealed class DeckLink : IDisposable
+public sealed partial class DeckLink : IDisposable
 {
     public const int DefaultPort = 8766;
     private const string App = "feierabend";
@@ -85,6 +85,7 @@ public sealed class DeckLink : IDisposable
         Send("lists/" + DeckKeys.Projects, DeckKeys.ProjectList(_tracker));
         foreach (var (key, (action, options)) in _keys)
             Send($"instances/{Uri.EscapeDataString(key)}/state", DeckKeys.State(_tracker, action, options));
+        TellDay();
     }
 
     private void OnChanged(string? _) => Refresh();
@@ -113,6 +114,7 @@ public sealed class DeckLink : IDisposable
         _outbox = null;
         _keys.Clear();
         _sent.Clear();
+        EndTogether();
     }
 
     private async Task Run(CancellationToken ct)
@@ -222,6 +224,9 @@ public sealed class DeckLink : IDisposable
             case "press":
                 DeckKeys.Press(_tracker, action, options, _open);
                 break;
+            case "together":
+                HandleTogether(e);
+                break;
             case "pick":
                 DeckKeys.Pick(_tracker, DeckKeys.Text(e, "list"), DeckKeys.Text(e, "value"));
                 break;
@@ -233,7 +238,16 @@ public sealed class DeckLink : IDisposable
         try
         {
             await foreach (var (path, body) in outbox.ReadAllAsync(ct).ConfigureAwait(false))
-                await Call(HttpMethod.Put, $"apps/{App}/{path}", body, token, ct).ConfigureAwait(false);
+            {
+                try
+                {
+                    await Call(HttpMethod.Put, $"apps/{App}/{path}", body, token, ct).ConfigureAwait(false);
+                }
+                catch (HttpRequestException e) when (e.StatusCode == HttpStatusCode.NotFound && path is DayPath or "links")
+                {
+                    // An older Dockhand: it has the keys, but not this.
+                }
+            }
         }
         catch (Exception e) when (e is HttpRequestException or IOException or OperationCanceledException or RefusedException)
         {
