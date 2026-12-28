@@ -19,7 +19,7 @@ public readonly record struct OtterSpot(double X, double Y, double Size)
     }
 }
 
-/// <summary>Draws Helpmut in a window: at full size, as pixels, and while he turns from one into the other.</summary>
+/// <summary>Draws an otter in a window, Helpmut unless told otherwise: at full size, as pixels, and while he turns from one into the other.</summary>
 public static class OtterArt
 {
     // How long each part of the change takes, in ms.
@@ -30,7 +30,7 @@ public static class OtterArt
 
     private static readonly int[] Blocks = [200, 150, 115, 90, 74, 60];
     private static readonly Dictionary<string, Bitmap> Pictures = [];
-    private static readonly Dictionary<int, Bitmap> Coarse = [];
+    private static readonly Dictionary<(string, int), Bitmap> Coarse = [];
     private static readonly List<(PixelSheet Sheet, Bitmap Picture)> Recent = [];
 
     /// <summary>One of the drawings, such as "helpmut-sit" or "tribe-frido".</summary>
@@ -83,7 +83,7 @@ public static class OtterArt
         Draw(context, sheet, x - middle * size, feet - sheet.Height * size, size);
     }
 
-    private static void Stand(DrawingContext context, string pose, OtterSpot at) => Stand(context, pose, at.X + 25 * at.Size, at.Y + Otter.Height * at.Size, at.Size);
+    private static void Stand(DrawingContext context, string pose, OtterSpot at, Otter? who) => Stand(context, pose, at.X + 25 * at.Size, at.Y + Otter.Height * at.Size, at.Size, who: who);
 
     // The drawings are 60 of his pixels wide and lie a little around the 56 he has.
     private static Rect FullAt(OtterSpot at) => new(at.X - 2.4 * at.Size, at.Y - 0.28 * at.Size, 60 * at.Size, 60 * at.Size);
@@ -95,22 +95,24 @@ public static class OtterArt
     }
 
     /// <summary>At full size he breathes, blinks and waves now and then.</summary>
-    public static void DrawFull(DrawingContext context, long ms, OtterSpot at) =>
-        DrawFull(context, ms % 5200 is > 700 and < 1700 ? "helpmut-wave" : ms % 2600 > 2440 ? "helpmut-blink" : "helpmut-sit", at with { Y = at.Y + Math.Sin(ms / 900.0) * 1.2 });
+    public static void DrawFull(DrawingContext context, long ms, OtterSpot at, Otter? who = null) =>
+        DrawFull(context, Full(who, ms % 5200 is > 700 and < 1700 ? "wave" : ms % 2600 > 2440 ? "blink" : "sit"), at with { Y = at.Y + Math.Sin(ms / 900.0) * 1.2 });
 
-    private static void DrawBlocks(DrawingContext context, OtterSpot at, int blocks)
+    private static string Full(Otter? who, string pose) => $"{(who ?? Otter.Helpmut).Name}-{pose}";
+
+    private static void DrawBlocks(DrawingContext context, OtterSpot at, int blocks, Otter? who)
     {
-        if (!Coarse.TryGetValue(blocks, out var picture))
-            Coarse[blocks] = picture = InBlocks(blocks);
+        if (!Coarse.TryGetValue((Full(who, "sit"), blocks), out var picture))
+            Coarse[(Full(who, "sit"), blocks)] = picture = InBlocks(Full(who, "sit"), blocks);
         using (context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = BitmapInterpolationMode.None }))
             context.DrawImage(picture, FullAt(at));
     }
 
     /// <summary>The drawing in so many blocks across, each either there or not, so that its outline is blocky too.</summary>
-    private static WriteableBitmap InBlocks(int blocks)
+    private static WriteableBitmap InBlocks(string name, int blocks)
     {
         var size = new PixelSize(blocks, blocks);
-        using var small = Picture("helpmut-sit").CreateScaledBitmap(size, BitmapInterpolationMode.HighQuality);
+        using var small = Picture(name).CreateScaledBitmap(size, BitmapInterpolationMode.HighQuality);
         var made = new WriteableBitmap(size, new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Premul);
         using var target = made.Lock();
         small.CopyPixels(new PixelRect(size), target.Address, target.RowBytes * blocks, target.RowBytes);
@@ -134,17 +136,17 @@ public static class OtterArt
     }
 
     /// <summary>He waves at full size, gets blocky, snaps into his pixels from the feet up and hops from one place to the other.</summary>
-    public static void DrawChange(DrawingContext context, long ms, OtterSpot from, OtterSpot to)
+    public static void DrawChange(DrawingContext context, long ms, OtterSpot from, OtterSpot to, Otter? who = null)
     {
         if (ms < Hello)
         {
-            DrawFull(context, ms is > 250 and < 1000 ? "helpmut-wave" : "helpmut-sit", from);
+            DrawFull(context, Full(who, ms is > 250 and < 1000 ? "wave" : "sit"), from);
             return;
         }
         ms -= Hello;
         if (ms < Melt)
         {
-            DrawBlocks(context, from, Blocks[Math.Min(5, ms * 6 / Melt)]);
+            DrawBlocks(context, from, Blocks[Math.Min(5, ms * 6 / Melt)], who);
             return;
         }
         ms -= Melt;
@@ -154,9 +156,9 @@ public static class OtterArt
             var line = from.Y + row * from.Size;
             var (left, width) = (from.X - 9 * from.Size, 75 * from.Size);
             using (context.PushClip(new Rect(left, from.Y - 5 * from.Size, width, (row + 5) * from.Size)))
-                DrawBlocks(context, from, 60);
+                DrawBlocks(context, from, 60, who);
             using (context.PushClip(new Rect(left, line, width, (Otter.Height - row) * from.Size)))
-                Stand(context, "sit", from);
+                Stand(context, "sit", from, who);
             var spark = new SolidColorBrush(Color.FromRgb(0xFF, 0xD7, 0x66));
             for (var i = 0; i < 9; i++)
                 context.FillRectangle(spark, new Rect(from.X + ((i * 37 + ms / 90 * 13) % 58 - 2) * from.Size, line - (1 + i % 3) * from.Size, from.Size, from.Size));
@@ -164,14 +166,14 @@ public static class OtterArt
         }
         ms -= Sweep;
         if (ms < Rest)
-            Stand(context, ms < 300 ? "happy" : "sit", from);
+            Stand(context, ms < 300 ? "happy" : "sit", from, who);
         else
-            DrawHop(context, (ms - Rest) / (double)Jump, from, to);
+            DrawHop(context, (ms - Rest) / (double)Jump, from, to, who);
     }
 
-    public static void DrawHop(DrawingContext context, double share, OtterSpot from, OtterSpot to)
+    public static void DrawHop(DrawingContext context, double share, OtterSpot from, OtterSpot to, Otter? who = null)
     {
         share = Math.Clamp(share, 0, 1);
-        Stand(context, share < 1 ? "alert" : "happy", OtterSpot.Between(from, to, share * share * (3 - 2 * share), Math.Sin(Math.PI * share) * 90));
+        Stand(context, share < 1 ? "alert" : "happy", OtterSpot.Between(from, to, share * share * (3 - 2 * share), Math.Sin(Math.PI * share) * 90), who);
     }
 }

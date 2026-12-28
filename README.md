@@ -1,13 +1,9 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/feierabend-logo-dark.svg">
-    <img alt="Feierabend" src="docs/brand/feierabend-logo-light.svg" height="72">
-  </picture>
-</p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/meadow-dark.svg">
+  <img alt="Feierabend. Helpmut, a pixel otter with a red scarf, sits on a meadow in front of a small village" src="docs/images/meadow-light.svg" width="100%">
+</picture>
 
 # Feierabend
-
-<img align="right" alt="Helpmut, a pixel otter with a red scarf, drinks coffee" src="docs/images/helpmut.gif" height="116">
 
 A small work time tracker for Windows and Linux. *Feierabend* is the German word for the moment work is over
 for the day.
@@ -20,7 +16,11 @@ running, you can [clock in from a key](#control-it-from-a-deck) and see your rid
 
 Download `Feierabend-…-x64.msi` from the [releases](https://github.com/lucavoit/feierabend/releases) and
 open it. Windows warns about it because the installer isn't signed: click *More info*, then *Run anyway*.
-To update, install the newer version on top. Your times stay as they are, also when you uninstall.
+
+When there is a newer version, a line at the bottom left says so. One click gets it, and Feierabend opens again
+with a short list of what is new. As a Flatpak you copy one command instead, and a .deb or .rpm opens in your
+system's software app. You can also install the newer version on top yourself. Your times stay as they are, also
+when you uninstall. To know about new versions, Feierabend asks GitHub once a day; the settings can turn that off.
 
 On Linux the release has four files, pick one:
 

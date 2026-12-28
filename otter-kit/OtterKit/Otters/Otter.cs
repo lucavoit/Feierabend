@@ -25,7 +25,7 @@ public sealed class Otter
     private readonly Dictionary<string, string[]> _poses = [], _face = [], _hats = [];
     private readonly ConcurrentDictionary<(string, string?, bool), PixelSheet> _made = new();
 
-    /// <summary>Helpmut, called Heli. He lives in the helper apps.</summary>
+    /// <summary>Helpmut, called Heli. His home is Feierabend, and he visits Dockhand.</summary>
     public static Otter Helpmut { get; } = Named("helpmut");
 
     /// <summary>The others of his tribe. Frido, with the teal scarf, comes first.</summary>

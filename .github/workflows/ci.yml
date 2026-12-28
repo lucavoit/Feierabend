@@ -86,6 +86,10 @@ jobs:
         shell: pwsh
         timeout-minutes: 4
         run: .github/scripts/installer-test.ps1 install 0.1.0.msi
+      - name: Update from inside the app
+        shell: pwsh
+        timeout-minutes: 6
+        run: .github/scripts/installer-test.ps1 inside 0.1.1.msi
       - name: Update
         shell: pwsh
         timeout-minutes: 4
@@ -98,7 +102,9 @@ jobs:
         if: always()
         with:
           name: Installer logs
-          path: msi-*.log
+          path: |
+            msi-*.log
+            msi-*.png
           if-no-files-found: ignore
       - run: mv 0.1.0.msi Feierabend.msi
         shell: bash

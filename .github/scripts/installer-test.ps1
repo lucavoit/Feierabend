@@ -1,7 +1,7 @@
 # Installs an old version, updates it while the app runs, and uninstalls it. Runs in CI.
 # An update can run several rounds, because closing the running app depends on timing.
 # Each part is a step of its own in CI, so that it is clear where it stops.
-param([Parameter(Mandatory)] [ValidateSet('install', 'update', 'uninstall')] [string] $Part, [Parameter(Mandatory)] [string] $Msi, [string] $Old, [int] $Rounds = 1)
+param([Parameter(Mandatory)] [ValidateSet('install', 'inside', 'update', 'uninstall')] [string] $Part, [Parameter(Mandatory)] [string] $Msi, [string] $Old, [int] $Rounds = 1)
 $ErrorActionPreference = 'Stop'
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $data = "$env:LOCALAPPDATA\Feierabend\feierabend.db"
@@ -34,6 +34,8 @@ function Msi([string] $what, [string] $file, [string] $name) {
 }
 function App { Get-Process Feierabend -ErrorAction SilentlyContinue }
 function Entry { Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -eq 'Feierabend' } }
+# Whether the version of $Msi, such as 0.1.1.msi, is installed. Windows lists it as 0.1.1.0.
+function IsNew { ([version](Entry).DisplayVersion).ToString(3) -eq [IO.Path]::GetFileNameWithoutExtension($Msi) }
 
 $exe = "$env:ProgramFiles\lucavoit\Feierabend\Feierabend.exe"
 
@@ -52,9 +54,15 @@ if ($Part -eq 'install') {
     Check "Windows lists it once ($((Entry).DisplayVersion))" (@(Entry).Count -eq 1)
 }
 
+# The way a person updates: with the button in the app
+if ($Part -eq 'inside') {
+    & "$PSScriptRoot/../../otter-kit/scripts/update-test.ps1" -Exe $exe -First SetupSkip, SetupOpen -Data "$env:LOCALAPPDATA\Feierabend" -Msi (Resolve-Path $Msi).Path -Version ([IO.Path]::GetFileNameWithoutExtension($Msi))
+    Check "only the new version is listed ($((Entry).DisplayVersion))" (@(Entry).Count -eq 1 -and (IsNew))
+}
+
 if ($Part -eq 'update') {
     foreach ($round in 1..$Rounds) {
-        if ($round -gt 1) {
+        if (IsNew) { # the new one is there already, from the round before
             Msi '/x' $Msi 'uninstall'
             Set-ItemProperty $run Feierabend "`"$exe`" --tray"
             Msi '/i' $Old 'install'

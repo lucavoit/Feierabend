@@ -57,10 +57,13 @@ internal sealed class MainWindow : Window
     private readonly ExportState _export = new();
     private bool _exportDue;
     private DateOnly _shown, _month;
+    private readonly Updates? _updates;
+    private readonly UpdateLine? _updateLine;
+    private readonly WhatsNewView? _whatsNew;
 
-    public MainWindow(Tracker tracker, Exporter exporter, ApiServer api, DeckLink deck, Presence presence)
+    public MainWindow(Tracker tracker, Exporter exporter, ApiServer api, DeckLink deck, Presence presence, Updates? updates = null)
     {
-        (_tracker, _exporter, _api, _deck, _presence) = (tracker, exporter, api, deck, presence);
+        (_tracker, _exporter, _api, _deck, _presence, _updates) = (tracker, exporter, api, deck, presence, updates);
         _heli = new(tracker, deck);
         Title = "Feierabend";
         (Width, Height, MinWidth, MinHeight) = (1160, 860, 860, 520);
@@ -68,7 +71,18 @@ internal sealed class MainWindow : Window
 
         _toastBox = new() { Child = _toast, IsVisible = false, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new(0, 0, 0, 20), Padding = new(18, 6, 8, 6), CornerRadius = new(12), Background = Look.Night };
         _scroll = new() { Content = _page };
-        var side = new Border { Width = 190, Child = new ScrollViewer { Content = Look.Stack(0, _vital, _nav) } }.Paint(Border.BackgroundProperty, "Nav");
+        var left = new DockPanel();
+        var body = new Panel { Children = { _body } };
+        if (updates is not null)
+        {
+            var look = NewVersions.In(tracker, here => _heli.Opacity = here ? 0 : 1);
+            _updateLine = new(updates, look, PlacementMode.RightEdgeAlignedBottom, stretch: true) { Margin = new(10, 6, 10, 12) };
+            DockPanel.SetDock(_updateLine, Dock.Bottom);
+            left.Children.Add(_updateLine);
+            body.Children.Add(_whatsNew = new(updates, look, () => _body.Content == _app));
+        }
+        left.Children.Add(new ScrollViewer { Content = Look.Stack(0, _vital, _nav) });
+        var side = new Border { Width = 190, Child = left }.Paint(Border.BackgroundProperty, "Nav");
         var main = new Panel { Children = { _scroll, _toastBox } };
         Grid.SetColumn(main, 1);
         _app = new() { ColumnDefinitions = new("Auto,*"), Children = { side, main } };
@@ -77,7 +91,7 @@ internal sealed class MainWindow : Window
         var mark = new Image { Source = new Bitmap(AssetLoader.Open(new("avares://Feierabend/Assets/tray-on.png"))), Width = 20, Height = 20 };
         var name = Look.Heading("Feierabend", 14, "White");
         name.VerticalAlignment = VerticalAlignment.Center;
-        var (bar, inside) = TitleBar.Add(this, _body, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 9, Margin = new(18, 0), Children = { mark, name } });
+        var (bar, inside) = TitleBar.Add(this, body, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 9, Margin = new(18, 0), Children = { mark, name } });
         bar.Paint(Border.BackgroundProperty, "Nav");
         inside.Paint(Panel.BackgroundProperty, "Bg");
 
@@ -110,7 +124,9 @@ internal sealed class MainWindow : Window
             _body.Content = _app;
             _toastBox.IsVisible = false;
             Go("Today");
+            _whatsNew?.Again();
         });
+        _whatsNew?.Again();
         TellFront();
     }
 
@@ -158,11 +174,16 @@ internal sealed class MainWindow : Window
         {
             _german = German;
             FillNav();
+            _updateLine?.Again();
+            _whatsNew?.Again();
         }
         Build();
     }
 
     public void Tell(string text) => Toast(text, null);
+
+    /// <summary>Opens what the line about a new version opens.</summary>
+    public void ShowUpdate() => _updateLine?.OpenPanel();
 
     /// <summary>The window that is open, for work that ends after its page was built anew.</summary>
     internal static MainWindow? Shown { get; private set; }
@@ -237,7 +258,7 @@ internal sealed class MainWindow : Window
             "WhatIf" => WhatIf(),
             "Projects" => new ProjectsView(_tracker),
             "Export" => new ExportView(_tracker, _exporter, _api, _export, Build, ShowWeekOf, text => HeliSays(HeliPlace.Paper, text)),
-            _ => new SettingsView(_tracker, _deck, _presence, SetUp, _section, s => { _section = s; _scroll.Offset = default; Build(); }),
+            _ => new SettingsView(_tracker, _deck, _presence, SetUp, _section, s => { _section = s; _scroll.Offset = default; Build(); }, _updates),
         };
         TellFront();
         if (focused is not null)

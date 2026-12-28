@@ -4,5 +4,6 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="Otters\*.txt" LogicalName="otter.%(Filename)%(Extension)" />
+    <InternalsVisibleTo Include="OtterKit.Tests" />
   </ItemGroup>
 </Project>
