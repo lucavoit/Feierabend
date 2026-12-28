@@ -16,7 +16,7 @@ public sealed class GermanTests_Alone;
 public sealed class GermanTests
 {
     /// <summary>Words that are the same in both languages, and names people gave.</summary>
-    private static readonly HashSet<string> Same = ["Feierabend", "Heli", "Feierabend!", "Export", "Timer", "App", "Dockhand", "Normal", "Party", "English", "Deutsch", "min", "OK", "Name", "JSON", "Webshop relaunch", "Customer portal", "Support",
+    private static readonly HashSet<string> Same = ["Feierabend", "Heli", "Feierabend!", "Export", "Timer", "App", "Dockhand", "Normal", "Party", "English", "Deutsch", "min", "OK", "Name", "JSON", "API", "Excel/CSV", "Webshop relaunch", "Customer portal", "Support",
         "April", "August", "September", "November",
         "Line up", "Line down", "Page up", "Page down", "Position"]; // what Avalonia says itself
 
@@ -124,7 +124,7 @@ public sealed class GermanTests
                 foreach (var name in names)
                     text = text?.Replace(name, "");
                 if (text?.Trim(' ', ',', '½', '.', '(', ')') is { } word && word.Count(char.IsLetter) > 1 && !System.Text.RegularExpressions.Regex.IsMatch(word, @"^[\d\s:+−-]*(h|min|s)?[\d\s]*(min)?$"))
-                    if (!word.StartsWith("Feierabend 0")) // the version
+                    if (!word.StartsWith("Feierabend 0") && !(Path.IsPathFullyQualified(word) && word.EndsWith("Feierabend"))) // the version, and the folder for exports
                         found.Add(word);
             }
         }
@@ -137,6 +137,26 @@ public sealed class GermanTests
 
         foreach (var page in new[] { "Today", "Week", "WhatIf", "Projects", "Export" })
             Page(page);
+        foreach (var format in new[] { "Api", "Excel" })
+        {
+            Press("Add_" + format);
+            foreach (var rule in new[] { "Weekly", "Biweekly", "Monthly", "First", "Last", "Daily" })
+                Press("Rule_" + rule);
+            Read(w, "export-when-" + format);
+            Press("ExportNextStep");
+            Read(w, "export-details-" + format);
+            Press("ExportDone");
+            Read(w, "export-days-" + format);
+            Press("Day_11");
+            Read(w, "export-day-" + format);
+            Press("ChangeConnector");
+            Read(w, "export-settings-" + format);
+            Press("RemoveConnector");
+            Read(w, "export-remove-" + format);
+        }
+        w.Go("Export");
+        Press("ExportOnce");
+        Read(w, "export-once");
         w.Go("Projects");
         Press("Project_1");
         Read(w, "project");

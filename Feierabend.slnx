@@ -1,4 +1,5 @@
 <Solution>
+  <Project Path="docs/example/Example.csproj" />
   <Project Path="otter-kit/OtterKit/OtterKit.csproj" />
   <Project Path="otter-kit/OtterKit.Ui/OtterKit.Ui.csproj" />
   <Project Path="src/Feierabend.Core/Feierabend.Core.csproj" />

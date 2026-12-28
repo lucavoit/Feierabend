@@ -156,8 +156,7 @@ public sealed class HeliWinsTests
         var w = OpenWindow(t);
         foreach (var page in new[] { "Export", "Week" })
         {
-            w.Go(page);
-            Settle();
+            Open(page);
             var heli = Find<HeliView>(w, "Heli");
             heli.Moment = 100_000;
             heli.Tick();
@@ -169,10 +168,19 @@ public sealed class HeliWinsTests
         Settle();
         Assert.Empty(w.GetVisualDescendants().OfType<HeliView>());
         t.Tracker.SetHeli(false);
-        w.Go("Export");
-        Settle();
+        Open("Export");
         Assert.Contains(w.GetVisualDescendants().OfType<TextBlock>(), l => l.Text == "No finished days here yet.");
         w.Close();
+
+        // The list of days is behind the link, until there is a connector.
+        void Open(string page)
+        {
+            w.Go(page);
+            Settle();
+            if (w.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Name == "ExportOnce") is { } once)
+                Click(once);
+            Settle();
+        }
     });
 
     [Fact]

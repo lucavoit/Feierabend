@@ -53,7 +53,8 @@ internal sealed class MainWindow : Window
     private bool _german = German;
     private string _section = "Hours";
     private int _week;
-    private ExportPeriod _period = new(false, 0);
+    private readonly ExportState _export = new();
+    private bool _exportDue;
     private DateOnly _shown, _month;
 
     public MainWindow(Tracker tracker, Exporter exporter, ApiServer api, DeckLink deck)
@@ -84,7 +85,7 @@ internal sealed class MainWindow : Window
         deck.TogetherChanged += Tick; // the ride home
         Activated += (_, _) => TellFront();
         Deactivated += (_, _) => TellFront();
-        Closed += (_, _) => { tracker.Changed -= OnChanged; deck.TogetherChanged -= Tick; deck.SetFront(false); _toastTimer.Stop(); _scenario?.Dispose(); };
+        Closed += (_, _) => { if (Shown == this) Shown = null; tracker.Changed -= OnChanged; deck.TogetherChanged -= Tick; deck.SetFront(false); _toastTimer.Stop(); _scenario?.Dispose(); };
         ActualThemeVariantChanged += (_, _) => Build();
         Opened += (_, _) => FitScreen();
         KeyDown += (_, e) =>
@@ -94,6 +95,7 @@ internal sealed class MainWindow : Window
             e.Handled = true;
             (_current == "WhatIf" && _scenario is { } s ? s.Tracker : _tracker).Undo();
         };
+        Shown = this;
         Go("Today");
         if (tracker.NeedsSetup)
             SetUp();
@@ -161,6 +163,15 @@ internal sealed class MainWindow : Window
 
     public void Tell(string text) => Toast(text, null);
 
+    /// <summary>The window that is open, for work that ends after its page was built anew.</summary>
+    internal static MainWindow? Shown { get; private set; }
+
+    /// <summary>Builds the page again when something outside of the tracker changed.</summary>
+    internal void ShowAgain() => Build();
+    internal ExportView? ExportPage => _page.Content as ExportView;
+
+    internal bool IsOn(string page) => _current == page;
+
     private void Toast(string text, Tracker? undo)
     {
         _toast.Children.Clear();
@@ -180,6 +191,7 @@ internal sealed class MainWindow : Window
     {
         if (page != _current)
             BalanceView.Reset();
+        _export.Close(); // a click on Export leads back to its days
         _current = page;
         _week = 0;
         _month = new(_tracker.Today.Year, _tracker.Today.Month, 1);
@@ -191,6 +203,7 @@ internal sealed class MainWindow : Window
 
     private void FillNav()
     {
+        _exportDue = _exporter.AnyDue;
         _nav.Children.Clear();
         foreach (var p in Pages)
             _nav.Children.Add(NavButton(p, p == _current));
@@ -212,6 +225,8 @@ internal sealed class MainWindow : Window
     {
         (_shown, _heliShown) = (_tracker.Today, false);
         _vital.Content = Vital();
+        if (_exportDue != _exporter.AnyDue)
+            FillNav();
         var focused = (FocusManager?.GetFocusedElement() as Control)?.Name;
         _page.Content = _current switch
         {
@@ -220,8 +235,8 @@ internal sealed class MainWindow : Window
             "Balance" => new BalanceView(_tracker, _month, m => { _month = m; Build(); }, ShowWeekOf),
             "WhatIf" => WhatIf(),
             "Projects" => new ProjectsView(_tracker),
-            "Export" => new ExportView(_tracker, _exporter, _period, p => { _period = p; Build(); }, text => HeliSays(HeliPlace.Paper, text)),
-            _ => new SettingsView(_tracker, _api, _deck, SetUp, _section, s => { _section = s; _scroll.Offset = default; Build(); }),
+            "Export" => new ExportView(_tracker, _exporter, _api, _export, Build, ShowWeekOf, text => HeliSays(HeliPlace.Paper, text)),
+            _ => new SettingsView(_tracker, _deck, SetUp, _section, s => { _section = s; _scroll.Offset = default; Build(); }),
         };
         TellFront();
         if (focused is not null)
@@ -243,7 +258,13 @@ internal sealed class MainWindow : Window
     {
         IBrush ink = on ? Look.Paint("#1C1210") : Look.Paint("#E4F0F3");
         var label = Look.Label(PageName(page), 16, FontWeight.Normal, on ? "NavOn" : "NavInk");
-        var button = Look.Row("Nav" + page, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { Look.Line(Icons[page], ink), label } }, () => Go(page));
+        var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { Look.Line(Icons[page], ink), label } };
+        var button = Look.Row("Nav" + page, content, () => Go(page));
+        if (page == "Export" && _exportDue)
+        {
+            content.Children.Add(new Avalonia.Controls.Shapes.Ellipse { Name = "ExportSun", Width = 11, Height = 11, Fill = Look.Paint(on ? "#FFE3A3" : "#F59E0B"), VerticalAlignment = VerticalAlignment.Center });
+            button.Say(T("Export, something is due", "Export, etwas ist fällig"));
+        }
         Look.Fill(button, on ? Look.Paint("#F0603F") : Brushes.Transparent, ink);
         if (!on)
             button.Resources["ButtonBackgroundPointerOver"] = Look.Paint("#1CFFFFFF");
