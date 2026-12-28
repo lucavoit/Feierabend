@@ -594,6 +594,18 @@ public sealed class WindowTests
         }
         else // there is nothing to switch on
             Assert.DoesNotContain(w.GetVisualDescendants().OfType<Control>(), c => c.Name == "TaskbarOn" || c.Name?.StartsWith("Taskbar_") == true);
+        // GNOME has room for a text in its top bar.
+        w.Close();
+        t.Tracker.SetTaskbar(true, TaskbarLayout.Balance);
+        Assert.Equal("Webshop relaunch 1:15  ·  Feierabend 16:20  ·  Balance −0:53", Words.Panel(t.Tracker));
+        var real = LinuxTray.ShowsText;
+        LinuxTray.ShowsText = true;
+        w = Open(t, "Settings");
+        Section(w, "Timer");
+        Shot(w, "settings-timer-gnome");
+        Click(Find<Button>(w, "Taskbar_Small"));
+        Assert.Equal("1:15", Words.Panel(t.Tracker));
+        LinuxTray.ShowsText = real;
         var heights = new List<double>();
         foreach (var layout in Enum.GetValues<MiniLayout>())
         {

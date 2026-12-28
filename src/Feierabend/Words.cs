@@ -43,6 +43,23 @@ internal static class Words
         _ => $"Feierabend\n{Headline(t)}",
     };
 
+    /// <summary>The running time as one line of text, for GNOME's top bar.</summary>
+    public static string Panel(Tracker t, TaskbarLayout? layout = null)
+    {
+        var show = layout ?? t.TaskbarLayout;
+        var (small, live) = (show == TaskbarLayout.Small, t.Status is Status.Working or Status.OnBreak);
+        var time = live ? $"{(int)t.Elapsed.TotalHours}:{t.Elapsed.Minutes:00}" : t.Status == Status.Done ? Duration(t.Worked(t.Today)) : "";
+        if (small)
+            return time;
+        var name = t.Status switch { Status.Working => t.Find(t.Running!.Value).Name, Status.OnBreak => T("Break", "Pause"), Status.Done => "Feierabend!", _ => T("Not clocked in", "Nicht eingestempelt") };
+        var parts = new List<string> { $"{(name.Length > 24 ? name[..23].TrimEnd() + "…" : name)} {time}".TrimEnd() };
+        if (live && show >= TaskbarLayout.Full)
+            parts.Add("Feierabend " + (t.Worked(t.Today) >= t.OwnOn(t.Today) ? T("now", "jetzt") : Moment(t.Feierabend)));
+        if (show == TaskbarLayout.Balance)
+            parts.Add(T("Balance ", "Saldo ") + Signed(t.Balance));
+        return string.Join("  ·  ", parts);
+    }
+
     public static string DayOff(Absence a) => (a.Half ? "½ " : "") + a.Kind switch { AbsenceKind.Vacation => T("Vacation", "Urlaub"), AbsenceKind.Sick => T("Sick", "Krank"), _ => T("Time off", "Zeitausgleich") };
 
     /// <summary>22.5 → "22.5 days"</summary>
