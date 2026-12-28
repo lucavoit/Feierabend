@@ -1,4 +1,6 @@
 <Solution>
+  <Project Path="otter-kit/OtterKit/OtterKit.csproj" />
+  <Project Path="otter-kit/OtterKit.Ui/OtterKit.Ui.csproj" />
   <Project Path="src/Feierabend.Core/Feierabend.Core.csproj" />
   <Project Path="src/Feierabend/Feierabend.csproj" />
   <Project Path="tests/Feierabend.Tests/Feierabend.Tests.csproj" />

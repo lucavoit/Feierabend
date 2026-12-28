@@ -8,7 +8,6 @@ using Avalonia.Media;
 using Avalonia.Rendering;
 using Avalonia.Threading;
 using Feierabend.Core;
-using Feierabend.Core.Companion;
 using Feierabend.Core.Dockhand;
 using static Feierabend.Core.Texts;
 
@@ -147,14 +146,14 @@ internal sealed class HeliView : Control, ICustomHitTest
 
     private bool Evening => _tracker.Clock.Hour is < 7 or >= 18;
 
-    private Visitor? Visitor(long now) => _tracker.Status is Status.OnBreak or Status.Done ? null : Heli.Passing(now, _gaze.Busy ? 60 : 240);
+    private Visitor? Visitor(long now) => _tracker.Status is Status.OnBreak or Status.Done ? null : Moves.Passing(now, _gaze.Busy ? 60 : 240);
 
     private string Standing(long now)
     {
         _doneSince = _tracker.Status == Status.Done ? _doneSince ?? now : null;
         if (_reaction is { } r)
         {
-            if (Heli.During(r.Move, now - r.At) is { } pose)
+            if (Moves.During(r.Move, now - r.At) is { } pose)
                 return pose;
             _reaction = null;
         }
@@ -164,16 +163,16 @@ internal sealed class HeliView : Control, ICustomHitTest
             case Status.Done when _tracker.Celebrating || now - _doneSince < 8000:
                 return now % 1400 < 1000 ? "wave" : "happy";
             case Status.Done when !follows:
-                return Heli.Asleep(now);
+                return Moves.Asleep(now);
             case Status.OnBreak when !follows:
-                return Heli.Drinking(now);
+                return Moves.Drinking(now);
         }
-        var own = Heli.Idle(now, late: Landscape.Progress(_tracker) > .85);
+        var own = Moves.Idle(now, late: Landscape.Progress(_tracker) > .85);
         // From his eyes to what he looks at: the mouse, then whoever flies by, then his own glances.
         var eyes = new Point(Place.X, Place.Y - 38 * Size);
-        (double, double)? to = follows ? Heli.Aim(_mouse!.Value.X - eyes.X, _mouse.Value.Y - eyes.Y)
-            : Visitor(now) is { } v ? Heli.Aim(XOf(v) - eyes.X, 24 - eyes.Y) : Heli.Glance(own);
-        return _gaze.Step(now, to) is { } looks && (to is not null || own is "sit" or "breath" or "blink" || Heli.Glance(own) is not null) ? looks : own;
+        (double, double)? to = follows ? Moves.Aim(_mouse!.Value.X - eyes.X, _mouse.Value.Y - eyes.Y)
+            : Visitor(now) is { } v ? Moves.Aim(XOf(v) - eyes.X, 24 - eyes.Y) : Moves.Glance(own);
+        return _gaze.Step(now, to) is { } looks && (to is not null || own is "sit" or "breath" or "blink" || Moves.Glance(own) is not null) ? looks : own;
     }
 
     private static int SkyPixels => 110;
@@ -187,10 +186,10 @@ internal sealed class HeliView : Control, ICustomHitTest
         if (Visitor(Now) is { } visitor)
         {
             var sky = new PixelSheet(SkyPixels, 24);
-            Heli.Draw(sky, visitor, 12, Evening);
-            HeliArt.Draw(g, sky, Math.Round(place.X - SkyPixels), Math.Round(place.Y - 76 * Size), Size);
+            Moves.Draw(sky, visitor, 12, Evening);
+            OtterArt.Draw(g, sky, Math.Round(place.X - SkyPixels), Math.Round(place.Y - 76 * Size), Size);
         }
         // He looks where he walks: in from the right he comes to the left, and out again to the right.
-        HeliArt.Stand(g, pose, Math.Round(place.X + way), Math.Round(place.Y), Size, left: way > 0 && !_deck.HeliIsOnDeck);
+        OtterArt.Stand(g, pose, Math.Round(place.X + way), Math.Round(place.Y), Size, left: way > 0 && !_deck.HeliIsOnDeck);
     }
 }

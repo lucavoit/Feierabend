@@ -7,6 +7,8 @@ internal static class Autostart
 {
     private const string Key = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
+    internal static LinuxAutostart Linux { get; } = new("feierabend", "Feierabend", "io.github.lucavoit.Feierabend", Launch.TrayCommand);
+
     public static bool Available => OperatingSystem.IsWindows() || OperatingSystem.IsLinux();
 
     public static bool On
@@ -18,7 +20,7 @@ internal static class Autostart
                 using var key = Registry.CurrentUser.OpenSubKey(Key);
                 return key?.GetValue("Feierabend") is not null;
             }
-            return OperatingSystem.IsLinux() && File.Exists(EntryPath());
+            return OperatingSystem.IsLinux() && Linux.IsOn;
         }
         set
         {
@@ -33,32 +35,10 @@ internal static class Autostart
             else if (OperatingSystem.IsLinux())
             {
                 if (value)
-                    Write(EntryPath());
-                else if (File.Exists(EntryPath())) // File.Delete throws when even the folder is missing
-                    File.Delete(EntryPath());
+                    Linux.Enable();
+                else
+                    Linux.Disable();
             }
         }
     }
-
-    /// <summary>The XDG autostart entry, which KDE, GNOME and others read at sign-in.</summary>
-    internal static string Entry(string command) => $"""
-        [Desktop Entry]
-        Type=Application
-        Name=Feierabend
-        Exec={command}
-        Icon=io.github.lucavoit.Feierabend
-        Terminal=false
-        X-GNOME-Autostart-enabled=true
-
-        """;
-
-    private static void Write(string file)
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-        File.WriteAllText(file, Entry(Launch.TrayCommand()));
-    }
-
-    // HOME, not XDG_CONFIG_HOME: a Flatpak points that one into its own folder, where the desktop does not look.
-    internal static string EntryPath(string? home = null) =>
-        Path.Combine(home ?? Environment.GetEnvironmentVariable("HOME") ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config", "autostart", "feierabend.desktop");
 }

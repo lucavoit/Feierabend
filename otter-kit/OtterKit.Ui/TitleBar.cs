@@ -5,45 +5,38 @@ using Avalonia.Controls.Chrome;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
-using Avalonia.Media.Imaging;
-using Avalonia.Platform;
 
-namespace Feierabend;
+namespace OtterKit.Ui;
 
 /// <summary>
-/// The app's own title bar, in the colour of the menu below it. Avalonia draws the buttons on top and does the moving,
+/// An app's own title bar, in a colour of its choice. Avalonia draws the buttons on top and does the moving,
 /// resizing and snapping. Where a system can't do that, its normal title bar stays and this one is hidden.
 /// </summary>
-internal static class TitleBar
+public static class TitleBar
 {
-    private const double BarHeight = 38;
+    public const double BarHeight = 38;
 
     /// <summary>Puts the title bar above the content of the window.</summary>
-    public static void Add(Window window, Control content)
+    /// <param name="brand">What stands on the left, such as the logo and the name.</param>
+    /// <returns>The bar and the panel around everything, for the app to colour.</returns>
+    public static (Border Bar, DockPanel Inside) Add(Window window, Control content, Control brand)
     {
         window.ExtendClientAreaToDecorationsHint = true;
         window.ExtendClientAreaTitleBarHeightHint = BarHeight;
         WindowDrawnDecorations.SetTitleBarDecorations(window, TitleBarDecorations.MinimizeButton | TitleBarDecorations.MaximizeButton | TitleBarDecorations.CloseButton);
 
-        var mark = new Image { Source = new Bitmap(AssetLoader.Open(new("avares://Feierabend/Assets/tray-on.png"))), Width = 20, Height = 20 };
-        var name = Look.Heading("Feierabend", 14, "White");
-        name.VerticalAlignment = VerticalAlignment.Center;
-        var bar = new Border
-        {
-            Name = "TitleBar",
-            Height = BarHeight,
-            Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 9, Margin = new(18, 0), IsHitTestVisible = false, Children = { mark, name } },
-        }.Paint(Border.BackgroundProperty, "Nav");
+        brand.IsHitTestVisible = false;
+        var bar = new Border { Name = "TitleBar", Height = BarHeight, Child = brand };
         bar[!Visual.IsVisibleProperty] = window[!Window.IsExtendedIntoWindowDecorationsProperty];
         DockPanel.SetDock(bar, Dock.Top);
-        var inside = new DockPanel { Children = { bar, content } }.Paint(Panel.BackgroundProperty, "Bg");
+        var inside = new DockPanel { Children = { bar, content } };
         window.Content = inside;
 
         if (OperatingSystem.IsWindows())
         {
             // Windows treats it as its own: double click, dragging to an edge, right click for the window menu.
             WindowDecorationProperties.SetElementRole(bar, WindowDecorationsElementRole.TitleBar);
-            return; // it also draws the edge and the shadow
+            return (bar, inside); // it also draws the edge and the shadow
         }
         // The desktop takes the mouse over as soon as moving starts, so that waits for the mouse to move. Otherwise the
         // second click of a double click would never arrive.
@@ -73,7 +66,7 @@ internal static class TitleBar
         {
             var m = window.WindowDecorationMargin;
             inside.Margin = m.Top > 0 ? new(m.Left, m.Top - BarHeight, m.Right, m.Bottom) : default;
-            if (window.TryGetPlatformHandle() is { HandleDescriptor: "XID" } handle)
+            if (OperatingSystem.IsLinux() && window.TryGetPlatformHandle() is { HandleDescriptor: "XID" } handle)
                 Shadow.Tell(handle.Handle, (int)Math.Round(Math.Max(0, m.Left - 1) * window.RenderScaling));
         }
         window.PropertyChanged += (_, e) =>
@@ -82,6 +75,7 @@ internal static class TitleBar
                 Inset();
         };
         Inset();
+        return (bar, inside);
     }
 
     /// <summary>
@@ -92,7 +86,9 @@ internal static class TitleBar
     {
         public static void Tell(nint window, int width)
         {
-            var display = XOpenDisplay(0);
+            nint display;
+            try { display = XOpenDisplay(0); }
+            catch (DllNotFoundException) { return; }
             if (display == 0)
                 return;
             const nint Cardinal = 6;
@@ -108,11 +104,11 @@ internal static class TitleBar
     }
 
     /// <summary>The colours of the buttons. Only the main window has any, so they are set for the whole app.</summary>
-    public static void Style(Application app)
+    public static void Style(Application app, IBrush sign, IBrush pointed, IBrush edge)
     {
         app.Resources["CaptionButtonHeight"] = BarHeight;
-        app.Resources["CaptionButtonForeground"] = Look.White;
-        app.Resources["CaptionButtonBackground"] = Look.Paint("#2CFFFFFF");
-        app.Resources["CaptionButtonBorderBrush"] = Look.Paint("#1CFFFFFF");
+        app.Resources["CaptionButtonForeground"] = sign;
+        app.Resources["CaptionButtonBackground"] = pointed;
+        app.Resources["CaptionButtonBorderBrush"] = edge;
     }
 }

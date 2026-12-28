@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <InternalsVisibleTo Include="Feierabend.Tests" />
-    <EmbeddedResource Include="Companion\heli.txt" LogicalName="heli.txt" />
+    <ProjectReference Include="..\..\otter-kit\OtterKit\OtterKit.csproj" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
   </ItemGroup>
 </Project>

@@ -5,6 +5,8 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Feierabend.Core;
@@ -69,7 +71,12 @@ internal sealed class MainWindow : Window
         _app = new() { ColumnDefinitions = new("Auto,*"), Children = { side, main } };
         this.Paint(BackgroundProperty, "Bg");
         _body.Content = _app;
-        TitleBar.Add(this, _body);
+        var mark = new Image { Source = new Bitmap(AssetLoader.Open(new("avares://Feierabend/Assets/tray-on.png"))), Width = 20, Height = 20 };
+        var name = Look.Heading("Feierabend", 14, "White");
+        name.VerticalAlignment = VerticalAlignment.Center;
+        var (bar, inside) = TitleBar.Add(this, _body, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 9, Margin = new(18, 0), Children = { mark, name } });
+        bar.Paint(Border.BackgroundProperty, "Nav");
+        inside.Paint(Panel.BackgroundProperty, "Bg");
 
         _toastTimer.Tick += (_, _) => { _toastTimer.Stop(); _toastBox.IsVisible = false; };
         tracker.Changed += OnChanged;

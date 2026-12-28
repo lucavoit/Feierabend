@@ -86,7 +86,7 @@ internal static class Look
         app.Resources["ContentControlThemeFontFamily"] = Text; // popups are not inside a window
         app.Resources["ControlCornerRadius"] = new CornerRadius(8);
         app.Resources["OverlayCornerRadius"] = new CornerRadius(12);
-        TitleBar.Style(app);
+        TitleBar.Style(app, White, Paint("#2CFFFFFF"), Paint("#1CFFFFFF"));
 
         app.Styles.Add(new Style(x => x.Is<Window>()) { Setters = { new Setter(Window.FontFamilyProperty, Text), new Setter(Window.FontSizeProperty, 15d) } });
         app.Styles.Add(new Style(x => x.OfType<TextBox>()) { Setters = { new Setter(Layoutable.MinHeightProperty, 38d), new Setter(TextBox.VerticalContentAlignmentProperty, VerticalAlignment.Center) } });

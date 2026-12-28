@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>What the helper apps share without a window: the otters and app mechanics.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Otters\*.txt" LogicalName="otter.%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>
