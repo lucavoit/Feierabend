@@ -77,6 +77,33 @@ public sealed class LinuxTrayTests : IDisposable
         }, TestContext.Current.CancellationToken);
     }
 
+    [Fact]
+    public async Task Locking_the_screen_is_noticed()
+    {
+        Assert.SkipWhen(_daemon is null, "needs dbus-daemon");
+        var news = System.Threading.Channels.Channel.CreateUnbounded<bool>();
+        using var screen = new ScreenLock(locked => news.Writer.TryWrite(locked), Connect);
+        await screen.Start();
+        using var desktop = (await Connect())!;
+        foreach (var name in ScreenLock.Names)
+        {
+            await desktop.RequestNameAsync(name);
+            foreach (var locked in new[] { true, false })
+            {
+                Assert.True(desktop.TrySendMessage(Changed(name, locked)));
+                Assert.Equal(locked, await news.Reader.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+            }
+        }
+
+        MessageBuffer Changed(string on, bool locked)
+        {
+            using var writer = desktop.GetMessageWriter();
+            writer.WriteSignalHeader(null, "/" + on.Replace('.', '/'), on, "ActiveChanged", "b");
+            writer.WriteBool(locked);
+            return writer.CreateMessage();
+        }
+    }
+
     private delegate void WriteBody(ref MessageWriter writer);
 
     private static MessageBuffer Call(DBusConnection bus, string to, string path, string on, string member, string signature, WriteBody body)

@@ -31,6 +31,7 @@ internal sealed class MainWindow : Window
     private readonly Exporter _exporter;
     private readonly ApiServer _api;
     private readonly DeckLink _deck;
+    private readonly Presence _presence;
     private readonly StackPanel _nav = new() { Spacing = 4, Margin = new(10, 12) };
     private readonly ContentControl _vital = new() { Margin = new(10, 12, 10, 0), HorizontalContentAlignment = HorizontalAlignment.Stretch };
     private readonly ScrollViewer _scroll;
@@ -54,9 +55,9 @@ internal sealed class MainWindow : Window
     private bool _exportDue;
     private DateOnly _shown, _month;
 
-    public MainWindow(Tracker tracker, Exporter exporter, ApiServer api, DeckLink deck)
+    public MainWindow(Tracker tracker, Exporter exporter, ApiServer api, DeckLink deck, Presence presence)
     {
-        (_tracker, _exporter, _api, _deck) = (tracker, exporter, api, deck);
+        (_tracker, _exporter, _api, _deck, _presence) = (tracker, exporter, api, deck, presence);
         _heli = new(tracker, deck);
         Title = "Feierabend";
         (Width, Height, MinWidth, MinHeight) = (1160, 860, 860, 520);
@@ -210,7 +211,7 @@ internal sealed class MainWindow : Window
             "WhatIf" => WhatIf(),
             "Projects" => new ProjectsView(_tracker),
             "Export" => new ExportView(_tracker, _exporter, _api, _export, Build, ShowWeekOf),
-            _ => new SettingsView(_tracker, _deck, SetUp, _section, s => { _section = s; _scroll.Offset = default; Build(); }),
+            _ => new SettingsView(_tracker, _deck, _presence, SetUp, _section, s => { _section = s; _scroll.Offset = default; Build(); }),
         };
         if (focused is not null)
             this.Restore(focused);
@@ -346,6 +347,10 @@ internal sealed class MainWindow : Window
         var notes = Look.Stack(8);
         if (_tracker.Forgotten is { } day)
             notes.Children.Add(ForgottenNote(day));
+        var open = _presence.Open.Where(_presence.Applies).ToList();
+        notes.Children.AddRange(open.Select(q => Note(
+            Look.Label(T($"What was {Clock(q.From)} to {Clock(q.To)}? You were away.", $"Was war von {Clock(q.From)} bis {Clock(q.To)}? Du warst weg.")),
+            Look.Button($"AnswerAway_{q.From}", T("Answer", "Beantworten"), () => _presence.Ask(q)))));
         if (_tracker.Status == Status.Done && _tracker.RemindOfBreak && _tracker.LacksBreak(today))
             notes.Children.Add(BreakNote(today));
 
@@ -354,6 +359,7 @@ internal sealed class MainWindow : Window
         if (_tracker.ActiveProjects.All(p => p.Id == Project.General))
             list.Children.Add(Look.Button("FirstProject", T("Add your first project", "Leg dein erstes Projekt an"), () => Go("Projects")));
         var calendar = CalendarFor([today]);
+        calendar.View.Away = [.. open.Select(q => (q.From, q.To))];
         Grid.SetColumn(calendar, 1);
         var columns = new Grid { ColumnDefinitions = new("*,*"), ColumnSpacing = 28, Children = { list, calendar } };
         var page = Page(top, notes, columns);
@@ -500,7 +506,7 @@ internal sealed class MainWindow : Window
 
     private Border ForgottenNote(DateOnly date)
     {
-        var time = new TextBox { Name = "ForgottenTime", Width = 84, PlaceholderText = "17:00", MaxLength = 5 }.Say(T("Time you left", "Wann du gegangen bist"));
+        var time = new TextBox { Name = "ForgottenTime", Text = _presence.LastSeen(date) is { } seen ? Clock(seen) : "", Width = 84, PlaceholderText = "17:00", MaxLength = 5 }.Say(T("Time you left", "Wann du gegangen bist"));
         var error = Look.Label("", 14, FontWeight.Medium, "Hot");
         void Save()
         {

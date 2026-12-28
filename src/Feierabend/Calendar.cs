@@ -101,6 +101,8 @@ internal sealed class Calendar : Panel
         private (int Day, int From)? _over;
 
         public Tracker Tracker { get; }
+        /// <summary>Times of today that nobody has said anything about yet.</summary>
+        public IReadOnlyList<(int From, int To)> Away { get; set; } = [];
         public IReadOnlyList<DateOnly> Dates => _dates;
         public bool Dragging => _drag is not null;
         public event Action<DateOnly, Segment, Rect>? Edit;
@@ -439,6 +441,15 @@ internal sealed class Calendar : Panel
                         DrawBlock(g, Box(i, s.From, s.To), s, C, _drag is null && Pointed(i, s), PlanFrom(date), Segments(i).Where(o => o.Project != Project.Break).Max(o => o.To) == s.To);
                     if (IsFocused && _chosen is { } c && c.Day == i && c.From == s.From)
                         g.DrawRectangle(null, new Pen(Look.Sun, 3), new RoundedRect(Box(i, s.From, s.To).Inflate(1), 7));
+                }
+
+                foreach (var (from, to) in today ? Away : [])
+                {
+                    var gap = Box(i, from, to);
+                    g.DrawRectangle(C("Bg"), new Pen(C("Hot"), 1.5, new DashStyle([3, 3], 0)), new RoundedRect(gap.Deflate(1), 6));
+                    var text = Write(T("Away", "Weg"), 13, C("Hot"), FontWeight.Normal, gap.Width - 12);
+                    if (gap.Height >= text.Height)
+                        g.DrawText(text, new(gap.X + 8, gap.Y + Math.Min(5, (gap.Height - text.Height) / 2)));
                 }
 
                 if (today)

@@ -63,7 +63,7 @@ internal sealed class LinuxTray(Action activate, Func<Task<DBusConnection?>>? co
         }
     }
 
-    private static async Task<DBusConnection?> Session()
+    internal static async Task<DBusConnection?> Session()
     {
         if (DBusAddress.Session is not { Length: > 0 } address)
             return null;
