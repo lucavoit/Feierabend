@@ -124,7 +124,7 @@ public sealed class GermanTests
                 foreach (var name in names)
                     text = text?.Replace(name, "");
                 if (text?.Trim(' ', ',', '½', '.', '(', ')') is { } word && word.Count(char.IsLetter) > 1 && !System.Text.RegularExpressions.Regex.IsMatch(word, @"^[\d\s:+−-]*(h|min|s)?[\d\s]*(min)?$"))
-                    if (!word.StartsWith("Feierabend 0")) // the version
+                    if (!word.StartsWith("Feierabend 0") && !(Path.IsPathFullyQualified(word) && word.EndsWith("Feierabend"))) // the version, and the folder for exports
                         found.Add(word);
             }
         }
