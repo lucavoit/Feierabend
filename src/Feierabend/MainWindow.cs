@@ -18,12 +18,11 @@ namespace Feierabend;
 
 internal sealed class MainWindow : Window
 {
-    private static readonly string[] Pages = ["Today", "Week", "Balance", "WhatIf", "Projects", "Export", "Settings"];
+    private static readonly string[] Pages = ["Today", "Calendar", "WhatIf", "Projects", "Export", "Settings"];
     private static readonly Dictionary<string, string> Icons = new()
     {
         ["Today"] = "M3,17h18M6,17a6,6 0 0 1 12,0M12,5v3M4.5,9l2,2M19.5,9l-2,2",
-        ["Week"] = "M4,5h16v15H4ZM4,10h16M10,10v10M15,10v10",
-        ["Balance"] = "M3,19L9,9l4,5 3,-4 5,9Z",
+        ["Calendar"] = "M4,5h16v15H4ZM4,10h16M10,10v10M15,10v10",
         ["WhatIf"] = "M4,20l4,-1L19,8l-3,-3L5,16ZM14,7l3,3",
         ["Projects"] = "M4,4h7v7H4ZM13,4h7v7h-7ZM4,13h7v7H4ZM13,13h7v7h-7Z",
         ["Export"] = "M12,15V4M8,8l4,-4 4,4M4,14v6h16v-6",
@@ -194,6 +193,9 @@ internal sealed class MainWindow : Window
 
     internal bool IsOn(string page) => _current == page;
 
+    /// <summary>Week, month and year are views of the page Calendar.</summary>
+    private static string PageOf(string view) => view is "Week" or "Month" or "Year" ? "Calendar" : view;
+
     private void Toast(string text, Tracker? undo)
     {
         _toast.Children.Clear();
@@ -209,8 +211,13 @@ internal sealed class MainWindow : Window
         _toastTimer.Start();
     }
 
+    /// <summary>Opens a page, or a view of the calendar. "Calendar" is the view that was open last.</summary>
     internal void Go(string page)
     {
+        if (page == "Calendar")
+            page = _tracker.CalendarView;
+        if (PageOf(page) == "Calendar")
+            _tracker.ShowsCalendar(page);
         if (page != _current)
             BalanceView.Reset();
         _export.Close(); // a click on Export leads back to its days
@@ -228,16 +235,16 @@ internal sealed class MainWindow : Window
         _exportDue = _exporter.AnyDue;
         _nav.Children.Clear();
         foreach (var p in Pages)
-            _nav.Children.Add(NavButton(p, p == _current));
+            _nav.Children.Add(NavButton(p, p == PageOf(_current)));
     }
 
     /// <summary>Once a minute. Pages with fields to type in don't show the time, so they are left alone.</summary>
     public void Tick()
     {
         _vital.Content = Vital();
-        if (BlockEditor.Current is not null || BalanceView.Current is not null || BalanceView.Busy || _calendar?.View.Dragging == true || FocusManager?.GetFocusedElement() is TextBox)
+        if (BlockEditor.Current is not null || BalanceView.Current is not null || BalanceView.Busy || YearView.Dragging || _calendar?.View.Dragging == true || FocusManager?.GetFocusedElement() is TextBox)
             return; // not while something is being entered
-        if (_current is "Today" or "Balance" or "WhatIf" || _shown != _tracker.Today)
+        if (_current is "Today" or "WhatIf" || _current == "Month" || _shown != _tracker.Today)
             Build();
         else
             _calendar?.Refresh();
@@ -254,7 +261,8 @@ internal sealed class MainWindow : Window
         {
             "Today" => Today(),
             "Week" => Week(),
-            "Balance" => new BalanceView(_tracker, _month, m => { _month = m; Build(); }, ShowWeekOf),
+            "Month" => new BalanceView(_tracker, _month, m => { _month = m; Build(); }, ShowWeekOf, Views()),
+            "Year" => new YearView(_tracker, _month.Year, y => { _month = MonthIn(y); Build(); }, m => ShowMonth("Month", m), Views()),
             "WhatIf" => WhatIf(),
             "Projects" => new ProjectsView(_tracker),
             "Export" => new ExportView(_tracker, _exporter, _api, _export, Build, ShowWeekOf, text => HeliSays(HeliPlace.Paper, text)),
@@ -268,8 +276,7 @@ internal sealed class MainWindow : Window
     private static string PageName(string page) => page switch
     {
         "Today" => T("Today", "Heute"),
-        "Week" => T("Week", "Woche"),
-        "Balance" => T("Balance", "Saldo"),
+        "Calendar" => T("Calendar", "Kalender"),
         "WhatIf" => T("What if", "Was wäre wenn"),
         "Projects" => T("Projects", "Projekte"),
         "Export" => T("Export", "Export"),
@@ -315,7 +322,7 @@ internal sealed class MainWindow : Window
         var vacation = Small(T("Vacation left", "Offener Urlaub"));
         vacation.Margin = new(0, 14, 0, 0);
         texts.Children.AddRange([vacation, Large("VitalVacation", Words.Days(v.Available)), Small(T($"{Words.Number(v.Planned)} planned", $"{Words.Number(v.Planned)} geplant"))]);
-        var button = Look.Button("Vital", texts, () => Go("Balance"));
+        var button = Look.Button("Vital", texts, () => Go("Month"));
         (button.HorizontalAlignment, button.HorizontalContentAlignment, button.Padding, button.CornerRadius) = (HorizontalAlignment.Stretch, HorizontalAlignment.Stretch, new(14, 12), new(14));
         Look.Fill(button, Brushes.Transparent, Look.White);
         button.Resources["ButtonBackgroundPointerOver"] = Look.Paint("#1CFFFFFF");
@@ -325,8 +332,32 @@ internal sealed class MainWindow : Window
     private void ShowWeekOf(DateOnly date)
     {
         Go("Week");
-        _week = (MondayOf(date).DayNumber - MondayOf(_tracker.Today).DayNumber) / 7;
+        _week = Math.Min(0, (MondayOf(date).DayNumber - MondayOf(_tracker.Today).DayNumber) / 7);
         Build();
+    }
+
+    private void ShowMonth(string view, DateOnly month)
+    {
+        Go(view);
+        _month = month;
+        Build();
+    }
+
+    private DateOnly MonthIn(int year) => new(year, year == _tracker.Today.Year ? _tracker.Today.Month : 1, 1);
+
+    /// <summary>The switch between week, month and year. It stays around the same time: from a week to its month, and from a month to its first week.</summary>
+    private Border Views()
+    {
+        var (today, month) = (_tracker.Today, _month);
+        var thisWeek = MondayOf(today).AddDays(_week * 7);
+        if (_current == "Week")
+            month = _week == 0 ? new(today.Year, today.Month, 1) : new(thisWeek.Year, thisWeek.Month, 1);
+        var choice = Look.Choice(
+            ("ShowWeek", T("Week", "Woche"), _current == "Week", () => { if (_current != "Week") ShowWeekOf(month.Year == today.Year && month.Month == today.Month ? today : month); }),
+            ("ShowMonth", T("Month", "Monat"), _current == "Month", () => { if (_current != "Month") ShowMonth("Month", month); }),
+            ("ShowYear", T("Year", "Jahr"), _current == "Year", () => { if (_current != "Year") ShowMonth("Year", month); }));
+        choice.Name = "Views";
+        return choice;
     }
 
     private static DateOnly MondayOf(DateOnly date) => date.AddDays(-(((int)date.DayOfWeek + 6) % 7));
@@ -479,9 +510,8 @@ internal sealed class MainWindow : Window
             bar.Children.Add(Look.Button("ThisWeek", T("This week", "Diese Woche"), () => Turn(0)));
         Button add = null!;
         add = Look.Button("AddTime", T("Add time", "Zeit eintragen"), () => BlockEditor.OpenNew(_tracker, add, dates));
-        Grid.SetColumn(add, 1);
         var worked = dates.Sum(_tracker.Worked);
-        var top = Look.Stack(10, new Grid { ColumnDefinitions = new("*,Auto"), Children = { bar, add } });
+        var top = Look.Stack(10, Look.Header(bar, add, Views()));
         var goal = dates.Sum(_tracker.OwnOn);
         var answer = Look.Label(worked == 0 ? T("No work here yet", "Hier gibt es noch keine Arbeit") : T($"{Long(worked)} worked, ", $"{Long(worked)} gearbeitet, ") + (worked < goal ? _week == 0 ? T($"{Long(goal - worked)} to go", $"noch {Long(goal - worked)}") : T($"{Long(goal - worked)} under your goal", $"{Long(goal - worked)} unter deinem Ziel") : worked == goal ? T("goal reached", "Ziel erreicht") : T($"{Long(worked - goal)} over your goal", $"{Long(worked - goal)} über deinem Ziel")));
         answer.Name = "WeekAnswer";
@@ -549,7 +579,7 @@ internal sealed class MainWindow : Window
         Grid.SetRow(body, 2);
         body.Margin = new(0, 18, 0, 0);
         body.MinHeight = 440;
-        return new() { RowDefinitions = new("Auto,Auto,*"), Margin = new(28, 22, 28, 18), Children = { top, notes, body } };
+        return new() { RowDefinitions = new("Auto,Auto,*"), Margin = new(28, 20, 28, 18), Children = { top, notes, body } };
     }
 
     private static Border Note(params Control[] parts) => new Border { Padding = new(14, 8), CornerRadius = new(10), Child = Look.Side(parts) }.Paint(Border.BackgroundProperty, "Soft");

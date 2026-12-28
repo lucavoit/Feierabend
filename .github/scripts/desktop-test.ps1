@@ -131,8 +131,16 @@ foreach ($mode in 'light', 'dark') {
     $env:FEIERABEND_NOW = if ($mode -eq 'light') { '2027-01-14T14:20:12' } else { '2027-01-14T14:52:30' }
     $app = Start-App
     $w = Until 'the window' { Window 'Feierabend' } 40
-    foreach ($page in 'Today', 'Week', 'Balance', 'WhatIf', 'Projects', 'Export', 'Settings') {
+    foreach ($page in 'Today', 'WhatIf', 'Projects', 'Export', 'Calendar', 'Settings') {
         Press $w "Nav$page"
+        if ($page -eq 'Calendar') {
+            foreach ($view in 'Month', 'Year', 'Week') { # it stays at the week for the test with the mouse
+                Press $w "Show$view"
+                Mouse 2 2
+                Picture $w "$($view.ToLower())-$mode"
+            }
+            continue
+        }
         Mouse 2 2
         Picture $w "$($page.ToLower())-$mode"
     }
@@ -186,7 +194,7 @@ foreach ($mode in 'light', 'dark') {
         # Draw an entry on Monday from 17:00 to 18:30 with the real mouse. The calendar shows 6:00 to 21:00.
         Check 'the interface answers' ((Api '/projects').Count -eq 4)
         $before = (Day '2027-01-11').duration
-        Press $w 'NavWeek'
+        Press $w 'NavCalendar'
         [void][Native]::SetForegroundWindow([IntPtr]$w.Current.NativeWindowHandle)
         $c = (Part $w 'Calendar').Current.BoundingRectangle
         $hour = ($c.Height - 60) / 15

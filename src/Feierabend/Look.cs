@@ -37,6 +37,7 @@ internal static class Look
         ["Nav"] = ("#0F4152", "#0B2C39"),
         ["NavOn"] = ("#1C1210", "#1C1210"),
         ["NavInk"] = ("#E4F0F3", "#E4F0F3"),
+        ["HolidayDot"] = ("#F59E0B", "#F0AE3A"),
         ["OwnMark"] = ("#F59E0B", "#F5B13D"),
         ["Contract"] = ("#0F4152", "#8FC4D6"),
         ["Plus"] = ("#7FE0B0", "#7FE0B0"), // Good and Hot on the dark side and on pictures
@@ -144,6 +145,47 @@ internal static class Look
         var button = Button(name, text, click);
         (button.BorderThickness, button.Background, button.FontSize, button.Width, button.Padding) = (new(0), Brushes.Transparent, 20, 38, new(0, 0, 0, 3));
         return button;
+    }
+
+    /// <summary>A few choices next to each other, one of them chosen.</summary>
+    public static Border Choice(params (string Name, string Text, bool On, Action Click)[] choices)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
+        foreach (var (name, text, on, click) in choices)
+        {
+            var button = Button(name, text, click).Say(on ? text + Texts.T(", chosen", ", gewählt") : text);
+            (button.MinHeight, button.Padding, button.CornerRadius, button.BorderThickness) = (32, new(11, 3), new(8), new(0));
+            if (on)
+                button.Paint(Avalonia.Controls.Button.BackgroundProperty, "Bg");
+            else
+                button.Background = Brushes.Transparent;
+            row.Children.Add(button);
+        }
+        return new Border { Padding = new(3), CornerRadius = new(11), Child = row, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center }.Paint(Border.BackgroundProperty, "Side");
+    }
+
+    /// <summary>The first line of the calendar page. In a small window, the action wraps with the bar and the views keep their place.</summary>
+    public static Grid Header(Panel bar, Control action, Control views)
+    {
+        Grid.SetColumn(action, 1);
+        Grid.SetColumn(views, 2);
+        (action.VerticalAlignment, views.VerticalAlignment) = (VerticalAlignment.Top, VerticalAlignment.Top);
+        var header = new Grid { ColumnDefinitions = new("*,Auto,Auto"), ColumnSpacing = 8, Children = { bar, action, views } };
+        header.SizeChanged += (_, e) =>
+        {
+            var width = 16.0;
+            foreach (var part in bar.Children.Append(action).Append(views).Distinct())
+            {
+                part.Measure(Size.Infinity);
+                width += part.DesiredSize.Width + 8;
+            }
+            Panel now = action.Parent == bar ? bar : header, then = width <= e.NewSize.Width ? header : bar;
+            if (now == then)
+                return;
+            now.Children.Remove(action);
+            then.Children.Add(action);
+        };
+        return header;
     }
 
     /// <summary>A button that is only its text until the mouse is over it.</summary>

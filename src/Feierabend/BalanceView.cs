@@ -12,7 +12,7 @@ using static Feierabend.Core.Texts;
 
 namespace Feierabend;
 
-/// <summary>The balance now, a month as a calendar, days off and corrections.</summary>
+/// <summary>The month of the calendar page, with the balance now, days off and corrections.</summary>
 internal sealed class BalanceView : UserControl
 {
     private static string[] Kinds => [T("Vacation", "Urlaub"), T("Sick", "Krank"), T("Time off for overtime", "Zeitausgleich")];
@@ -48,7 +48,7 @@ internal sealed class BalanceView : UserControl
     /// <summary>The popup that is open. The page isn't built anew while something is typed there.</summary>
     internal static Flyout? Current { get; private set; }
 
-    public BalanceView(Tracker tracker, DateOnly month, Action<DateOnly> show, Action<DateOnly> openWeek)
+    public BalanceView(Tracker tracker, DateOnly month, Action<DateOnly> show, Action<DateOnly> openWeek, Control views)
     {
         (_tracker, _show, _month, _openWeek) = (tracker, show, month, openWeek);
         var (first, last) = (month, month.AddMonths(1).AddDays(-1));
@@ -60,20 +60,16 @@ internal sealed class BalanceView : UserControl
         headline.Name = "BalanceNow";
         var hero = Look.Stack(4, Look.Label(T("Balance now", "Saldo jetzt"), color: "White"), headline, Look.Label(T($"You are {Words.Ahead(tracker.Balance)}.", $"Du bist {Words.Ahead(tracker.Balance)}."), 16, color: "White"));
         hero.Children.Add(Look.Label(start.Date > today ? T($"Counting starts on {Date(start.Date)}", $"Gezählt wird ab {Date(start.Date)}") : T($"Counted since {Date(start.Date)}", $"Gezählt seit {Date(start.Date)}"), 14, color: "White"));
-        (hero.Margin, hero.Width, hero.HorizontalAlignment) = (new(28, 24), 330, HorizontalAlignment.Left);
+        (hero.Margin, hero.Width, hero.HorizontalAlignment) = (new(22, 18), 330, HorizontalAlignment.Left);
 
         var title = Look.Heading(month.In("MMMM yyyy"), 24);
         title.VerticalAlignment = VerticalAlignment.Center;
         var nav = Look.Side(title, Look.Arrow("PreviousMonth", "‹", () => show(month.AddMonths(-1))).Say(T("Previous month", "Voriger Monat")), Look.Arrow("NextMonth", "›", () => show(month.AddMonths(1))).Say(T("Next month", "Nächster Monat")));
         if (month != new DateOnly(today.Year, today.Month, 1))
             nav.Children.Add(Look.Button("ThisMonth", T("This month", "Dieser Monat"), () => show(new(today.Year, today.Month, 1))));
-        Button absence = null!, correct = null!;
+        Button absence = null!;
         absence = Look.Button("AddAbsence", T("Add days off", "Freie Tage eintragen"), () => AddAbsence(tracker, absence, today < first || today > last ? first : today));
-        correct = Look.Button("Correct", T("Correct balance", "Saldo korrigieren"), () => AddCorrection(correct));
-        var actions = Look.Side(absence, correct);
-        actions.HorizontalAlignment = HorizontalAlignment.Right;
-        Grid.SetColumn(actions, 1);
-        var top = new Grid { ColumnDefinitions = new("Auto,*"), Children = { nav, actions } };
+        var top = Look.Header(nav, absence, views);
 
         var weekdays = new UniformGrid { Columns = 7, ColumnSpacing = 5 };
         foreach (var name in Enumerable.Range(0, 7).Select(ShortDay))
@@ -104,9 +100,10 @@ internal sealed class BalanceView : UserControl
         FillAside();
         Grid.SetColumn(_aside, 1);
         var columns = new Grid { ColumnDefinitions = new("*,215"), ColumnSpacing = 24, Children = { Look.Stack(5, weekdays, _calendar, Look.Label(T("Click a day or drag across several to take them off. Ctrl adds more.", "Klick einen Tag an oder zieh über mehrere, um sie freizunehmen. Mit Strg kommen weitere dazu."), 14, color: "Dim")), _aside } };
-        var page = Look.Stack(12, top, columns);
+        var balance = new Border { CornerRadius = new(14), ClipToBounds = true, MinHeight = 170, Child = new Panel { Children = { new Hill(days), hero } } };
+        var page = Look.Stack(16, top, balance, columns);
         page.Margin = new(28, 20, 28, 24);
-        Content = Look.Stack(0, new Panel { MinHeight = 190, Children = { new Hill(days), hero } }, page);
+        Content = page;
     }
 
     /// <summary>The numbers next to the calendar, and what to do with the picked days.</summary>
@@ -129,9 +126,14 @@ internal sealed class BalanceView : UserControl
             aside.Children.Add(PickPanel(preview, absenceNow));
         aside.Children.Add(VacationBox(year, preview));
         var corrections = tracker.Corrections.Where(c => c.Date >= start.Date).Reverse().Take(8).ToList();
+        Button correct = null!;
+        correct = Look.Button("Correct", T("Correct balance", "Saldo korrigieren"), () => AddCorrection(correct));
+        correct.HorizontalAlignment = HorizontalAlignment.Stretch;
         if (corrections.Count > 0)
             aside.Children.Add(Look.Stack(2, [Look.Label(T("Corrections", "Korrekturen"), 14, color: "Dim"), .. corrections.Select(c =>
                 (Control)Look.Line(Look.Label(T($"{Signed(c.Minutes)} on {Date(c.Date)}{(c.Note.Length > 0 ? ", " + c.Note : "")}", $"{Signed(c.Minutes)} am {Date(c.Date)}{(c.Note.Length > 0 ? ", " + c.Note : "")}"), 14), Remove(c)))]));
+        if (!Picking)
+            aside.Children.Add(correct);
     }
 
     private static string Date(DateOnly d) => d.In("d MMM yyyy");

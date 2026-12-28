@@ -163,7 +163,7 @@ public sealed class GermanTests
         Press("CancelProject");
         Press("NewProject");
         Read(w, "project-new");
-        Page("Balance");
+        Page("Month");
         Press("Day_18");
         Press("Day_19");
         Read(w, "balance-picked");
@@ -176,6 +176,28 @@ public sealed class GermanTests
         Press("Correct");
         Read(((Control)BalanceView.Current!.Content!), "");
         BalanceView.Current!.Hide();
+        Press("ShowYear");
+        Read(w, "year");
+        Press("BreaksLong");
+        Read(w, "year-weeks");
+        Press("BreaksShort");
+        Press("PreviousYear");
+        Read(w, "year-before");
+        Press("ThisYear");
+        Press("ShowMonth");
+        w.Width = w.MinWidth;
+        foreach (var (view, back) in new[] { ("Week", "PreviousWeek"), ("Month", "PreviousMonth"), ("Year", "PreviousYear") })
+        {
+            Page(view);
+            Press(back);
+            if (view == "Week")
+                Press(back); // 28 December to 3 January, the longest title
+            else if (view == "Month")
+                for (var i = 0; i < 2; i++)
+                    Press(back); // Oktober
+            Read(w, "small-" + view.ToLowerInvariant());
+        }
+        w.Width = 1160;
         w.Go("Settings");
         foreach (var section in new[] { "Hours", "DaysOff", "Reminders", "Display", "App" })
         {

@@ -25,9 +25,15 @@ internal static class DayStyle
         : t.Goals.HolidayOn(date) is not null && !t.Goals.IsHalfHoliday(date) ? ("Holiday", HolidayIcon) : null;
 
     /// <summary>The icon in the colour of its kind, which follows light and dark mode.</summary>
-    public static Control Mark(string icon, string color, double size = 16) => new Viewbox
+    public static Control Mark(string icon, string color, double size = 16) => Mark(icon, size, p => p.Paint(Avalonia.Controls.Shapes.Shape.StrokeProperty, color));
+
+    /// <summary>In a colour that is the same in light and dark.</summary>
+    public static Control Mark(string icon, IBrush brush, double size) => Mark(icon, size, p => p.Stroke = brush);
+
+    private static Viewbox Mark(string icon, double size, Action<Avalonia.Controls.Shapes.Path> paint)
     {
-        Width = size, Height = size,
-        Child = new Canvas { Width = 24, Height = 24, Children = { new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse(icon), StrokeThickness = 2.2, StrokeJoin = PenLineJoin.Round, StrokeLineCap = PenLineCap.Round }.Paint(Avalonia.Controls.Shapes.Shape.StrokeProperty, color) } },
-    };
+        var path = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse(icon), StrokeThickness = 2.2, StrokeJoin = PenLineJoin.Round, StrokeLineCap = PenLineCap.Round };
+        paint(path);
+        return new() { Width = size, Height = size, Child = new Canvas { Width = 24, Height = 24, Children = { path } } };
+    }
 }

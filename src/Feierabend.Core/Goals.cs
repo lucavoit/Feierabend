@@ -68,6 +68,9 @@ public sealed record Goals(IReadOnlyList<int> Contract, IReadOnlyList<int?> Own)
 
     public Holiday? HolidayOn(DateOnly date) => Holidays.All.FirstOrDefault(h => Free.Contains(h.Id) && h.In(date.Year) == date);
 
+    /// <summary>The standard hours of today's contract on that weekday, whatever the date.</summary>
+    internal int ContractFor(DateOnly date) => Contract[Index(date)];
+
     /// <summary>Usually a workday, holidays not considered.</summary>
     public bool IsWeekday(DateOnly date) => On(date).Week[Index(date)] > 0;
 
