@@ -62,7 +62,7 @@ internal sealed class App : Application
 
         _clock = Item("", () => { if (_tracker.Status is Status.NotIn or Status.Done) _tracker.ClockIn(); else _tracker.ClockOut(); });
         _break = Item("", () => { if (_tracker.Status == Status.OnBreak) _tracker.EndBreak(); else _tracker.StartBreak(); });
-        _tray = new() { Menu = [_open = Item("", ShowWindow), new NativeMenuItemSeparator(), _clock, _break, new NativeMenuItemSeparator(), _quit = Item("", () => desktop.Shutdown()), new NativeMenuItemSeparator(), new NativeMenuItem($"Feierabend {typeof(Program).Assembly.GetName().Version?.ToString(3)}") { IsEnabled = false }] };
+        _tray = new() { Menu = [_open = Item("", ShowWindow), new NativeMenuItemSeparator(), _clock, _break, new NativeMenuItemSeparator(), _quit = Item("", () => desktop.Shutdown()), new NativeMenuItemSeparator(), new NativeMenuItem($"Feierabend {Program.Version.ToString(3)}") { IsEnabled = false }] };
         _tray.Clicked += (_, _) => OpenMini();
         TrayIcon.SetIcons(this, [_tray]);
 
@@ -73,7 +73,7 @@ internal sealed class App : Application
         _tick.Tick += (_, _) => Tick();
         _tick.Start();
         Refresh();
-        _ = Program.ListenForSecondStart(ShowWindow);
+        _ = Program.ListenForSecondStart(ShowWindow, () => desktop.Shutdown());
         desktop.Exit += (_, _) => { _deck.Dispose(); _api.Dispose(); _store.Dispose(); };
         if (desktop.Args?.Contains(Program.TrayOnly) != true)
             ShowWindow();
