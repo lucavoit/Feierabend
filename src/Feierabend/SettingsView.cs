@@ -226,18 +226,33 @@ internal sealed class SettingsView : UserControl
         var tracker = _tracker;
         var bar = Cards(2, tracker.TaskbarOn, new[] { (T("Time", "Zeit"), T("Smallest", "Am kleinsten")), (T("Project and time", "Projekt und Zeit"), ""), (T("With Feierabend", "Mit Feierabend"), ""), (T("With balance", "Mit Saldo"), T("Largest", "Am größten")) }.Select((c, i) =>
         {
-            var preview = TaskbarTimer.Parts(tracker, (TaskbarLayout)i, out _, out _);
+            Control preview = LinuxTray.ShowsText ? Look.Label(Words.Panel(tracker, (TaskbarLayout)i) is { Length: > 0 } text ? text : "–", 14, FontWeight.Bold) : TaskbarTimer.Parts(tracker, (TaskbarLayout)i, out _, out _);
             preview.HorizontalAlignment = HorizontalAlignment.Left;
             preview.Height = 40;
             return Choice("Taskbar_" + (TaskbarLayout)i, new Viewbox { Child = preview, StretchDirection = StretchDirection.DownOnly, Height = 40, HorizontalAlignment = HorizontalAlignment.Left }, c.Item1, c.Item2, () => tracker.SetTaskbar(true, (TaskbarLayout)i), (int)tracker.TaskbarLayout == i);
         }));
         var mini = Cards(3, tracker.MiniOn, new[] { (T("Small", "Klein"), T("Only what is running", "Nur was gerade läuft")), (T("Medium", "Mittel"), T("With your projects", "Mit deinen Projekten")), (T("Large", "Groß"), T("With balance and vacation", "Mit Saldo und Urlaub")) }.Select((c, i) =>
             Choice("Mini_" + (MiniLayout)i, MiniPreview(i), c.Item1, c.Item2, () => tracker.SetMini(true, (MiniLayout)i), (int)tracker.MiniLayout == i)));
+        Control[] miniTimer =
+        [
+            Title(T("Mini timer", "Mini-Timer")),
+            Hint(TaskbarTimer.Available
+                ? T("Opens when you click the time in the taskbar or the tray icon. Switched off, a click opens this window.", "Öffnet sich, wenn du auf die Zeit in der Taskleiste oder das Symbol daneben klickst. Ausgeschaltet öffnet ein Klick dieses Fenster.")
+                : T("Opens when you click the tray icon. In GNOME, double-click or middle-click it. It is in the icon's menu, too.", "Öffnet sich, wenn du auf das Symbol neben der Uhr klickst. In GNOME mit einem Doppelklick oder der mittleren Maustaste. Er steht auch im Menü des Symbols.")),
+            Check("MiniOn", T("Use the mini timer", "Mini-Timer verwenden"), tracker.MiniOn, on => tracker.SetMini(on, tracker.MiniLayout)), mini,
+        ];
+        if (LinuxTray.ShowsText)
+            return (T($"Time in the top bar {(tracker.TaskbarOn ? "on" : "off")}, mini timer {(tracker.MiniOn ? "on" : "off")}", $"Zeit in der oberen Leiste {(tracker.TaskbarOn ? "ein" : "aus")}, Mini-Timer {(tracker.MiniOn ? "ein" : "aus")}"),
+            [
+                Title(T("Time in the top bar", "Zeit in der oberen Leiste")), Check("TaskbarOn", T("Show the running time next to the tray icon", "Laufende Zeit neben dem Symbol zeigen"), tracker.TaskbarOn, on => tracker.SetTaskbar(on, tracker.TaskbarLayout)), bar,
+                .. miniTimer,
+            ]);
+        if (!TaskbarTimer.Available)
+            return (T($"Mini timer {(tracker.MiniOn ? "on" : "off")}", $"Mini-Timer {(tracker.MiniOn ? "ein" : "aus")}"), miniTimer);
         return (T($"Taskbar timer {(tracker.TaskbarOn ? "on" : "off")}, mini timer {(tracker.MiniOn ? "on" : "off")}", $"Timer in der Taskleiste {(tracker.TaskbarOn ? "ein" : "aus")}, Mini-Timer {(tracker.MiniOn ? "ein" : "aus")}"),
         [
             Title(T("Timer in the taskbar", "Timer in der Taskleiste")), Check("TaskbarOn", T("Show the running time in the taskbar", "Laufende Zeit in der Taskleiste zeigen"), tracker.TaskbarOn, on => tracker.SetTaskbar(on, tracker.TaskbarLayout)), bar,
-            Title(T("Mini timer", "Mini-Timer")), Hint(T("Opens when you click the time in the taskbar or the tray icon. Switched off, a click opens this window.", "Öffnet sich, wenn du auf die Zeit in der Taskleiste oder das Symbol daneben klickst. Ausgeschaltet öffnet ein Klick dieses Fenster.")),
-            Check("MiniOn", T("Use the mini timer", "Mini-Timer verwenden"), tracker.MiniOn, on => tracker.SetMini(on, tracker.MiniLayout)), mini,
+            .. miniTimer,
         ]);
     }
 

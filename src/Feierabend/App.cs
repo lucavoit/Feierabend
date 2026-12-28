@@ -25,9 +25,12 @@ internal sealed class App : Application
     private Rewards _rewards = null!;
     private RewardPopup? _reward;
     private MainWindow? _window;
-    private TrayIcon _tray = null!;
+    private TrayIcon? _tray; // Windows
+    private LinuxTray? _linuxTray;
+    private NativeMenu _menu = null!;
+    private readonly Dictionary<NativeMenuItemBase, Action> _clicks = [];
     private WindowIcon _iconOn = null!, _iconOff = null!;
-    private NativeMenuItem _clock = null!, _break = null!, _open = null!, _quit = null!;
+    private NativeMenuItem _clock = null!, _break = null!, _open = null!, _quit = null!, _showMini = null!;
     private int _minute = -1;
     private DateOnly _reminded, _backedUp;
 
@@ -62,9 +65,15 @@ internal sealed class App : Application
 
         _clock = Item("", () => { if (_tracker.Status is Status.NotIn or Status.Done) _tracker.ClockIn(); else _tracker.ClockOut(); });
         _break = Item("", () => { if (_tracker.Status == Status.OnBreak) _tracker.EndBreak(); else _tracker.StartBreak(); });
-        _tray = new() { Menu = [_open = Item("", ShowWindow), new NativeMenuItemSeparator(), _clock, _break, new NativeMenuItemSeparator(), _quit = Item("", () => desktop.Shutdown()), new NativeMenuItemSeparator(), new NativeMenuItem($"Feierabend {Program.Version.ToString(3)}") { IsEnabled = false }] };
-        _tray.Clicked += (_, _) => OpenMini();
-        TrayIcon.SetIcons(this, [_tray]);
+        _menu = [_open = Item("", ShowWindow), _showMini = Item("", _mini.ShowTimer), new NativeMenuItemSeparator(), _clock, _break, new NativeMenuItemSeparator(), _quit = Item("", () => desktop.Shutdown()), new NativeMenuItemSeparator(), new NativeMenuItem($"Feierabend {Program.Version.ToString(3)}") { IsEnabled = false }];
+        if (OperatingSystem.IsLinux())
+            _linuxTray = new(OpenMini);
+        else
+        {
+            _tray = new() { Menu = _menu };
+            _tray.Clicked += (_, _) => OpenMini();
+            TrayIcon.SetIcons(this, [_tray]);
+        }
 
         _rewards = new(_tracker);
         _rewards.Earned += Celebrate;
@@ -73,8 +82,9 @@ internal sealed class App : Application
         _tick.Tick += (_, _) => Tick();
         _tick.Start();
         Refresh();
+        _ = _linuxTray?.Start();
         _ = Program.ListenForSecondStart(ShowWindow, () => desktop.Shutdown());
-        desktop.Exit += (_, _) => { _deck.Dispose(); _api.Dispose(); _store.Dispose(); };
+        desktop.Exit += (_, _) => { _linuxTray?.Dispose(); _deck.Dispose(); _api.Dispose(); _store.Dispose(); };
         if (desktop.Args?.Contains(Program.TrayOnly) != true)
             ShowWindow();
     }
@@ -102,9 +112,10 @@ internal sealed class App : Application
             DispatcherTimer.RunOnce(_deck.Refresh, Tracker.Celebration + TimeSpan.FromSeconds(.5));
     }
 
-    private static NativeMenuItem Item(string text, Action click)
+    private NativeMenuItem Item(string text, Action click)
     {
         var item = new NativeMenuItem(text);
+        _clicks[item] = click;
         item.Click += (_, _) => click();
         return item;
     }
@@ -128,6 +139,7 @@ internal sealed class App : Application
         if (_mini.IsVisible)
             _mini.Tick();
         _taskbar.Tick();
+        ShowLinuxTray(); // the minute of the running time is not the minute of the clock
         if (_minute == _tracker.Now)
             return;
         _window?.Tick();
@@ -147,18 +159,24 @@ internal sealed class App : Application
         }
     }
 
+    private void ShowLinuxTray() => _linuxTray?.Show(new(_tracker.Status is Status.Working or Status.OnBreak, Words.Tray(_tracker), LinuxTray.ShowsText && _tracker.TaskbarOn ? Words.Panel(_tracker) : "",
+        [.. _menu.Items.Where(i => i is not NativeMenuItem { IsVisible: false }).Select(i => i is NativeMenuItem m and not NativeMenuItemSeparator ? new TrayLine(m.Header, m.IsEnabled, _clicks.GetValueOrDefault(i)) : new())]));
+
     private void Refresh()
     {
         _minute = _tracker.Now;
         RequestedThemeVariant = _tracker.Preferences.Theme switch { Theme.Light => ThemeVariant.Light, Theme.Dark => ThemeVariant.Dark, _ => ThemeVariant.Default };
         var atWork = _tracker.Status is Status.Working or Status.OnBreak;
-        _tray.Icon = atWork ? _iconOn : _iconOff;
-        _tray.ToolTipText = Words.Tray(_tracker);
+        if (_tray is not null)
+            (_tray.Icon, _tray.ToolTipText) = (atWork ? _iconOn : _iconOff, Words.Tray(_tracker));
         _taskbar.Build();
         (_open.Header, _quit.Header) = (T("Open Feierabend", "Feierabend öffnen"), T("Quit", "Beenden"));
+        // Some Linux desktops, such as GNOME, open this menu on a click and the mini timer only on a double click.
+        (_showMini.Header, _showMini.IsVisible) = (T("Show mini timer", "Mini-Timer zeigen"), !TaskbarTimer.Available && _tracker.MiniOn);
         _clock.Header = atWork ? T("Clock out", "Ausstempeln") : T("Clock in", "Einstempeln");
         _break.Header = _tracker.Status == Status.OnBreak ? T("End break", "Pause beenden") : T("Take a break", "Pause machen");
         _break.IsEnabled = atWork;
+        ShowLinuxTray();
         if (_backedUp != _tracker.Today)
         {
             _backedUp = _tracker.Today;

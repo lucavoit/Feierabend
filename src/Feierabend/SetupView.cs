@@ -452,7 +452,9 @@ internal sealed class SetupView : UserControl
         }
         var autostart = new CheckBox { Name = "SetupAutostart", Content = T("Start when I sign in, so the timer is there every morning", "Beim Anmelden starten, damit der Timer jeden Morgen da ist"), IsChecked = _autostart, IsVisible = Autostart.Available };
         autostart.IsCheckedChanged += (_, _) => _autostart = autostart.IsChecked == true;
-        list.Children.Add(Look.Stack(4, autostart, Hint(T("While you work, your time runs in the taskbar next to the clock. Click it to switch projects or take a break.", "Während du arbeitest, läuft deine Zeit in der Taskleiste neben der Uhr. Klick darauf, um das Projekt zu wechseln oder Pause zu machen."))));
+        list.Children.Add(Look.Stack(4, autostart, Hint(TaskbarTimer.Available
+            ? T("While you work, your time runs in the taskbar next to the clock. Click it to switch projects or take a break.", "Während du arbeitest, läuft deine Zeit in der Taskleiste neben der Uhr. Klick darauf, um das Projekt zu wechseln oder Pause zu machen.")
+            : T("While you work, click the tray icon (in GNOME, double-click it) to see your time, switch projects or take a break.", "Klick während der Arbeit auf das Symbol neben der Uhr (in GNOME doppelt), um deine Zeit zu sehen, das Projekt zu wechseln oder Pause zu machen."))));
         list.Children[^1].Margin = new(0, 14, 0, 0);
 
         var open = Look.Button("SetupOpen", _tracker.Status == Status.NotIn ? T("Just open the app", "Nur die App öffnen") : T("Open the app", "App öffnen"), () => Finish(false), _tracker.Status != Status.NotIn);
