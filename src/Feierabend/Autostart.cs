@@ -34,7 +34,7 @@ internal static class Autostart
             {
                 if (value)
                     Write(EntryPath());
-                else
+                else if (File.Exists(EntryPath())) // File.Delete throws when even the folder is missing
                     File.Delete(EntryPath());
             }
         }
