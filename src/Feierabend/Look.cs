@@ -164,6 +164,30 @@ internal static class Look
         return new Border { Padding = new(3), CornerRadius = new(11), Child = row, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center }.Paint(Border.BackgroundProperty, "Side");
     }
 
+    /// <summary>The first line of the calendar page. In a small window, the action wraps with the bar and the views keep their place.</summary>
+    public static Grid Header(Panel bar, Control action, Control views)
+    {
+        Grid.SetColumn(action, 1);
+        Grid.SetColumn(views, 2);
+        (action.VerticalAlignment, views.VerticalAlignment) = (VerticalAlignment.Top, VerticalAlignment.Top);
+        var header = new Grid { ColumnDefinitions = new("*,Auto,Auto"), ColumnSpacing = 8, Children = { bar, action, views } };
+        header.SizeChanged += (_, e) =>
+        {
+            var width = 16.0;
+            foreach (var part in bar.Children.Append(action).Append(views).Distinct())
+            {
+                part.Measure(Size.Infinity);
+                width += part.DesiredSize.Width + 8;
+            }
+            Panel now = action.Parent == bar ? bar : header, then = width <= e.NewSize.Width ? header : bar;
+            if (now == then)
+                return;
+            now.Children.Remove(action);
+            then.Children.Add(action);
+        };
+        return header;
+    }
+
     /// <summary>A button that is only its text until the mouse is over it.</summary>
     public static Button Quiet(string name, string text, Action click, string color = "Clocked")
     {

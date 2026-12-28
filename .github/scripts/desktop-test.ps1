@@ -186,7 +186,7 @@ foreach ($mode in 'light', 'dark') {
         # Draw an entry on Monday from 17:00 to 18:30 with the real mouse. The calendar shows 6:00 to 21:00.
         Check 'the interface answers' ((Api '/projects').Count -eq 4)
         $before = (Day '2027-01-11').duration
-        Press $w 'NavWeek'
+        Press $w 'NavCalendar'
         [void][Native]::SetForegroundWindow([IntPtr]$w.Current.NativeWindowHandle)
         $c = (Part $w 'Calendar').Current.BoundingRectangle
         $hour = ($c.Height - 60) / 15

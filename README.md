@@ -91,7 +91,7 @@ you work. The numbers you start with are asked for at the first start and can be
 the day counting starts, your balance and the vacation days you had left. Your standard hours decide the balance, your own goals decide when it
 is time for Feierabend.
 
-The balance page shows each month as a calendar. Click a day to mark it as vacation, sick or time off,
+The calendar page has three views: *Week*, *Month* and *Year*. In the month, click a day to mark it as vacation, sick or time off,
 or add several days at once. When overtime is paid out, use *Correct balance*.
 
 Switch to *Year* to plan your vacation. Each day is a dot, and the list next to it has the breaks that a

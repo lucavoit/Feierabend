@@ -33,6 +33,7 @@ public sealed partial class Tracker
         RemindOfBreak = store.Setting("remind") != "0";
         RemindOfExport = store.Setting("remind-export") != "0";
         HalfDays = (store.Setting("half-days-off") ?? "").Split(' ').Where(k => Enum.TryParse<AbsenceKind>(k, out _) && !char.IsDigit(k[0])).Select(Enum.Parse<AbsenceKind>).ToHashSet();
+        CalendarView = store.Setting("calendar-view") is "Month" or "Year" ? store.Setting("calendar-view")! : "Week";
         HeliOn = store.Setting("heli") != "0";
         HeliMet = store.Setting("heli-met") == "1";
         TaskbarOn = store.Setting("taskbar-on") != "0";
@@ -168,6 +169,17 @@ public sealed partial class Tracker
     public static readonly TimeSpan Celebration = TimeSpan.FromSeconds(8);
 
     /// <summary>Clocked out a few seconds ago with the goal reached.</summary>
+    /// <summary>What the calendar page showed last: Week, Month or Year.</summary>
+    public string CalendarView { get; private set; }
+
+    public void ShowsCalendar(string view)
+    {
+        if (view == CalendarView)
+            return;
+        CalendarView = view;
+        _store.SaveSetting("calendar-view", view);
+    }
+
     public bool Celebrating => Preferences.Liveliness != Liveliness.Off && Status == Status.Done && Worked(Today) >= OwnOn(Today)
         && _left is { } left && Clock - left is var since && since >= TimeSpan.Zero && since < Celebration;
 

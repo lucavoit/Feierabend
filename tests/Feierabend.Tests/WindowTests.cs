@@ -532,7 +532,7 @@ public sealed class WindowTests
     {
         t.Tracker.SetStart(new(Monday, 390, 25));
         var w = Open(t, "Today");
-        foreach (var page in new[] { "Today", "Week", "Balance", "WhatIf", "Projects", "Export", "Settings" })
+        foreach (var page in new[] { "Today", "Week", "Month", "Year", "WhatIf", "Projects", "Export", "Settings" })
         {
             w.Go(page);
             Assert.Equal(("+5:37", "25 days"), (Find<TextBlock>(w, "VitalBalance").Text, Find<TextBlock>(w, "VitalVacation").Text));
@@ -563,7 +563,7 @@ public sealed class WindowTests
     public Task Days_off_and_corrections_are_added_on_the_balance_page() => On(t =>
     {
         t.Tracker.SetStart(new(new(2027, 1, 4), 390, 25));
-        var w = Open(t, "Balance");
+        var w = Open(t, "Month");
         Click(Find<Button>(w, "AddAbsence"));
         InBalancePopup<CalendarDatePicker>("AbsenceFrom").SelectedDate = new(2027, 1, 4);
         InBalancePopup<CalendarDatePicker>("AbsenceTo").SelectedDate = new(2027, 1, 8);
@@ -604,7 +604,7 @@ public sealed class WindowTests
     {
         t.Tracker.SetStart(new(new(2027, 1, 4), 390, 25));
         t.Tracker.SetGoals(t.Tracker.Goals.WithHoliday("christmas-eve", true, true));
-        var w = Open(t, "Balance");
+        var w = Open(t, "Month");
         string Available() => ((TextBlock)Find<StackPanel>(w, "Vacation_available").Children[0]).Text!;
         foreach (var day in new[] { 18, 19, 20, 21 })
             Click(Find<Button>(w, "Day_" + day));
@@ -630,7 +630,7 @@ public sealed class WindowTests
     public Task Days_are_picked_with_the_mouse_like_cells_in_Excel() => On(t =>
     {
         t.Tracker.SetStart(new(new(2027, 1, 4), 390, 25));
-        var w = Open(t, "Balance");
+        var w = Open(t, "Month");
         Point Day(int day) => Find<Button>(w, "Day_" + day) is var b ? b.TranslatePoint(new(b.Bounds.Width / 2, b.Bounds.Height / 2), w)!.Value : default;
         string Picked() => string.Join(' ', Enumerable.Range(1, 31).Where(d => Find<Button>(w, "Day_" + d).Tag is true));
         void Mouse(int from, int to, RawInputModifiers keys = RawInputModifiers.None)
@@ -683,11 +683,45 @@ public sealed class WindowTests
     });
 
     [Fact]
+    public Task Week_month_and_year_are_one_page() => On(t =>
+    {
+        var w = Open(t, "Calendar");
+        double Right() => Find<Border>(w, "Views") is var v ? v.TranslatePoint(new(v.Bounds.Width, 0), w)!.Value.X : 0;
+        double Top() => Find<Border>(w, "Views").TranslatePoint(default, w)!.Value.Y;
+        Assert.Equal(Monday, Find<Calendar.Face>(w, "Calendar").Dates[0]); // the week is what it starts with
+        var (x, y) = (Right(), Top());
+        foreach (var view in new[] { "Month", "Year", "Week" })
+        {
+            Click(Find<Button>(w, "Show" + view));
+            Assert.Equal((x, y), (Right(), Top())); // the switch doesn't move under the mouse
+        }
+        Click(Find<Button>(w, "PreviousWeek"));
+        Click(Find<Button>(w, "PreviousWeek")); // 28 December to 3 January
+        Click(Find<Button>(w, "ShowMonth"));
+        Assert.Contains(w.GetVisualDescendants().OfType<TextBlock>(), b => b.Text == "December 2026");
+        Click(Find<Button>(w, "ShowYear"));
+        Assert.Contains(w.GetVisualDescendants().OfType<TextBlock>(), b => b.Text == "2026");
+        Click(Find<Button>(w, "ShowWeek"));
+        Assert.Equal(new DateOnly(2026, 11, 30), Find<Calendar.Face>(w, "Calendar").Dates[0]);
+        w.Go("Year");
+        Click(Find<Button>(w, "NextYear"));
+        Click(Find<Button>(w, "ShowWeek")); // the week has nothing to show in the future
+        Assert.Equal(Monday, Find<Calendar.Face>(w, "Calendar").Dates[0]);
+        w.Go("Month");
+        w.Go("Today");
+        Click(Find<Button>(w, "NavCalendar"));
+        Assert.True(w.IsOn("Month")); // it opens as it was left
+        w.Close();
+        t.Restart();
+        Assert.Equal("Month", t.Tracker.CalendarView);
+    });
+
+    [Fact]
     public Task Breaks_are_planned_in_the_year() => On(t =>
     {
         t.Tracker.SetStart(new(new(2027, 1, 4), 390, 25));
         t.Tracker.SetAbsence(new DateOnly(2027, 8, 9), new(2027, 8, 20), new(AbsenceKind.Vacation, false));
-        var w = Open(t, "Balance");
+        var w = Open(t, "Month");
         Click(Find<Button>(w, "ShowYear"));
         string Left() => Find<TextBlock>(w, "YearVacation").Text!;
         Assert.Equal("15 days", Left());
@@ -731,7 +765,7 @@ public sealed class WindowTests
         t.Tracker.AddDays("Import", [.. Enumerable.Range(0, 340).Select(Today.AddDays).Where(d => t.Tracker.Goals.IsWorkday(d) && t.Tracker.AbsenceOn(d) is null)
             .Select(d => new Day(d) { Came = 480, Left = 950 + d.Day * 7 % 90 })]); // a year of longer and shorter days
         w.Go("Today");
-        w.Go("Balance");
+        w.Go("Month");
         Click(Find<Button>(w, "ShowYear"));
         Click(Find<Button>(w, "PreviousYear"));
         Shot(w, "year-over");
@@ -1295,9 +1329,11 @@ public sealed class WindowTests
         Shot(w, "week-dark-small");
         w.Go("Today");
         Shot(w, "today-dark-small");
-        w.Go("Balance");
+        w.Go("Month");
         Click(Find<Button>(w, "ShowYear"));
         Shot(w, "year-dark-small");
+        Click(Find<Button>(w, "ShowMonth"));
+        Shot(w, "month-dark-small");
         var mini = new MiniTimer(t.Tracker, () => { });
         mini.ShowTimer();
         Shot(mini, "mini-dark");

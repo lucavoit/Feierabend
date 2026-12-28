@@ -23,10 +23,7 @@ internal sealed class YearView : UserControl
     /// <summary>The page isn't built anew under the mouse.</summary>
     internal static bool Dragging { get; private set; }
 
-    public static Border MonthOrYear(bool year, Action other) => Look.Choice(
-        ("ShowMonth", T("Month", "Monat"), !year, () => { if (year) other(); }), ("ShowYear", T("Year", "Jahr"), year, () => { if (!year) other(); }));
-
-    public YearView(Tracker tracker, int year, Action<int> show, Action<DateOnly> openMonth)
+    public YearView(Tracker tracker, int year, Action<int> show, Action<DateOnly> openMonth, Control views)
     {
         _tracker = tracker;
         var today = tracker.Today;
@@ -35,9 +32,8 @@ internal sealed class YearView : UserControl
         var nav = Look.Side(title, Look.Arrow("PreviousYear", "‹", () => show(year - 1)).Say(T("Previous year", "Voriges Jahr")), Look.Arrow("NextYear", "›", () => show(year + 1)).Say(T("Next year", "Nächstes Jahr")));
         if (year != today.Year)
             nav.Children.Add(Look.Button("ThisYear", T("This year", "Dieses Jahr"), () => show(today.Year)));
-        var back = MonthOrYear(true, () => openMonth(new(year, year == today.Year ? today.Month : 1, 1)));
-        Grid.SetColumn(back, 1);
-        var top = new Grid { ColumnDefinitions = new("*,Auto"), Children = { nav, back } };
+        Grid.SetColumn(views, 1);
+        var top = new Grid { ColumnDefinitions = new("*,Auto"), Children = { nav, views } };
 
         var away = Away(tracker, year);
         for (var month = new DateOnly(year, 1, 1); month.Year == year; month = month.AddMonths(1))

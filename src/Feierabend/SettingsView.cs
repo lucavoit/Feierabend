@@ -213,7 +213,7 @@ internal sealed class SettingsView : UserControl
         [
             Title(T("Where counting starts", "Wo das Zählen beginnt")), Hint(T("Take the numbers from your old list. Everything after that day is counted for you.", "Nimm die Zahlen aus deiner alten Liste. Alles nach diesem Tag wird für dich gezählt.")),
             Setting(T("Counting starts on", "Gezählt wird ab"), since), Setting(T("Balance on that day, in hours", "Saldo an dem Tag, in Stunden"), balance), Setting(T("Vacation days left on that day", "Offene Urlaubstage an dem Tag"), vacation),
-            Hint(T("Was overtime paid out later? Use Correct balance on the balance page.", "Wurden später Überstunden ausbezahlt? Nimm „Saldo korrigieren“ auf der Seite Saldo.")),
+            Hint(T("Was overtime paid out later? Use Correct balance in the calendar, under Month.", "Wurden später Überstunden ausbezahlt? Nimm „Saldo korrigieren“ im Kalender unter Monat.")),
         ];
     }
 
