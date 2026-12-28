@@ -292,7 +292,7 @@ internal sealed class SettingsView : UserControl
         themes.SelectionChanged += (_, _) => _tracker.SetPreferences(_tracker.Preferences with { Theme = (Theme)themes.SelectedIndex });
         var languages = new ComboBox { Name = "Language", ItemsSource = new[] { T("Like Windows", "Wie Windows"), "English", "Deutsch" }, SelectedIndex = (int)_tracker.Preferences.Language, MinWidth = 150, MinHeight = 38 }.Say(T("Language", "Sprache"));
         languages.SelectionChanged += (_, _) => _tracker.SetPreferences(_tracker.Preferences with { Language = (Language)languages.SelectedIndex });
-        var autostart = Check("Autostart", T("Start with Windows", "Mit Windows starten"), Autostart.On, on => Autostart.On = on);
+        var autostart = Check("Autostart", T("Start when I sign in", "Beim Anmelden starten"), Autostart.On, on => Autostart.On = on);
         autostart.IsVisible = Autostart.Available;
         var lively = new ComboBox { Name = "Liveliness", ItemsSource = new[] { T("Off", "Aus"), T("Calm", "Ruhig"), "Normal", T("Party", "Party") }, SelectedIndex = (int)_tracker.Preferences.Liveliness, MinWidth = 150, MinHeight = 38 }.Say(T("How lively", "Wie lebhaft"));
         lively.SelectionChanged += (_, _) => _tracker.SetPreferences(_tracker.Preferences with { Liveliness = (Liveliness)lively.SelectedIndex });
