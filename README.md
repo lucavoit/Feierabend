@@ -34,12 +34,18 @@ take. The running time is in the taskbar on Windows and next to the icon in GNOM
 **It helps when you forget.** Come back to the computer and it asks whether you had a break. No time changes by itself, and you
 can draw everything in the week.
 
-![The question after 30 minutes away](docs/images/question.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/question-dark.png">
+  <img alt="The question after 30 minutes away" src="docs/images/question-light.png">
+</picture>
 
 **It keeps your balance.** Overtime and vacation days are on every page. The year shows which few vacation days give you a long
 break. [Calendar, balance and days off](docs/CALENDAR.md)
 
-![The year, with days off and good breaks](docs/images/year.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/year-dark.png">
+  <img alt="The year, with days off and good breaks" src="docs/images/year-light.png">
+</picture>
 
 **You can try out a week.** *What if* is a copy of your week to draw in: leave early on Friday and see where your balance ends up.
 [Try out a week](docs/DAY.md#try-out-a-week)

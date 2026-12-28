@@ -23,11 +23,17 @@ block to see its times. A day that lacks a break says so next to its hours. `Ctr
 
 The pin in the small timer keeps it open on top of other windows.
 
-![A week with a block being edited](images/week.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/week-dark.png">
+  <img alt="A week, with an hour and a half just added" src="images/week-light.png">
+</picture>
 
 ## When you come back
 
-![The question after 30 minutes away](images/question.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/question-dark.png">
+  <img alt="The question after 30 minutes away" src="images/question-light.png">
+</picture>
 
 Feierabend notices when the screen is locked and asks about what you may have forgotten. It asks in the
 corner of the screen, each answer says when your Feierabend would be, and no time changes by itself.

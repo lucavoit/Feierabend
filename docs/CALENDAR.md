@@ -1,6 +1,9 @@
 # Calendar, balance and days off
 
-![The year, with days off and good breaks](images/year.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/year-dark.png">
+  <img alt="The year, with days off and good breaks" src="images/year-light.png">
+</picture>
 
 Your hour balance and your free vacation days are visible on every page, and the balance moves while
 you work. The numbers you start with are asked for at the first start and can be changed in the settings:
