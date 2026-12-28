@@ -22,7 +22,7 @@ internal sealed class SettingsView : UserControl
     private readonly StackPanel _newContract = new() { Spacing = 8, IsVisible = false };
     private readonly Action _reset;
 
-    public SettingsView(Tracker tracker, ApiServer api, DeckLink deck, Action setUp, string section, Action<string> show)
+    public SettingsView(Tracker tracker, DeckLink deck, Action setUp, string section, Action<string> show)
     {
         _tracker = tracker;
         _reset = () => show(section);
@@ -45,7 +45,7 @@ internal sealed class SettingsView : UserControl
             "DaysOff" => DaysOff(),
             "Reminders" => Reminders(),
             "Display" => Display(),
-            "App" => AppItself(api, deck, setUp),
+            "App" => AppItself(deck, setUp),
             _ => WorkHours(),
         }]);
         body.MaxWidth = 680;
@@ -311,7 +311,7 @@ internal sealed class SettingsView : UserControl
 
     // App
 
-    private Control[] AppItself(ApiServer api, DeckLink deck, Action setUp)
+    private Control[] AppItself(DeckLink deck, Action setUp)
     {
         var import = Look.Button("Import", T("Import from Toggl", "Aus Toggl importieren"), () => { if (TopLevel.GetTopLevel(this) is Window w) _ = new ImportWindow(_tracker).ShowDialog(w); });
         var autostart = Check("Autostart", T("Start when I sign in", "Beim Anmelden starten"), Autostart.On, on => Autostart.On = on);
@@ -323,7 +323,6 @@ internal sealed class SettingsView : UserControl
             Check("HeliOn", T("Heli the otter lives on the meadow of your day", "Heli, der Otter, wohnt auf der Wiese deines Tages"), _tracker.HeliOn, _tracker.SetHeli),
             Title("Dockhand"), Hint(T("Keys on your deck to clock in and out, take a break and switch projects. They also show your day, balance and vacation.", "Tasten auf deinem Deck zum Ein- und Ausstempeln, für Pausen und zum Wechseln der Projekte. Sie zeigen auch deinen Tag, Saldo und Urlaub.")), new DeckSettings(deck),
             Title(T("Together with Dockhand", "Gemeinsam mit Dockhand")), new TogetherSettings(deck),
-            Title(T("Export interface", "Schnittstelle für den Export")), Hint(T("Lets other programs on this computer read your times, such as a helper that enters them somewhere else.", "Damit können andere Programme auf diesem Computer deine Zeiten lesen, etwa ein Helfer, der sie woanders einträgt.")), Interface(api),
             Title(T("More", "Mehr")),
             Setting(T("Move over from Toggl", "Von Toggl umsteigen"), import),
             Setting(T("Go through the first start again", "Den ersten Start noch einmal durchgehen"), again),
@@ -367,30 +366,6 @@ internal sealed class SettingsView : UserControl
             parts.Children.Add(new Border { Height = 9, Margin = new(7, 0), CornerRadius = new(2), Background = Look.Available });
         return new Border { Width = 84, HorizontalAlignment = HorizontalAlignment.Left, CornerRadius = new(7), ClipToBounds = true, BorderThickness = new(1), Padding = new(0, 0, 0, 5), Child = parts }
             .Paint(Border.BackgroundProperty, "Side").Paint(Border.BorderBrushProperty, "Line");
-    }
-
-    private StackPanel Interface(ApiServer api)
-    {
-        var on = Check("Api", T("Other programs can read my hours", "Andere Programme können meine Stunden lesen"), api.Enabled, api.SetEnabled);
-        var body = Look.Stack(8, on);
-        if (!api.Enabled)
-            return body;
-        if (api.Problem is { } problem)
-            body.Children.Add(Look.Label(problem, 14, FontWeight.Medium, "Hot"));
-        var address = new TextBox { Name = "ApiAddress", Text = $"http://127.0.0.1:{(api.Port == 0 ? ApiServer.DefaultPort : api.Port)}", IsReadOnly = true, Width = 320, HorizontalAlignment = HorizontalAlignment.Left }.Say(T("Address", "Adresse"));
-        var key = new TextBox { Name = "ApiKey", Text = api.Key, IsReadOnly = true, PasswordChar = '•', Width = 320 }.Say(T("Key", "Schlüssel"));
-        Button copy = null!;
-        copy = Look.Button("CopyKey", T("Copy key", "Schlüssel kopieren"), async () =>
-        {
-            if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
-            {
-                await clipboard.SetTextAsync(api.Key);
-                copy.Content = T("Copied", "Kopiert");
-            }
-        });
-        body.Children.Add(address);
-        body.Children.Add(Look.Side(key, copy, Look.Button("NewKey", T("New key", "Neuer Schlüssel"), api.NewKey).Say(T("The old key stops working", "Der alte Schlüssel gilt dann nicht mehr"))));
-        return body;
     }
 
     private static TextBlock Title(string text)

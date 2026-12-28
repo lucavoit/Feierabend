@@ -50,38 +50,79 @@ public sealed class Exporter(Tracker tracker, Store store)
 
     // Connectors
 
-    private readonly Dictionary<ConnectorKind, Connector?> _connectors = [];
+    private List<Connector>? _connectors;
 
-    /// <summary>Null when it isn't set up.</summary>
-    public Connector? this[ConnectorKind kind] => _connectors.TryGetValue(kind, out var c) ? c : _connectors[kind] = Connector.Load(store.Setting(Key(kind)));
+    /// <summary>In the order they were added.</summary>
+    public IReadOnlyList<Connector> Connectors => _connectors ??= Load();
 
-    public IEnumerable<Connector> Connectors => Enum.GetValues<ConnectorKind>().Select(k => this[k]).OfType<Connector>();
+    /// <summary>Null when it was removed.</summary>
+    public Connector? this[int id] => Connectors.FirstOrDefault(c => c.Id == id);
 
-    /// <summary>How a connector starts out: with this month, or after the last day it was given.</summary>
-    public Connector Draft(ConnectorKind kind)
+    private List<Connector> Load()
     {
-        var sent = store.LoadSent(kind).Keys.Order().LastOrDefault();
+        var found = store.LoadConnectors().Select(c => Connector.Load(c.Settings) is { } read ? read with { Id = c.Id } : null).OfType<Connector>().ToList();
+        // Before there were connectors, one key was enough for every program. A program that uses it goes on working.
+        if (store.Setting("api") == "1" && store.Setting("api-key") is { Length: > 0 } key)
+        {
+            store.SaveSetting("api", "");
+            var old = Draft(ExportFormat.Api, found) with { Key = key };
+            found.Add(old with { Id = store.SaveConnector(0, old.Save()) });
+        }
+        return found;
+    }
+
+    /// <summary>How a connector starts out: with this month, or after the last day that was sent before there were connectors.</summary>
+    public Connector Draft(ExportFormat format) => Draft(format, Connectors);
+
+    private Connector Draft(ExportFormat format, IReadOnlyList<Connector> others)
+    {
+        var sent = store.LoadSent(0).Keys.Order().LastOrDefault();
         var month = new DateOnly(tracker.Today.Year, tracker.Today.Month, 1);
         var from = sent >= month ? sent : store.FirstDay() is { } first && first > month ? first : month;
-        return new(kind) { From = from, Created = tracker.Today, Rounding = Rounding, CheckCostCentres = tracker.Projects.Any(p => p.CostCentres.Count > 0) };
+        var usual = format switch { ExportFormat.Api => T("My program", "Mein Programm"), ExportFormat.Excel => T("Excel file", "Excel-Datei"), _ => T("JSON file", "JSON-Datei") };
+        var name = usual;
+        for (var i = 2; others.Any(c => c.Name == name); i++)
+            name = $"{usual} {i}";
+        return new(0, format)
+        {
+            Name = name, Key = format == ExportFormat.Api ? NewKey() : "", From = from, Created = tracker.Today, Rounding = Rounding,
+            CheckCostCentres = tracker.Projects.Any(p => p.CostCentres.Count > 0),
+        };
     }
 
-    public void Save(Connector connector)
+    public static string NewKey() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(24));
+
+    /// <summary>Adds it when it is new. Returns it with its number.</summary>
+    public Connector Save(Connector connector)
     {
-        store.SaveSetting(Key(connector.Kind), connector.Save());
-        _connectors[connector.Kind] = connector;
+        var saved = connector with { Id = store.SaveConnector(connector.Id, connector.Save()) };
+        var list = Connectors.ToList();
+        if (list.FindIndex(c => c.Id == saved.Id) is >= 0 and var at)
+            list[at] = saved;
+        else
+            list.Add(saved);
+        _connectors = list;
+        tracker.Announce();
+        return saved;
+    }
+
+    /// <summary>Without telling anyone, because the name is still being typed.</summary>
+    public void Rename(int id, string name)
+    {
+        if (this[id] is not { } c)
+            return;
+        var renamed = c with { Name = name };
+        store.SaveConnector(id, renamed.Save());
+        _connectors = [.. Connectors.Select(x => x.Id == id ? renamed : x)];
+    }
+
+    /// <summary>What it was given is forgotten with it.</summary>
+    public void Remove(int id)
+    {
+        store.RemoveConnector(id);
+        _connectors = [.. Connectors.Where(c => c.Id != id)];
         tracker.Announce();
     }
-
-    /// <summary>What it was given stays known, in case it is set up again.</summary>
-    public void Remove(ConnectorKind kind)
-    {
-        store.SaveSetting(Key(kind), "");
-        _connectors[kind] = null;
-        tracker.Announce();
-    }
-
-    private static string Key(ConnectorKind kind) => "connector-" + kind.ToString().ToLowerInvariant();
 
     /// <summary>Half a day off is still a day to export on.</summary>
     private bool IsWorkday(DateOnly date) => tracker.Goals.IsWorkday(date) && tracker.AbsenceOn(date) is not { Half: false };
@@ -142,14 +183,13 @@ public sealed class Exporter(Tracker tracker, Store store)
 
     /// <summary>
     /// Days with a clock-out. A day that is still running isn't exported, unless the connector counts an export day up to Feierabend.
-    /// Without a connector, the days are for the program that reads them.
+    /// Without a connector nothing counts as sent.
     /// </summary>
     public IReadOnlyList<ExportDay> Days(DateOnly from, DateOnly to, Connector? connector = null)
     {
         var result = new List<ExportDay>();
-        connector ??= this[ConnectorKind.Program];
         var rounding = connector?.Rounding ?? Rounding;
-        var sentBefore = store.LoadSent(connector?.Kind ?? ConnectorKind.Program);
+        var sentBefore = connector is null ? [] : store.LoadSent(connector.Id);
         for (var date = from; date <= to && date <= tracker.Today; date = date.AddDays(1))
         {
             var day = tracker[date];
@@ -168,15 +208,15 @@ public sealed class Exporter(Tracker tracker, Store store)
     }
 
     /// <summary>Remembers what a connector was given. A day whose hours changed since that revision shows as changed.</summary>
-    public void MarkSent(IEnumerable<(DateOnly Date, string Revision)> days, ConnectorKind to = ConnectorKind.Program)
+    public void MarkSent(IEnumerable<(DateOnly Date, string Revision)> days, int connector)
     {
-        store.SaveSent(to, days.Select(d => (d.Date, (string?)d.Revision)));
+        store.SaveSent(connector, days.Select(d => (d.Date, (string?)d.Revision)));
         tracker.Announce();
     }
 
-    public void MarkNotSent(DateOnly date, ConnectorKind to)
+    public void MarkNotSent(DateOnly date, int connector)
     {
-        store.SaveSent(to, [(date, null)]);
+        store.SaveSent(connector, [(date, null)]);
         tracker.Announce();
     }
 

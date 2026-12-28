@@ -12,7 +12,7 @@ namespace Feierabend.Core;
 /// The export interface for other programs (docs/EXPORT.md), on 127.0.0.1 only and with a key. The answers look
 /// like those of the Toggl Track API. Requests from web pages are refused. <paramref name="onAppThread"/> runs the work where the tracker lives.
 /// </summary>
-public sealed class ApiServer(Tracker tracker, Exporter exporter, Store store, Func<Func<(int, string)>, Task<(int, string)>> onAppThread) : IDisposable
+public sealed class ApiServer(Tracker tracker, Exporter exporter, Func<Func<(int, string)>, Task<(int, string)>> onAppThread) : IDisposable
 {
     public const int DefaultPort = 8767;
     private const int MaxHeader = 16 * 1024, MaxBody = 256 * 1024;
@@ -20,35 +20,24 @@ public sealed class ApiServer(Tracker tracker, Exporter exporter, Store store, F
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
     private readonly SemaphoreSlim _connections = new(8);
     private TcpListener? _listener;
+    private bool _wanted;
     private CancellationTokenSource _stop = new();
 
-    public bool Enabled => store.Setting("api") == "1";
     public int Port { get; private set; }
-    /// <summary>Why it isn't running although it is switched on.</summary>
+    /// <summary>Why it isn't running although it should.</summary>
     public string? Problem { get; private set; }
-    public string Key => store.Setting("api-key") ?? CreateKey();
 
-    /// <summary>The old key stops working.</summary>
-    public void NewKey()
+    /// <summary>Runs as long as there is a connector whose program could ask.</summary>
+    public void Follow()
     {
-        CreateKey();
-        tracker.Announce();
-    }
-
-    private string CreateKey()
-    {
-        var key = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(24));
-        store.SaveSetting("api-key", key);
-        return key;
-    }
-
-    public void SetEnabled(bool on)
-    {
-        store.SaveSetting("api", on ? "1" : "0");
+        var wanted = exporter.Connectors.Any(c => c.Format == ExportFormat.Api);
+        if (wanted == _wanted)
+            return;
+        _wanted = wanted;
         Stop();
-        if (on)
+        Problem = null;
+        if (wanted)
             Start();
-        tracker.Announce();
     }
 
     public void Start(int port = DefaultPort)
@@ -210,11 +199,10 @@ public sealed class ApiServer(Tracker tracker, Exporter exporter, Store store, F
 
     private (int, string) Answer(Request r)
     {
-        var expected = "Bearer " + Key;
-        if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(r.Headers.GetValueOrDefault("Authorization", "")), Encoding.UTF8.GetBytes(expected)))
-            return Error(401, "The key is missing or wrong. Send \"Authorization: Bearer\" and the key from the settings of Feierabend.");
+        if (Asking(r.Headers.GetValueOrDefault("Authorization", "")) is not { } connector)
+            return Error(401, "The key is missing or wrong. Send \"Authorization: Bearer\" and the key of your connector from the export page of Feierabend.");
         if (r.Path == "/days/sent")
-            return r.Method == "POST" ? PostSent(r) : Error(405, "Use POST.");
+            return r.Method == "POST" ? PostSent(r, connector) : Error(405, "Use POST.");
         if (r.Method != "GET")
             return Error(405, "Feierabend can only be read this way. Change your times in the app.");
         return r.Path switch
@@ -222,9 +210,20 @@ public sealed class ApiServer(Tracker tracker, Exporter exporter, Store store, F
             "/entries" => Period(r) is ({ } from, { } to) ? Ok(_format.Entries(from, to)) : WrongPeriod,
             "/running" => Ok(_format.Current()),
             "/projects" => Ok(_format.Projects()),
-            "/days" => Period(r) is ({ } from, { } to) ? Ok(_format.Days(from, to)) : WrongPeriod,
+            "/days" => Period(r) is ({ } from, { } to) ? Ok(_format.Days(from, to, connector)) : WrongPeriod,
+            "/days/ready" => Ok(_format.Ready(connector)),
             _ => Error(404, "Feierabend doesn't have this address. See docs/EXPORT.md for the ones it has."),
         };
+    }
+
+    /// <summary>Every program has its own key, so the key says which connector is asking.</summary>
+    private Connector? Asking(string login)
+    {
+        Connector? found = null;
+        foreach (var c in exporter.Connectors)
+            if (c.Key != "" && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(login), Encoding.UTF8.GetBytes("Bearer " + c.Key)))
+                found = c;
+        return found;
     }
 
     private static (int, string) WrongPeriod => Error(400, "Give a period such as from=2027-01-01&to=2027-01-31, at most 400 days. Both days are included.");
@@ -245,7 +244,7 @@ public sealed class ApiServer(Tracker tracker, Exporter exporter, Store store, F
 
     private sealed record SentDay(string? Date, string? Revision);
 
-    private (int, string) PostSent(Request r)
+    private (int, string) PostSent(Request r, Connector connector)
     {
         IReadOnlyList<SentDay?>? days;
         try
@@ -257,15 +256,15 @@ public sealed class ApiServer(Tracker tracker, Exporter exporter, Store store, F
             days = null;
         }
         if (days is not { Count: > 0 })
-            return Error(400, "Send a list such as [{\"date\": \"2027-01-11\", \"revision\": \"…\"}], with the revision from /days.");
+            return Error(400, "Send a list such as [{\"date\": \"2027-01-11\", \"revision\": \"…\"}], with the revision you got with the day.");
         var known = new List<(DateOnly, string)>();
         foreach (var d in days)
         {
-            if (!Date(d?.Date, out var date) || exporter.Days(date, date) is not [var day])
+            if (!Date(d?.Date, out var date) || exporter.Days(date, date, connector) is not [var day])
                 return Error(400, $"{d?.Date ?? "A day without a date"} is not a finished day.");
             known.Add((date, string.IsNullOrEmpty(d!.Revision) ? day.Revision : d.Revision));
         }
-        exporter.MarkSent(known);
+        exporter.MarkSent(known, connector.Id);
         return Ok(new { Marked = known.Count });
     }
 

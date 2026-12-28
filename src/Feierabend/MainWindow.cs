@@ -142,6 +142,7 @@ internal sealed class MainWindow : Window
 
     /// <summary>Builds the page again when something outside of the tracker changed.</summary>
     internal void ShowAgain() => Build();
+    internal ExportView? ExportPage => _page.Content as ExportView;
 
     internal bool IsOn(string page) => _current == page;
 
@@ -209,7 +210,7 @@ internal sealed class MainWindow : Window
             "WhatIf" => WhatIf(),
             "Projects" => new ProjectsView(_tracker),
             "Export" => new ExportView(_tracker, _exporter, _api, _export, Build, ShowWeekOf),
-            _ => new SettingsView(_tracker, _api, _deck, SetUp, _section, s => { _section = s; _scroll.Offset = default; Build(); }),
+            _ => new SettingsView(_tracker, _deck, SetUp, _section, s => { _section = s; _scroll.Offset = default; Build(); }),
         };
         if (focused is not null)
             this.Restore(focused);

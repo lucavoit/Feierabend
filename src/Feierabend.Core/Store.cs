@@ -50,9 +50,10 @@ public sealed class Store : IDisposable
         if (version < 4)
             Run("""
                 BEGIN;
-                CREATE TABLE sent_to (connector TEXT NOT NULL, date TEXT NOT NULL, revision TEXT NOT NULL, PRIMARY KEY (connector, date));
-                -- What was sent before there were connectors needn't be sent again, whichever is set up.
-                INSERT INTO sent_to SELECT c.column1, date, revision FROM sent, (VALUES ('Program'), ('Excel'), ('Json')) AS c;
+                CREATE TABLE connector (id INTEGER PRIMARY KEY AUTOINCREMENT, settings TEXT NOT NULL);
+                CREATE TABLE sent_to (connector INTEGER NOT NULL, date TEXT NOT NULL, revision TEXT NOT NULL, PRIMARY KEY (connector, date));
+                -- What was sent before there were connectors belongs to 0, until the first one is set up.
+                INSERT INTO sent_to SELECT 0, date, revision FROM sent;
                 DROP TABLE sent;
                 -- days that are right without a break
                 CREATE TABLE no_break (date TEXT PRIMARY KEY);
@@ -155,19 +156,44 @@ public sealed class Store : IDisposable
         change.Commit();
     }
 
+    public List<(int Id, string Settings)> LoadConnectors() => Rows("SELECT id, settings FROM connector ORDER BY id", r => (r.GetInt32(0), r.GetString(1)));
+
+    /// <summary>Its number, which is new for a connector with 0. The first one takes over what was sent before there were any.</summary>
+    public int SaveConnector(int id, string settings)
+    {
+        using var change = _db.BeginTransaction();
+        if (id != 0)
+            Run("UPDATE connector SET settings = $s WHERE id = $i", ("$s", settings), ("$i", id));
+        else
+        {
+            id = Convert.ToInt32(Scalar("INSERT INTO connector (settings) VALUES ($s) RETURNING id", ("$s", settings)), CultureInfo.InvariantCulture);
+            Run("UPDATE sent_to SET connector = $i WHERE connector = 0", ("$i", id));
+        }
+        change.Commit();
+        return id;
+    }
+
+    public void RemoveConnector(int id)
+    {
+        using var change = _db.BeginTransaction();
+        Run("DELETE FROM connector WHERE id = $i", ("$i", id));
+        Run("DELETE FROM sent_to WHERE connector = $i", ("$i", id));
+        change.Commit();
+    }
+
     /// <summary>What a connector was given last, per day.</summary>
-    public Dictionary<DateOnly, string> LoadSent(ConnectorKind to) =>
-        Rows("SELECT date, revision FROM sent_to WHERE connector = $c", r => (Date: Date(r.GetString(0)), Revision: r.GetString(1)), ("$c", to.ToString())).ToDictionary(s => s.Date, s => s.Revision);
+    public Dictionary<DateOnly, string> LoadSent(int connector) =>
+        Rows("SELECT date, revision FROM sent_to WHERE connector = $c", r => (Date: Date(r.GetString(0)), Revision: r.GetString(1)), ("$c", connector)).ToDictionary(s => s.Date, s => s.Revision);
 
     /// <summary>A day without a revision counts as not sent.</summary>
-    public void SaveSent(ConnectorKind to, IEnumerable<(DateOnly Date, string? Revision)> days)
+    public void SaveSent(int connector, IEnumerable<(DateOnly Date, string? Revision)> days)
     {
         using var change = _db.BeginTransaction();
         foreach (var (date, revision) in days)
         {
-            Run("DELETE FROM sent_to WHERE connector = $c AND date = $d", ("$c", to.ToString()), ("$d", Text(date)));
+            Run("DELETE FROM sent_to WHERE connector = $c AND date = $d", ("$c", connector), ("$d", Text(date)));
             if (revision is not null)
-                Run("INSERT INTO sent_to (connector, date, revision) VALUES ($c, $d, $r)", ("$c", to.ToString()), ("$d", Text(date)), ("$r", revision));
+                Run("INSERT INTO sent_to (connector, date, revision) VALUES ($c, $d, $r)", ("$c", connector), ("$d", Text(date)), ("$r", revision));
         }
         change.Commit();
     }

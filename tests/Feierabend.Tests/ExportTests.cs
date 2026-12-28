@@ -58,9 +58,10 @@ public sealed class ExportTests : IDisposable
     [Fact]
     public void A_day_that_changes_after_sending_is_marked()
     {
-        ExportDay Day() => _e.Days(Yesterday, Yesterday)[0];
+        var c = _e.Save(_e.Draft(ExportFormat.Excel));
+        ExportDay Day() => _e.Days(Yesterday, Yesterday, c)[0];
         Assert.Equal(SentStatus.New, Day().Status);
-        _e.MarkSent([(Yesterday, Day().Revision)]);
+        _e.MarkSent([(Yesterday, Day().Revision)], c.Id);
         Assert.Equal(SentStatus.Sent, Day().Status);
         _t.Tracker.SaveProject(_t.Tracker.Find(_a) with { Name = "Renamed" });
         Assert.Equal(SentStatus.Sent, Day().Status);
@@ -80,13 +81,16 @@ public sealed class ExportTests : IDisposable
 
     private static AuthenticationHeaderValue Login(string key) => new("Bearer", key);
 
+    private Connector _c = null!;
+
     private async Task<(HttpClient Client, ApiServer Server)> Serve()
     {
         var gate = new SemaphoreSlim(1);
-        var server = new ApiServer(_t.Tracker, _e, _t.Store, async f => { await gate.WaitAsync(); try { return f(); } finally { gate.Release(); } });
+        _c = _e.Save(_e.Draft(ExportFormat.Api) with { CheckCostCentres = false, Rounding = _e.Rounding });
+        var server = new ApiServer(_t.Tracker, _e, async f => { await gate.WaitAsync(); try { return f(); } finally { gate.Release(); } });
         server.Start(0);
         var client = new HttpClient { BaseAddress = new($"http://127.0.0.1:{server.Port}/") };
-        client.DefaultRequestHeaders.Authorization = Login(server.Key);
+        client.DefaultRequestHeaders.Authorization = Login(_c.Key);
         await Task.Yield();
         return (client, server);
     }
@@ -143,17 +147,25 @@ public sealed class ExportTests : IDisposable
         var day = Assert.Single(days.EnumerateArray());
         Assert.Equal(("2027-01-13", "new", 510 * 60), (day.GetProperty("date").GetString(), day.GetProperty("status").GetString(), day.GetProperty("duration").GetInt32()));
         Assert.True(day.GetProperty("ready").GetBoolean());
-        _e.Save(_e.Draft(ConnectorKind.Program)); // checks cost centres, and B has none
+        Assert.Equal("2027-01-13", Assert.Single((await client.GetFromJsonAsync<JsonElement>("days/ready")).EnumerateArray()).GetProperty("date").GetString());
+        _e.Save(_c with { CheckCostCentres = true }); // B has none
+        Assert.Equal("[]", await client.GetStringAsync("days/ready"));
         Assert.False((await client.GetFromJsonAsync<JsonElement>("days?from=2027-01-13&to=2027-01-13"))[0].GetProperty("ready").GetBoolean());
-        _e.Remove(ConnectorKind.Program);
+        _e.Save(_c);
         var pause = Assert.Single(day.GetProperty("breaks").EnumerateArray());
         Assert.Equal(("2027-01-13T12:00:00+00:00", 1800), (pause.GetProperty("start").GetString(), pause.GetProperty("duration").GetInt32()));
         Assert.Equal(5, day.GetProperty("time_entries").GetArrayLength());
         Assert.Equal([195, 150, 165], day.GetProperty("totals").EnumerateArray().Select(t => t.GetProperty("duration").GetInt32() / 60));
+        Assert.Equal([("4711", 195), (null, 315)], day.GetProperty("cost_centres").EnumerateArray().Select(c => (c.GetProperty("cost_centre").GetString(), c.GetProperty("duration").GetInt32() / 60)));
 
         var answer = await client.PostAsJsonAsync("days/sent", new[] { new { date = "2027-01-13", revision = day.GetProperty("revision").GetString() } }); // chunked
         Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
-        Assert.Equal(SentStatus.Sent, _e.Days(Yesterday, Yesterday)[0].Status);
+        Assert.Equal(SentStatus.Sent, _e.Days(Yesterday, Yesterday, _c)[0].Status);
+        Assert.Equal("[]", await client.GetStringAsync("days/ready"));
+        // Another program with its own key hasn't entered anything yet.
+        var other = _e.Save(_e.Draft(ExportFormat.Api) with { CheckCostCentres = false });
+        client.DefaultRequestHeaders.Authorization = Login(other.Key);
+        Assert.NotEqual("[]", await client.GetStringAsync("days/ready"));
         answer = await client.PostAsync("days/sent", new StringContent("[{\"date\":\"2027-01-13\"}]", Encoding.UTF8, "application/json")); // with a length
         Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
         await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => client.GetStringAsync("days?from=2027-01-01&to=2027-01-31")));

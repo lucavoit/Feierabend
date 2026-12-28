@@ -3,8 +3,8 @@ using System.Text.Json.Serialization;
 
 namespace Feierabend.Core;
 
-/// <summary>What hours can be handed to. Each one has its own days and remembers on its own what it was given.</summary>
-public enum ConnectorKind { Program, Excel, Json }
+/// <summary>How hours leave the app: a program reads them from the export interface, or they are saved to a file.</summary>
+public enum ExportFormat { Api, Excel, Json }
 
 public enum RuleKind { Weekly, Biweekly, First, Last, Monthly, Daily }
 
@@ -20,9 +20,15 @@ public enum WhenFree { Before, After, Skip }
 /// <summary>The hours of the export day itself: after clocking out, counted up to Feierabend, or with the next export.</summary>
 public enum TodaysHours { ClockOut, Expected, Next }
 
-/// <summary>A way to hand over hours that was set up.</summary>
-public sealed record Connector(ConnectorKind Kind)
+/// <summary>
+/// Somewhere hours go. There can be several with the same format. Each has its own days and remembers on its own what it was given.
+/// The number is 0 until it is saved for the first time.
+/// </summary>
+public sealed record Connector(int Id, ExportFormat Format)
 {
+    public string Name { get; init; } = "";
+    /// <summary>What a program reads the hours with. It also tells who is reading. Empty for files.</summary>
+    public string Key { get; init; } = "";
     /// <summary>None means whenever you like.</summary>
     public IReadOnlyList<ExportRule> Rules { get; init; } = [];
     public WhenFree WhenFree { get; init; }
@@ -38,14 +44,14 @@ public sealed record Connector(ConnectorKind Kind)
     /// <summary>Export days before this one are nobody's fault.</summary>
     public DateOnly Created { get; init; }
 
-    private static readonly JsonSerializerOptions Format = new() { Converters = { new JsonStringEnumConverter() } };
-    internal string Save() => JsonSerializer.Serialize(this, Format);
+    private static readonly JsonSerializerOptions Json = new() { Converters = { new JsonStringEnumConverter() } };
+    internal string Save() => JsonSerializer.Serialize(this, Json);
 
     internal static Connector? Load(string? text)
     {
         try
         {
-            return string.IsNullOrEmpty(text) ? null : JsonSerializer.Deserialize<Connector>(text, Format);
+            return string.IsNullOrEmpty(text) ? null : JsonSerializer.Deserialize<Connector>(text, Json);
         }
         catch (JsonException)
         {

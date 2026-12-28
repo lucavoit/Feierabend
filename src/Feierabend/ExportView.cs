@@ -1,6 +1,7 @@
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Shapes;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
@@ -31,7 +32,7 @@ internal sealed record ExportPeriod(bool Month, int Back)
 /// <summary>What is open on the export page. Lives as long as the window, because the page is built anew after every change.</summary>
 internal sealed class ExportState
 {
-    public ConnectorKind? Selected { get; set; }
+    public int? Selected { get; set; }
     /// <summary>A connector that is being set up. It isn't saved before the last step.</summary>
     public Connector? Draft { get; set; }
     public bool Details { get; set; }
@@ -40,24 +41,31 @@ internal sealed class ExportState
     public ExportPeriod Period { get; set; } = new(false, 0);
     /// <summary>The day whose projects are shown.</summary>
     public DateOnly? Open { get; set; }
+    /// <summary>What is typed as the name of a new connector.</summary>
+    public string? Name { get; set; }
+    /// <summary>Asks once more before a connector is removed.</summary>
+    public bool Removing { get; set; }
     /// <summary>The program of the user that is sending right now.</summary>
     public ProgramRun? Run { get; set; }
+    /// <summary>What went wrong the last time, until the next try.</summary>
+    public (int Connector, string Text)? Problem { get; set; }
 
     /// <summary>Back to the days of a connector.</summary>
-    public void Close() => (Draft, Details, Settings, Once, Open) = (null, false, false, false, null);
+    public void Close() => (Draft, Name, Details, Settings, Once, Open, Removing) = (null, null, false, false, false, null, false);
 }
 
 /// <summary>The connectors on top, and below them the days of one, its settings or the few questions that set it up.</summary>
 internal sealed class ExportView : UserControl
 {
     private static readonly int[] Steps = [0, 5, 15, 30];
+    private const string Guide = "https://github.com/lucavoit/feierabend/blob/main/docs/EXPORT.md";
     private const string CalendarIcon = "M4,6h16v14H4ZM4,10h16M8,3v4M16,3v4";
 
-    internal static readonly IReadOnlyDictionary<ConnectorKind, (string Color, string Icon)> Looks = new Dictionary<ConnectorKind, (string, string)>
+    internal static readonly IReadOnlyDictionary<ExportFormat, (string Color, string Icon)> Looks = new Dictionary<ExportFormat, (string, string)>
     {
-        [ConnectorKind.Program] = ("#3B7DC4", "M8,3v5M16,3v5M6,8h12v4a6,6 0 0 1 -12,0ZM12,18v3"),
-        [ConnectorKind.Excel] = ("#23866A", "M4,5h16v14H4ZM4,10h16M4,14.5h16M10,5v14"),
-        [ConnectorKind.Json] = ("#8A5CC2", "M9,4c-3,0 -2,3 -2,5s-1,3 -3,3c2,0 3,1 3,3s-1,5 2,5M15,4c3,0 2,3 2,5s1,3 3,3c-2,0 -3,1 -3,3s1,5 -2,5"),
+        [ExportFormat.Api] = ("#3B7DC4", "M8,3v5M16,3v5M6,8h12v4a6,6 0 0 1 -12,0ZM12,18v3"),
+        [ExportFormat.Excel] = ("#23866A", "M4,5h16v14H4ZM4,10h16M4,14.5h16M10,5v14"),
+        [ExportFormat.Json] = ("#8A5CC2", "M9,4c-3,0 -2,3 -2,5s-1,3 -3,3c2,0 3,1 3,3s-1,5 2,5M15,4c3,0 2,3 2,5s1,3 3,3c-2,0 -3,1 -3,3s1,5 -2,5"),
     };
 
     private static readonly (RuleKind Kind, string Color, string Icon)[] RuleLooks =
@@ -73,28 +81,29 @@ internal sealed class ExportView : UserControl
     private readonly ExportState _state;
     private readonly Action _build;
     private readonly Action<DateOnly> _showWeek;
+    private TextBlock? _name, _said;
 
     public ExportView(Tracker tracker, Exporter exporter, ApiServer api, ExportState state, Action build, Action<DateOnly> showWeek)
     {
         (_tracker, _exporter, _api, _state, _build, _showWeek) = (tracker, exporter, api, state, build, showWeek);
-        var connectors = exporter.Connectors.ToList();
-        if (state.Draft is null && (state.Selected is not { } chosen || exporter[chosen] is null))
-            state.Selected = (connectors.FirstOrDefault(c => exporter.DueSince(c) is not null) ?? connectors.FirstOrDefault())?.Kind;
+        var connectors = exporter.Connectors;
+        if (state.Selected is not { } chosen || exporter[chosen] is null)
+            state.Selected = (connectors.FirstOrDefault(c => exporter.DueSince(c) is not null) ?? connectors.FirstOrDefault())?.Id;
 
         var body = Look.Stack(24);
         if (state.Once)
             Once(body);
         else if (state.Draft is { } draft)
-            body.Children.AddRange([Tiles(false), state.Details ? Details(draft) : When(draft)]);
-        else if (state.Selected is { } kind && exporter[kind] is { } connector)
-            body.Children.AddRange([Tiles(false), state.Settings ? Settings(connector) : Days(connector)]);
+            body.Children.Add(state.Details ? Details(draft) : When(draft));
+        else if (state.Selected is { } id && exporter[id] is { } connector)
+            body.Children.AddRange([Look.Stack(10, Tiles(), Add()), state.Settings ? Settings(connector) : Days(connector)]);
         else
-        {
-            body.Children.Add(Look.Stack(6, Look.Heading(T("How do you hand over your hours?", "Wie gibst du deine Stunden weiter?"), 24),
-                Look.Label(T("Pick one, and two short questions set it up. You can add the others at any time.", "Wähl eines aus, zwei kurze Fragen richten es ein. Die anderen kannst du jederzeit dazunehmen."), color: "Dim")));
-            body.Children.Add(Tiles(true));
-            body.Children.Add(OnceLink());
-        }
+            body.Children.AddRange(
+            [
+                Look.Stack(6, Look.Heading(T("Where do your hours go?", "Wohin gehen deine Stunden?"), 24),
+                    Look.Label(T("Pick a format, and two short questions set up your first connector. You can add more at any time.", "Wähl ein Format aus, zwei kurze Fragen richten deinen ersten Connector ein. Weitere kannst du jederzeit dazunehmen."), color: "Dim")),
+                Formats(), OnceLink(),
+            ]);
         body.Margin = new(28, 22);
         Content = new Grid { ColumnDefinitions = { new(GridLength.Star) { MaxWidth = 900 } }, Children = { body } };
     }
@@ -112,18 +121,18 @@ internal sealed class ExportView : UserControl
         _build();
     }
 
-    internal static string NameOf(ConnectorKind kind) => kind switch
+    internal static string NameOf(ExportFormat format) => format switch
     {
-        ConnectorKind.Program => T("Your own program", "Dein eigenes Programm"),
-        ConnectorKind.Excel => T("Excel file", "Excel-Datei"),
-        _ => T("JSON file", "JSON-Datei"),
+        ExportFormat.Api => "API",
+        ExportFormat.Excel => "Excel/CSV",
+        _ => "JSON",
     };
 
-    private static string About(ConnectorKind kind) => kind switch
+    private static string About(ExportFormat format) => format switch
     {
-        ConnectorKind.Program => T("Reads your hours and enters them at your company", "Liest deine Stunden und trägt sie in deiner Firma ein"),
-        ConnectorKind.Excel => T("A table you can send or copy from", "Eine Tabelle zum Schicken oder Kopieren"),
-        _ => T("For other tools that read files", "Für andere Werkzeuge, die Dateien lesen"),
+        ExportFormat.Api => T("Your own program reads your hours and enters them somewhere", "Dein eigenes Programm liest deine Stunden und trägt sie irgendwo ein"),
+        ExportFormat.Excel => T("Saves a table you can send or copy from", "Speichert eine Tabelle zum Schicken oder Kopieren"),
+        _ => T("Saves a file for tools that read JSON", "Speichert eine Datei für Werkzeuge, die JSON lesen"),
     };
 
     /// <summary>An icon on a square in its colour.</summary>
@@ -135,60 +144,85 @@ internal sealed class ExportView : UserControl
 
     // The connectors stay on top, whatever is open below them.
 
-    private Grid Tiles(bool large)
+    private UniformGrid Tiles()
     {
-        var tiles = new Grid { ColumnDefinitions = new("*,*,*"), ColumnSpacing = 14 };
-        foreach (var kind in Enum.GetValues<ConnectorKind>())
+        var tiles = new UniformGrid { Columns = 3, ColumnSpacing = 14, RowSpacing = 12 };
+        foreach (var c in _exporter.Connectors)
         {
-            var (color, icon) = Looks[kind];
-            var connector = _exporter[kind];
-            var on = !large && (_state.Draft?.Kind ?? _state.Selected) == kind;
-            var due = connector is not null && _exporter.DueSince(connector) is not null;
-            var status = Look.Label(connector is null ? _state.Draft?.Kind == kind ? T("Setting up", "Wird eingerichtet") : T("Set up", "Einrichten") : DueText(connector), 14, color: connector is null ? "Clocked" : due ? "Ink" : "Dim");
-            status.Name = "Connector_" + kind;
+            var (color, icon) = Looks[c.Format];
+            var (on, due) = (_state.Selected == c.Id, _exporter.DueSince(c) is not null);
+            var status = Look.Label(DueText(c), 14, color: due ? "Ink" : "Dim");
+            status.Name = $"Connector_{c.Id}";
             var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7 };
             if (due)
                 line.Children.Add(Sun());
             line.Children.Add(status);
-            var texts = Look.Stack(large ? 6 : 1, Look.Label(NameOf(kind), large ? 17 : 15));
-            if (large)
-                texts.Children.Add(Look.Label(About(kind), 14, color: "Dim"));
-            texts.Children.Add(line);
-            Control content;
-            if (large)
-                content = Look.Stack(16, Badge(icon, color, 52), texts);
-            else
-            {
-                Grid.SetColumn(texts, 1);
-                content = new Grid { ColumnDefinitions = new("Auto,*"), ColumnSpacing = 12, Children = { Badge(icon, color), texts } };
-            }
-            var tile = Look.Card("Tile_" + kind, content, () => Pick(kind), false).Say($"{NameOf(kind)}, {status.Text}");
-            ToolTip.SetTip(tile, null);
-            (tile.Padding, tile.CornerRadius, tile.BorderThickness) = (large ? new(20, 22) : new(14, 12), new(14), new(on ? 2 : 1));
+            var name = Look.Label(c.Name);
+            (name.TextWrapping, name.TextTrimming) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
+            if (on)
+                _name = name;
+            var tile = Tile($"Tile_{c.Id}", Beside(Badge(icon, color), Look.Stack(1, name, line)), color, () => Show(s => { s.Close(); s.Selected = c.Id; })).Say($"{c.Name}, {NameOf(c.Format)}, {status.Text}");
+            (tile.Padding, tile.BorderThickness) = (new(14, 12), new(on ? 2 : 1));
             if (on)
                 tile.BorderBrush = Look.Paint(color);
-            if (connector is not null || large)
-            {
-                foreach (var state in new[] { "", "PointerOver", "Pressed" })
-                    tile.Resources["ButtonBackground" + state] = Look.Tint(color, state == "" ? .09 : .16);
-                tile.Background = Look.Tint(color, .09);
-            }
-            Grid.SetColumn(tile, (int)kind);
             tiles.Children.Add(tile);
         }
         return tiles;
     }
 
+    /// <summary>All formats, to add another connector.</summary>
+    private WrapPanel Add()
+    {
+        var label = Look.Label(T("Add", "Dazunehmen"), 14, color: "Dim");
+        label.Margin = new(0, 0, 4, 0);
+        return Look.Side([label, .. Enum.GetValues<ExportFormat>().Select(format =>
+        {
+            var (color, icon) = Looks[format];
+            var add = Look.Quiet("Add_" + format, "", () => SetUp(format)).Say(T($"Add a connector: {NameOf(format)}", $"Connector dazunehmen: {NameOf(format)}"));
+            add.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7, Children = { Badge(icon, color, 22), Look.Label(NameOf(format), 14) } };
+            return (Control)add;
+        })]);
+    }
+
+    /// <summary>All formats in large, as long as there is no connector.</summary>
+    private Grid Formats()
+    {
+        var tiles = new Grid { ColumnDefinitions = new("*,*,*"), ColumnSpacing = 14 };
+        foreach (var format in Enum.GetValues<ExportFormat>())
+        {
+            var (color, icon) = Looks[format];
+            var texts = Look.Stack(6, Look.Label(NameOf(format), 17), Look.Label(About(format), 14, color: "Dim"), Look.Label(T("Set up", "Einrichten"), 14, color: "Clocked"));
+            var tile = Tile("Add_" + format, Look.Stack(16, Badge(icon, color, 52), texts), color, () => SetUp(format)).Say($"{NameOf(format)}, {About(format)}");
+            tile.Padding = new(20, 22);
+            Grid.SetColumn(tile, (int)format);
+            tiles.Children.Add(tile);
+        }
+        return tiles;
+    }
+
+    private static Button Tile(string name, Control content, string color, Action click)
+    {
+        var tile = Look.Card(name, content, click, false);
+        ToolTip.SetTip(tile, null);
+        tile.CornerRadius = new(14);
+        foreach (var state in new[] { "", "PointerOver", "Pressed" })
+            tile.Resources["ButtonBackground" + state] = Look.Tint(color, state == "" ? .09 : .16);
+        tile.Background = Look.Tint(color, .09);
+        return tile;
+    }
+
+    private static Grid Beside(Control icon, Control texts)
+    {
+        Grid.SetColumn(texts, 1);
+        return new() { ColumnDefinitions = new("Auto,*"), ColumnSpacing = 12, Children = { icon, texts } };
+    }
+
     private static Ellipse Sun() => new() { Width = 9, Height = 9, Fill = Look.Sun, VerticalAlignment = VerticalAlignment.Center };
 
-    private void Pick(ConnectorKind kind) => Show(s =>
+    private void SetUp(ExportFormat format) => Show(s =>
     {
-        if (s.Draft?.Kind == kind)
-            return;
         s.Close();
-        s.Selected = kind;
-        if (_exporter[kind] is null)
-            s.Draft = _exporter.Draft(kind) with { Target = kind == ConnectorKind.Program || Launch.InFlatpak ? null : DefaultFolder };
+        s.Draft = _exporter.Draft(format) with { Target = format == ExportFormat.Api || Launch.InFlatpak ? null : DefaultFolder };
     });
 
     /// <summary>Null where there is no folder for documents. Then the app asks each time.</summary>
@@ -205,7 +239,7 @@ internal sealed class ExportView : UserControl
 
     private Grid When(Connector draft)
     {
-        var parts = Look.Stack(8, Step(1), Look.Heading(IsProgram(draft) ? T("When do you sync?", "Wann übermittelst du?") : T("When do you export?", "Wann exportierst du?"), 24));
+        var parts = Look.Stack(8, Step(1, draft.Format), Look.Heading(IsProgram(draft) ? T("When do you sync?", "Wann übermittelst du?") : T("When do you export?", "Wann exportierst du?"), 24));
         var hint = Look.Label(T("Pick one or more days. They can be combined.", "Wähl einen oder mehrere Tage aus, sie lassen sich kombinieren."), color: "Dim");
         hint.Margin = new(0, 0, 0, 10);
         parts.Children.Add(hint);
@@ -292,20 +326,24 @@ internal sealed class ExportView : UserControl
         hint.Margin = new(0, 0, 0, 10);
         var done = Look.Button("ExportDone", T("Done", "Fertig"), () =>
         {
-            if (IsProgram(draft) && !_api.Enabled)
-                _api.SetEnabled(true); // otherwise there is nothing to read
+            var named = draft with { Name = _state.Name ?? draft.Name };
             _state.Close();
-            _exporter.Save(draft);
+            _state.Selected = _exporter.Save(named).Id;
+            Show(_ => { });
         }, true);
-        var parts = Look.Stack(8, Step(2), Look.Heading(T("A few details", "Ein paar Details"), 24), hint, Fields(draft, c => Show(s => s.Draft = c)), Foot(done, () => Show(s => s.Details = false)));
+        var parts = Look.Stack(8, Step(2, draft.Format), Look.Heading(T("A few details", "Ein paar Details"), 24), hint, Fields(draft, c => Show(s => s.Draft = c)), Foot(done, () => Show(s => s.Details = false)));
         return Columns(parts, Look.Label(draft.Rules.Count > 0 ? Sentence(draft.Rules) : T("No fixed days", "Keine fixen Tage")));
     }
 
-    private static StackPanel Step(int step)
+    private static StackPanel Step(int step, ExportFormat format)
     {
         var bars = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new(0, 0, 0, 8) };
+        var (color, icon) = Looks[format];
+        var name = Look.Label(NameOf(format), 14, color: "Dim");
+        name.Margin = new(4, 0, 10, 0);
+        bars.Children.AddRange([Badge(icon, color, 28), name]);
         for (var i = 1; i <= 2; i++)
-            bars.Children.Add(new Border { Width = 34, Height = 5, CornerRadius = new(3) }.Paint(Border.BackgroundProperty, i <= step ? "Hot" : "Line"));
+            bars.Children.Add(new Border { Width = 34, Height = 5, CornerRadius = new(3), VerticalAlignment = VerticalAlignment.Center }.Paint(Border.BackgroundProperty, i <= step ? "Hot" : "Line"));
         return bars.Say(T($"Step {step} of 2", $"Schritt {step} von 2"));
     }
 
@@ -321,7 +359,8 @@ internal sealed class ExportView : UserControl
 
     private Grid Settings(Connector c)
     {
-        var title = Look.Heading(NameOf(c.Kind), 24);
+        var title = Look.Heading(c.Name, 24);
+        title.TextTrimming = TextTrimming.CharacterEllipsis;
         title.VerticalAlignment = VerticalAlignment.Center;
         var rules = Look.Stack(8, Look.Label(IsProgram(c) ? T("Sync days", "Tage zum Übermitteln") : T("Export days", "Tage zum Exportieren")));
         for (var i = 0; i < c.Rules.Count; i++)
@@ -341,19 +380,26 @@ internal sealed class ExportView : UserControl
         if (c.Rules.Count == 0)
             rules.Children.Add(Look.Label(T("None, you export whenever you like.", "Keine, du exportierst, wann du willst."), color: "Dim"));
         rules.Children.Add(Left(Look.Quiet("AddRule", T("Add a day", "Tag dazunehmen"), () => Save(c with { Rules = [.. c.Rules, NewRule(RuleKind.Weekly)] }))));
-        var remove = Left(Look.Quiet("RemoveConnector", T("Remove this connector", "Nicht mehr verwenden"), () =>
+        Control remove = _state.Removing
+            ? Look.Side(Look.Label(T("Its days and what was sent are forgotten.", "Die Tage und was übermittelt wurde, werden vergessen."), color: "Dim"), Look.Button("RemoveForGood", T("Remove", "Entfernen"), () =>
+            {
+                _state.Close();
+                _exporter.Remove(c.Id);
+            }), Look.Quiet("KeepConnector", T("Keep it", "Behalten"), () => Show(s => s.Removing = false)))
+            : Left(Look.Quiet("RemoveConnector", T("Remove this connector", "Diesen Connector entfernen"), () => Show(s => s.Removing = true), "Dim"));
+        remove.Margin = new(_state.Removing ? 0 : -8, 14, 0, 0);
+        return Columns(Look.Stack(14, Look.Side(Look.Arrow("ExportBack", "‹", () => Show(s => s.Close())).Say(T("Back to your days", "Zurück zu deinen Tagen")), title), rules, Fields(c, Save, name =>
         {
-            _state.Close();
-            _state.Selected = null;
-            _exporter.Remove(c.Kind);
-        }, "Dim"));
-        remove.Margin = new(-8, 14, 0, 0);
-        return Columns(Look.Stack(14, Look.Side(Look.Arrow("ExportBack", "‹", () => Show(s => s.Close())).Say(T("Back to your days", "Zurück zu deinen Tagen")), title), rules, Fields(c, Save), remove), Upcoming(c, 6));
+            _exporter.Rename(c.Id, name);
+            title.Text = name;
+            _name?.Text = name;
+        }), remove), Upcoming(c, 6));
 
-        void Save(Connector changed) => _exporter.Save(changed);
+        // The name is typed without building the page anew, so the page may still have the old one.
+        void Save(Connector changed) => _exporter.Save(changed with { Name = _state.Name ?? changed.Name });
     }
 
-    private StackPanel Fields(Connector c, Action<Connector> change)
+    private StackPanel Fields(Connector c, Action<Connector> change, Action<string>? named = null)
     {
         var list = Look.Stack(0);
         void Field(string title, string hint, Control control)
@@ -366,12 +412,33 @@ internal sealed class ExportView : UserControl
             list.Children.Add(new Border { BorderThickness = new(0, 0, 0, 1), Padding = new(0, 10), MinHeight = 58, Child = new Grid { ColumnDefinitions = new("*,Auto"), ColumnSpacing = 16, Children = { texts, control } } }.Paint(Border.BorderBrushProperty, "Line"));
         }
 
+        var called = new TextBox { Name = "ConnectorName", Text = _state.Name ?? c.Name, Width = 220, MaxLength = 40 }.Say(T("Name of the connector", "Name des Connectors"));
+        called.TextChanged += (_, _) =>
+        {
+            if (called.Text?.Trim() is not { Length: > 0 } name || name == (_state.Name ?? c.Name))
+                return;
+            _state.Name = name;
+            named?.Invoke(name);
+        };
+        Field("Name", "", called);
         if (IsProgram(c))
         {
+            if (_api.Problem is { } problem)
+                list.Children.Add(Look.Label(problem, 14, color: "Hot"));
             if (!Launch.InFlatpak)
                 Field(T("Your program", "Dein Programm"), c.Target is { } file ? System.IO.Path.GetFileName(file) : T("Not chosen. You can also start it yourself.", "Nicht gewählt. Du kannst es auch selbst starten."), Look.Button("ChooseTarget", T("Choose", "Auswählen"), () => ChooseProgram(path => change(c with { Target = path }))));
-            var key = Look.Button("CopyKey", T("Copy key", "Schlüssel kopieren"), () => TopLevel.GetTopLevel(this)?.Clipboard?.SetTextAsync(_api.Key));
-            Field(T("Key for your program", "Schlüssel für dein Programm"), Launch.InFlatpak ? T("Start your program yourself. The key lets it read your hours.", "Starte dein Programm selbst. Mit dem Schlüssel kann es deine Stunden lesen.") : T("It gets the key when Feierabend starts it.", "Wenn Feierabend es startet, bekommt es ihn von selbst."), key);
+            Button copy = null!;
+            copy = Look.Button("CopyKey", T("Copy key", "Schlüssel kopieren"), async () =>
+            {
+                if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+                {
+                    await clipboard.SetTextAsync(c.Key);
+                    copy.Content = T("Copied", "Kopiert");
+                }
+            });
+            Field(T("Key", "Schlüssel"), T("Your program only needs it when it runs by itself", "Dein Programm braucht ihn nur, wenn es von selbst läuft"),
+                Look.Side(copy, Look.Quiet("NewKey", T("New key", "Neuer Schlüssel"), () => change(c with { Key = Exporter.NewKey() }), "Dim").Say(T("The old key stops working", "Der alte Schlüssel gilt dann nicht mehr"))));
+            Field(T("Guide", "Anleitung"), T("How a program reads your hours, with an example", "Wie ein Programm deine Stunden liest, mit einem Beispiel (Englisch)"), Look.Button("ExportGuide", T("Open", "Öffnen"), () => _ = TopLevel.GetTopLevel(this)?.Launcher.LaunchUriAsync(new(Guide))));
         }
         else
             Field(T("Save to", "Speichern in"), c.Target ?? T("You are asked each time", "Du wirst jedes Mal gefragt"), Look.Button("ChooseTarget", T("Choose folder", "Ordner auswählen"), () => ChooseFolder(path => change(c with { Target = path }))));
@@ -425,7 +492,7 @@ internal sealed class ExportView : UserControl
 
     // The days of a connector
 
-    private static bool IsProgram(Connector c) => c.Kind == ConnectorKind.Program;
+    private static bool IsProgram(Connector c) => c.Format == ExportFormat.Api;
 
     private Grid Days(Connector c)
     {
@@ -433,7 +500,9 @@ internal sealed class ExportView : UserControl
         var (all, due, isDay) = (_exporter.Lines(c), _exporter.DueSince(c), _exporter.IsExportDay(c, today));
         var monday = today.AddDays(-ExportDates.Weekday(today));
         var lines = all.Where(l => l.State != LineState.Sent || l.Date >= monday).ToList();
-        var (ready, running) = (all.Where(l => l.CanSend).ToList(), _state.Run is { Ended: false });
+        var ready = all.Where(l => l.CanSend).ToList();
+        var busy = _state.Run is { Ended: false }; // one at a time
+        var running = busy && _state.Run!.Connector == c.Id;
         // Clocking out is only offered when today belongs to this export.
         var clockOut = isDay && all.Any(l => l.State == LineState.Running);
         var open = all.Count(l => l.State is not (LineState.Sent or LineState.Next or LineState.Running or LineState.Missing));
@@ -463,8 +532,14 @@ internal sealed class ExportView : UserControl
                     _tracker.ClockOut();
                 HandOver(c);
             }, true);
-            (go.IsEnabled, go.MinHeight, go.Padding) = (count > 0 && !running, 44, new(22, 6));
+            (go.IsEnabled, go.MinHeight, go.Padding) = (count > 0 && !busy, 44, new(22, 6));
             actions.Children.Add(go);
+            if (running)
+            {
+                var said = Look.Label(_state.Run!.Line ?? "", color: "Dim");
+                (said.Name, said.TextTrimming, said.MaxLines) = ("ProgramLine", TextTrimming.CharacterEllipsis, 2);
+                _said = said;
+            }
             if (running)
                 actions.Children.Add(Look.Quiet("StopWaiting", T("Stop waiting", "Nicht mehr warten"), () => Show(s => s.Run = null), "Dim"));
             else if (clockOut && ready.Count > 0)
@@ -490,7 +565,19 @@ internal sealed class ExportView : UserControl
         side.Children.Add(once);
         var head = Look.Stack(4, title, note);
         head.Margin = new(0, 0, 0, 16);
-        return Columns(Look.Stack(0, head, list, actions), side);
+        var parts = Look.Stack(0, head, list, actions);
+        if (_said is { } line)
+        {
+            line.Margin = new(0, 10, 0, 0);
+            parts.Children.Add(line);
+        }
+        if (!running && _state.Problem is { } failed && failed.Connector == c.Id)
+        {
+            var problem = Look.Label(failed.Text, color: "Hot");
+            (problem.Name, problem.Margin) = ("ProgramProblem", new(0, 10, 0, 0));
+            parts.Children.Add(problem);
+        }
+        return Columns(parts, side);
     }
 
     private static Border Line(Control content) => new Border { BorderThickness = new(0, 0, 0, 1), Padding = new(0, 5), MinHeight = 50, Child = content }.Paint(Border.BorderBrushProperty, "Line");
@@ -575,9 +662,16 @@ internal sealed class ExportView : UserControl
         var parts = new WrapPanel { ItemSpacing = 18, LineSpacing = 4, Margin = new(0, 4, 0, 8) }.With(shown.Entries.Select(e => new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7, Children = { Look.Dot(e.Project.Color), Look.Label(e.Project.Name, 14), Look.Label(Duration(e.Minutes) + (e.CostCentre is { } code ? $", {code}" : ""), 14, color: "Dim") } }));
         // For hours that were entered by hand, or that got lost on the way
         parts.Children.Add(l.State == LineState.Sent
-            ? Look.Quiet("MarkNotSent", T("Hand over again", "Noch einmal weitergeben"), () => _exporter.MarkNotSent(l.Date, c.Kind))
-            : Look.Quiet("MarkSent", T("Mark as done", "Als erledigt markieren"), () => _exporter.MarkSent([(l.Date, shown.Revision)], c.Kind)));
+            ? Look.Quiet("MarkNotSent", T("Hand over again", "Noch einmal weitergeben"), () => _exporter.MarkNotSent(l.Date, c.Id))
+            : Look.Quiet("MarkSent", T("Mark as done", "Als erledigt markieren"), () => _exporter.MarkSent([(l.Date, shown.Revision)], c.Id)));
         return Line(Look.Stack(0, row, parts));
+    }
+
+    /// <summary>Only the line changes. Building the page anew for each one would make it flicker.</summary>
+    private void Heard(ProgramRun run)
+    {
+        if (_state.Run == run)
+            _said?.Text = run.Line;
     }
 
     private void Tell(string text) => (TopLevel.GetTopLevel(this) as MainWindow)?.Tell(text);
@@ -591,42 +685,47 @@ internal sealed class ExportView : UserControl
             return;
         if (IsProgram(c))
         {
-            if (!_api.Enabled)
-                _api.SetEnabled(true);
             if (c.Target is null || Launch.InFlatpak)
             {
                 window?.Tell(T("Start your program now. The days change to Sent as it reports them.", "Starte jetzt dein Programm. Die Tage gelten als übermittelt, sobald es sie meldet."));
                 return;
             }
-            var run = new ProgramRun(() => $"http://127.0.0.1:{(_api.Port == 0 ? ApiServer.DefaultPort : _api.Port)}", _api.Key, [.. days.Select(d => d.Date)]);
+            var run = new ProgramRun(() => $"http://127.0.0.1:{(_api.Port == 0 ? ApiServer.DefaultPort : _api.Port)}", c, [.. days.Select(d => d.Date)]);
+            run.Said += () => (MainWindow.Shown?.ExportPage ?? this).Heard(run);
             run.Finished += problem =>
             {
                 if (_state.Run != run)
                     return;
                 _state.Run = null;
-                var left = _exporter.Lines(c).Count(l => l.CanSend && run.Days.Contains(l.Date));
-                window?.ShowAgain();
+                var left = _exporter[c.Id] is { } still ? _exporter.Lines(still).Count(l => l.CanSend && run.Days.Contains(l.Date)) : 0;
                 if (problem is not null || left > 0)
-                    window?.Tell(problem ?? T($"Your program has ended, but {Words.Count(left, "day")} {(left == 1 ? "wasn't" : "weren't")} reported as sent.", $"Dein Programm ist fertig, hat aber {Words.Count(left, "day")} nicht als übermittelt gemeldet."));
+                {
+                    var text = problem ?? T($"Your program has ended, but {Words.Count(left, "day")} {(left == 1 ? "wasn't" : "weren't")} reported as sent.", $"Dein Programm ist fertig, hat aber {Words.Count(left, "day")} nicht als übermittelt gemeldet.");
+                    _state.Problem = (c.Id, text);
+                    if (window?.IsOn("Export") != true || _state.Selected != c.Id)
+                        window?.Tell($"{c.Name}: {text}");
+                }
+                window?.ShowAgain();
             };
+            _state.Problem = null;
             _state.Run = run;
             run.Start(c.Target);
             window?.ShowAgain();
             return;
         }
 
-        var excel = c.Kind == ConnectorKind.Excel;
+        var excel = c.Format == ExportFormat.Excel;
         var text = excel ? Exporter.ToCsv(days, CultureInfo.CurrentCulture) : new TogglFormat(_tracker, _exporter).DaysAsJson(days);
         var name = $"feierabend-{days[0].Date:yyyy-MM-dd}-{days[^1].Date:yyyy-MM-dd}{(excel ? ".csv" : ".json")}";
         if (c.Target is not { } folder)
         {
             if (window is not null && await ExportFile.Ask(window, name, text, excel))
-                _exporter.MarkSent(days.Select(d => (d.Date, d.Revision)), c.Kind);
+                _exporter.MarkSent(days.Select(d => (d.Date, d.Revision)), c.Id);
             return;
         }
         if (ExportFile.Save(folder, name, text, excel) is { } path)
         {
-            _exporter.MarkSent(days.Select(d => (d.Date, d.Revision)), c.Kind);
+            _exporter.MarkSent(days.Select(d => (d.Date, d.Revision)), c.Id);
             window?.Tell(T($"Saved as {path}", $"Gespeichert als {path}"));
         }
         else
@@ -707,7 +806,7 @@ internal sealed class ExportView : UserControl
     {
         var period = _state.Period;
         var (from, to) = period.Dates(_tracker.Today);
-        var days = _exporter.Days(from, to, new(ConnectorKind.Excel) { Rounding = _exporter.Rounding });
+        var days = _exporter.Days(from, to, new(0, ExportFormat.Excel) { Rounding = _exporter.Rounding });
         void Turn(ExportPeriod p) => Show(s => s.Period = p);
 
         var title = Look.Heading(period.Month ? from.In("MMMM yyyy") : Words.Span(from, to), 24);

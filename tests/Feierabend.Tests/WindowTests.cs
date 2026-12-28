@@ -48,6 +48,13 @@ public sealed class WindowTests
         test(t);
     }, CancellationToken.None);
 
+    private static Task OnAsync(Func<TestTracker, Task> test) => Session.Dispatch(async () =>
+    {
+        using var t = Example();
+        await test(t);
+        return true;
+    }, CancellationToken.None);
+
     internal static void Settle()
     {
         for (var i = 0; i < 3; i++)
@@ -89,7 +96,7 @@ public sealed class WindowTests
     internal static MainWindow OpenWindow(TestTracker t)
     {
         var exporter = new Exporter(t.Tracker, t.Store);
-        var w = new MainWindow(t.Tracker, exporter, new ApiServer(t.Tracker, exporter, t.Store, f => Task.FromResult(f())), new(t.Tracker, t.Store, work => Dispatcher.UIThread.Post(work), () => { }, port: 1));
+        var w = new MainWindow(t.Tracker, exporter, new ApiServer(t.Tracker, exporter, f => Task.FromResult(f())), new(t.Tracker, t.Store, work => Dispatcher.UIThread.Post(work), () => { }, port: 1));
         w.Show();
         Settle();
         return w;
@@ -747,11 +754,10 @@ public sealed class WindowTests
         string Text(string name) => Find<TextBlock>(w, name).Text!;
         bool Has(string name) { Settle(); return w.GetVisualDescendants().OfType<Control>().Any(c => c.Name == name); }
         Shot(w, "export-first");
-        Assert.Equal("Set up", Text("Connector_Excel"));
+        Assert.All(new[] { "Add_Api", "Add_Excel", "Add_Json" }, name => Assert.True(Has(name)));
         Assert.False(Has("ExportSun"));
 
-        Click(Find<Button>(w, "Tile_Program"));
-        Assert.Equal("Setting up", Text("Connector_Program"));
+        Click(Find<Button>(w, "Add_Api"));
         Assert.False(Find<Button>(w, "ExportNextStep").IsEnabled);
         Click(Find<Button>(w, "Rule_Weekly"));
         Click(Find<Button>(w, "Weekly_3"));
@@ -759,12 +765,15 @@ public sealed class WindowTests
         Click(Find<Button>(w, "Rule_Last"));
         Shot(w, "export-when");
         Click(Find<Button>(w, "ExportNextStep"));
+        Type(w, "ConnectorName", "Company sync");
+        Find<ComboBox>(w, "ExportRounding").SelectedIndex = 2; // builds the page anew, and the name stays
+        Assert.Equal("Company sync", Find<TextBox>(w, "ConnectorName").Text);
         Shot(w, "export-details");
         Assert.Empty(new Exporter(t.Tracker, t.Store).Connectors); // nothing is saved before the end
         Click(Find<Button>(w, "ExportDone"));
-        Assert.Equal([new(RuleKind.Weekly, 3), new(RuleKind.Last)], new Exporter(t.Tracker, t.Store)[ConnectorKind.Program]!.Rules);
-        Assert.Equal("1", t.Store.Setting("api")); // or the program couldn't read anything
-        Assert.Equal(("Sync today", "Due today"), (Text("ExportAnswer"), Text("Connector_Program")));
+        Assert.Equal([new(RuleKind.Weekly, 3), new(RuleKind.Last)], new Exporter(t.Tracker, t.Store)[1]!.Rules);
+        Assert.Equal("Company sync", new Exporter(t.Tracker, t.Store)[1]!.Name);
+        Assert.Equal(("Sync today", "Due today"), (Text("ExportAnswer"), Text("Connector_1")));
         Assert.True(Has("ExportSun"));
         Shot(w, "export-open");
 
@@ -785,19 +794,39 @@ public sealed class WindowTests
         Click(Find<Button>(w, "MarkNotSent"));
         Shot(w, "export-day");
 
-        // A second connector has its own days, and leaves the first one alone
-        Click(Find<Button>(w, "Tile_Json"));
+        // A second one with the same format has its own name and days, and leaves the first one alone
+        Click(Find<Button>(w, "Add_Api"));
         Click(Find<Button>(w, "NoRules"));
         Click(Find<Button>(w, "ExportDone"));
-        Assert.Equal(("No fixed days", "Due today"), (Text("Connector_Json"), Text("Connector_Program")));
+        Assert.Equal(("No fixed days", "Due today"), (Text("Connector_2"), Text("Connector_1")));
         Click(Find<Button>(w, "ChangeConnector"));
         Click(Find<Button>(w, "AddRule"));
         Find<ComboBox>(w, "RuleKind_0").SelectedIndex = 4;
         Find<ComboBox>(w, "RuleValue_0").SelectedIndex = 19;
-        Assert.Equal([new(RuleKind.Monthly, 20)], new Exporter(t.Tracker, t.Store)[ConnectorKind.Json]!.Rules);
+        var key = new Exporter(t.Tracker, t.Store)[2]!.Key;
+        Click(Find<Button>(w, "NewKey"));
+        Type(w, "ConnectorName", " ");
+        Type(w, "ConnectorName", "Time sheet");
+        var second = new Exporter(t.Tracker, t.Store)[2]!;
+        Assert.Equal(("Time sheet", 20), (second.Name, second.Rules[0].Value));
+        Assert.NotEqual(key, second.Key);
         Shot(w, "export-settings");
+        Click(Find<Button>(w, "AddRule")); // the name is kept by what comes after it
+        Assert.Equal("Time sheet", new Exporter(t.Tracker, t.Store)[2]!.Name);
+        Click(Find<Button>(w, "Add_Excel"));
+        Click(Find<Button>(w, "NoRules"));
+        Click(Find<Button>(w, "ExportDone"));
+        Click(Find<Button>(w, "Add_Json"));
+        Click(Find<Button>(w, "NoRules"));
+        Click(Find<Button>(w, "ExportDone"));
+        Shot(w, "export-four");
+        Click(Find<Button>(w, "ChangeConnector"));
         Click(Find<Button>(w, "RemoveConnector"));
-        Assert.Equal("Set up", Text("Connector_Json"));
+        Click(Find<Button>(w, "KeepConnector"));
+        Assert.True(Has("Tile_4"));
+        Click(Find<Button>(w, "RemoveConnector"));
+        Click(Find<Button>(w, "RemoveForGood"));
+        Assert.False(Has("Tile_4"));
         Assert.Equal("Sync today", Text("ExportAnswer"));
         w.RequestedThemeVariant = ThemeVariant.Dark;
         Shot(w, "export-dark");
@@ -812,7 +841,7 @@ public sealed class WindowTests
         t.Tracker.SetStart(new(Monday, 390, 25));
         var folder = Path.Combine(t.Folder, "files");
         var exporter = new Exporter(t.Tracker, t.Store);
-        exporter.Save(exporter.Draft(ConnectorKind.Excel) with { Rules = [new(RuleKind.Weekly, 3)], Target = folder });
+        exporter.Save(exporter.Draft(ExportFormat.Excel) with { Rules = [new(RuleKind.Weekly, 3)], Target = folder });
         var w = Open(t, "Export");
         Assert.Equal("Clock out and export 4 days", Find<Button>(w, "ExportGo").Content);
         Click(Find<Button>(w, "WithoutToday"));
@@ -827,32 +856,65 @@ public sealed class WindowTests
         w.Close();
     });
 
-    [Fact]
-    public async Task The_program_gets_the_key_and_the_days()
+    [Theory]
+    [InlineData("echo \"$FEIERABEND_URL $FEIERABEND_KEY\"\nexit 0", null, "http://127.0.0.1:8767 secret")]
+    [InlineData("echo Entering Monday\nexit 3", "Entering Monday", "Entering Monday")]
+    [InlineData("exit 3", "send.sh stopped with error 3.", null)]
+    [InlineData("echo Entering Monday\nprintf 'Unhandled exception. System.TimeoutException: The page didn’t open.\\n   at Program.Main()\\n' >&2\nexit 1", "The page didn’t open.", "Entering Monday")]
+    [InlineData("echo Done\nsleep 30 &\nexit 0", null, "Done")] // like a browser that stays open
+    public Task The_program_gets_the_key_and_says_how_it_goes(string text, string? problem, string? line) => OnAsync(async t =>
     {
         if (OperatingSystem.IsWindows())
-            return; // the script below is for a Unix shell
-        using var t = new TestTracker();
-        var (script, output) = (Path.Combine(t.Folder, "send.sh"), Path.Combine(t.Folder, "out.txt"));
-        File.WriteAllText(script, "#!/bin/sh\necho \"$FEIERABEND_URL $FEIERABEND_KEY $FEIERABEND_DAYS\" > out.txt\nexit 3\n");
-        if (!OperatingSystem.IsWindows())
-            File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            return; // the script is for a Unix shell
+        var script = Path.Combine(t.Folder, "send.sh");
+        File.WriteAllText(script, $"#!/bin/sh\n{text}\n");
+        File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserExecute);
         var ended = new TaskCompletionSource<string?>();
-        await Session.Dispatch(() =>
-        {
-            var run = new ProgramRun(() => "http://127.0.0.1:8767", "secret", [Monday, Today]);
-            run.Finished += ended.SetResult;
-            run.Start(script);
-        }, CancellationToken.None);
+        var run = new ProgramRun(() => "http://127.0.0.1:8767", new(1, ExportFormat.Api) { Key = "secret" }, [Monday, Today]);
+        run.Finished += ended.SetResult;
+        run.Start(script);
         for (var i = 0; i < 100 && !ended.Task.IsCompleted; i++)
         {
             await Task.Delay(50);
-            await Session.Dispatch(Settle, CancellationToken.None);
+            Settle();
         }
-        Assert.Equal("send.sh stopped with error 3.", await ended.Task.WaitAsync(TimeSpan.FromSeconds(1)));
-        Assert.Equal("http://127.0.0.1:8767 secret 2027-01-11,2027-01-14\n", File.ReadAllText(output));
-        Assert.Equal(["-NoProfile", "-File", "a b.ps1"], new ProgramRun(() => "", "", []).Command("a b.ps1").ArgumentList);
-    }
+        Assert.True(ended.Task.IsCompleted);
+        Assert.Equal(problem, await ended.Task);
+        Assert.Equal(line, run.Line);
+        Assert.Equal(["-NoProfile", "-File", "a b.ps1"], run.Command("a b.ps1").ArgumentList);
+    });
+
+    [Fact]
+    public Task The_page_shows_what_the_program_says_and_what_went_wrong() => OnAsync(async t =>
+    {
+        if (OperatingSystem.IsWindows())
+            return; // the script is for a Unix shell
+        foreach (var id in new[] { 0, 3 })
+            t.Tracker.SaveProject(t.Tracker.Find(id) with { CostCentres = [new(new(2000, 1, 1), "1000")] });
+        var (script, go) = (Path.Combine(t.Folder, "send.sh"), Path.Combine(t.Folder, "go"));
+        File.WriteAllText(script, $"#!/bin/sh\necho Entering 11 January\nwhile [ ! -e '{go}' ]; do sleep 0.05; done\necho The page did not open >&2\nexit 1\n");
+        File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        var exporter = new Exporter(t.Tracker, t.Store);
+        exporter.Save(exporter.Draft(ExportFormat.Api) with { Name = "Company sync", Target = script });
+        var w = Open(t, "Export");
+        async Task Until(string name, string text)
+        {
+            for (var i = 0; i < 100 && w.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(b => b.Name == name)?.Text != text; i++)
+            {
+                await Task.Delay(50);
+                Settle();
+            }
+            Assert.Equal(text, Find<TextBlock>(w, name).Text);
+        }
+        Click(Find<Button>(w, "ExportGo"));
+        await Until("ProgramLine", "Entering 11 January");
+        Shot(w, "export-running");
+        File.WriteAllText(go, "");
+        await Until("ProgramProblem", "The page did not open");
+        Assert.True(Find<Button>(w, "ExportGo").IsEnabled);
+        Shot(w, "export-problem");
+        w.Close();
+    });
 
     [Fact]
     public Task Any_week_or_month_can_be_saved_once() => On(t =>
@@ -867,16 +929,11 @@ public sealed class WindowTests
         Click(Find<Button>(w, "ExportPrevious"));
         Assert.Throws<InvalidOperationException>(() => Find<Button>(w, "SaveCsv"));
         Click(Find<Button>(w, "ExportBack"));
-        Find<Button>(w, "Tile_Excel");
+        Find<Button>(w, "Add_Excel");
 
         w.Go("Settings");
         Section(w, "App");
-        Find<CheckBox>(w, "Api").IsChecked = true;
-        var key = Find<TextBox>(w, "ApiKey").Text;
-        Click(Find<Button>(w, "NewKey"));
-        Assert.NotEqual(key, Find<TextBox>(w, "ApiKey").Text);
         Shot(w, "settings");
-        Find<CheckBox>(w, "Api").IsChecked = false;
         w.Close();
     });
 

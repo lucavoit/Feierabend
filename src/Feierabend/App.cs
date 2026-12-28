@@ -53,9 +53,9 @@ internal sealed class App : Application
         _store = new(Path.Combine(Program.DataFolder, "feierabend.db"));
         _tracker = new(_store, Program.Clock);
         _exporter = new(_tracker, _store);
-        _api = new(_tracker, _exporter, _store, async work => await Dispatcher.UIThread.InvokeAsync(work));
-        if (_api.Enabled)
-            _api.Start();
+        _api = new(_tracker, _exporter, async work => await Dispatcher.UIThread.InvokeAsync(work));
+        _api.Follow();
+        _tracker.Changed += _ => _api.Follow();
         _deck = new(_tracker, _store, work => Dispatcher.UIThread.Post(work), ShowWindow, Launch.TrayCommand());
         _deck.Start();
         _mini = new(_tracker, ShowWindow);

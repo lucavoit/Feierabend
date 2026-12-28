@@ -84,7 +84,7 @@ Most rules can be changed in the settings:
   German names in both languages.
 - **Reminders:** the break that is due, and how lively the small rewards are.
 - **Display:** English or German, light or dark, the timers, the hours a day shows and what drawing snaps to.
-- **App:** starting with Windows, your deck, the export interface, the import from Toggl and where your data is.
+- **App:** starting with Windows, your deck, the import from Toggl and where your data is.
 
 The holidays come with the app, and those around Easter are calculated. Nothing is looked up online.
 
@@ -130,9 +130,10 @@ anything from you, and he is drawn only while you can see him. To send him away,
 
 ## Get your hours out
 
-The export page has three ways to hand over your hours: your own program, an Excel file or a JSON file.
-Click one and two short questions set it up: on which days you export, and a few details. You can use
-several, and each has its own days and remembers what it was given.
+On the export page you add a connector for every place your hours go. It has a name and a format: *API* for
+your own program, *Excel/CSV* or *JSON* for a file. Two short questions set it up: on which days you export,
+and a few details. You can have as many as you like, also with the same format. Each has its own days and
+remembers what it was given.
 
 - **Days:** every week, every second week, the first or last workday of the month, a fixed day of the
   month or every workday, also combined. When such a day is a holiday or a day off, it moves to the
@@ -144,7 +145,8 @@ several, and each has its own days and remembers what it was given.
 
 *Just export once* saves any week or month without setting anything up.
 
-How your own program reads the hours is in [docs/EXPORT.md](docs/EXPORT.md).
+Everything stays on your computer. [docs/EXPORT.md](docs/EXPORT.md) explains the connectors in depth, with a
+complete example in C#.
 
 ## Coming from Toggl
 
