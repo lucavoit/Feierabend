@@ -97,6 +97,38 @@ public sealed class DeckTests : IDisposable
         Assert.Equal(DeckState.Off, link.State);
     }
 
+    [Fact]
+    public async Task Shares_the_day_and_follows_the_switches_while_Dockhand_runs()
+    {
+        using var dockhand = new FakeDockhand();
+        var gate = new object();
+        void On(Action work) { lock (gate) work(); }
+        using var link = new DeckLink(_t.Tracker, _t.Store, On, () => { }, "\"x\" --tray", dockhand.Port, TimeSpan.FromMilliseconds(50));
+        const string day = "PUT /v1/apps/feierabend/together";
+        On(() => { _t.Tracker.ClockIn(); link.SetEnabled(true); });
+        await Until(() => dockhand.Saw(day, "\"dayEnds\":\"2027-"));
+        Assert.False(link.IsTogether); // it has the keys, but said nothing about the rest
+
+        dockhand.Emit("""{"event":"together","links":{"end":true,"ride":true,"heli":true},"ride":{"line":"S31","leave":"2027-01-14T16:34:00","departs":"2027-01-14T16:42:00"},"heli":"deck","met":true}""");
+        await Until(() => link.IsTogether);
+        Assert.Equal(("S31", new TimeSpan(16, 42, 0)), (link.Ride!.Line, link.Ride.Departs.TimeOfDay));
+        Assert.True(link is { HeliIsOnDeck: true, HeliIsKnown: true });
+        On(() => link.SetFront(true));
+        await Until(() => dockhand.Saw(day, "\"front\":true"));
+        On(() => link.Switch(DeckLinks.RideName, false));
+        await Until(() => dockhand.Saw("PUT /v1/apps/feierabend/links", "\"ride\":false"));
+
+        dockhand.Emit("""{"event":"together","links":{"end":false,"ride":false,"heli":false},"heli":"both"}""");
+        await Until(() => link.Links == new DeckLinks(false, false, false) && dockhand.Requests.Last(r => r.StartsWith(day)) is var last && !last.Contains("dayEnds"));
+        Assert.Null(link.Ride);
+        Assert.False(link.HeliIsOnDeck);
+
+        dockhand.Allowed = false;
+        dockhand.Drop();
+        await Until(() => !link.IsTogether);
+        Assert.Equal(new DeckLinks(false, false, false), link.Links); // remembered
+    }
+
     private static async Task Until(Func<bool> done)
     {
         for (var i = 0; i < 500 && !done(); i++)

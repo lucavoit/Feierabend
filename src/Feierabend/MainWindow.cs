@@ -42,6 +42,8 @@ internal sealed class MainWindow : Window
     /// <summary>What is below the title bar: the app or the first start.</summary>
     private readonly ContentControl _body = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
     private readonly DispatcherTimer _toastTimer = new() { Interval = TimeSpan.FromSeconds(6) };
+    private readonly HeliView _heli;
+    internal DeckLink Deck => _deck;
     private Calendar? _calendar;
     private Scenario? _scenario;
     private string _current = "Today";
@@ -54,6 +56,7 @@ internal sealed class MainWindow : Window
     public MainWindow(Tracker tracker, Exporter exporter, ApiServer api, DeckLink deck)
     {
         (_tracker, _exporter, _api, _deck) = (tracker, exporter, api, deck);
+        _heli = new(tracker, deck);
         Title = "Feierabend";
         (Width, Height, MinWidth, MinHeight) = (1160, 860, 860, 520);
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -70,7 +73,10 @@ internal sealed class MainWindow : Window
 
         _toastTimer.Tick += (_, _) => { _toastTimer.Stop(); _toastBox.IsVisible = false; };
         tracker.Changed += OnChanged;
-        Closed += (_, _) => { tracker.Changed -= OnChanged; _toastTimer.Stop(); _scenario?.Dispose(); };
+        deck.TogetherChanged += Tick; // the ride home
+        Activated += (_, _) => TellFront();
+        Deactivated += (_, _) => TellFront();
+        Closed += (_, _) => { tracker.Changed -= OnChanged; deck.TogetherChanged -= Tick; deck.SetFront(false); _toastTimer.Stop(); _scenario?.Dispose(); };
         ActualThemeVariantChanged += (_, _) => Build();
         Opened += (_, _) => FitScreen();
         KeyDown += (_, e) =>
@@ -86,12 +92,19 @@ internal sealed class MainWindow : Window
     }
 
     /// <summary>The first start. It can be repeated from the settings.</summary>
-    internal void SetUp() => _body.Content = new SetupView(_tracker, () =>
+    internal void SetUp()
     {
-        _body.Content = _app;
-        _toastBox.IsVisible = false;
-        Go("Today");
-    });
+        _body.Content = new SetupView(_tracker, _deck, () =>
+        {
+            _body.Content = _app;
+            _toastBox.IsVisible = false;
+            Go("Today");
+        });
+        TellFront();
+    }
+
+    /// <summary>Heli only comes over from the deck while his meadow is in view.</summary>
+    private void TellFront() => _deck.SetFront(IsActive && _current == "Today" && _body.Content == _app);
 
     /// <summary>A small screen with large text has less room than the window wants.</summary>
     private void FitScreen()
@@ -147,6 +160,7 @@ internal sealed class MainWindow : Window
         FillNav();
         _scroll.Offset = default;
         Build();
+        TellFront();
     }
 
     private void FillNav()
@@ -294,8 +308,19 @@ internal sealed class MainWindow : Window
         });
         texts.Children.Add(buttons);
         texts.Children.Add(StatusLine());
+        if (_deck.Ride is { } ride && ride.Leave >= _tracker.Clock.AddMinutes(-1))
+        {
+            var home = Look.Label(T($"Leave at {ride.Leave:HH:mm} for the {ride.Line} at {ride.Departs:HH:mm}", $"Um {ride.Leave:HH:mm} los zur {ride.Line} um {ride.Departs:HH:mm}"), 14, color: "White");
+            (home.Name, home.Margin) = ("RideLine", new(0, 2, 0, 0));
+            texts.Children.Add(home);
+        }
         (texts.Width, texts.HorizontalAlignment, texts.Margin) = (380, HorizontalAlignment.Left, new(28, 24, 0, 28));
         var top = new Panel { MinHeight = 270, Children = { new Landscape(_tracker), texts } };
+        if (_tracker.HeliOn)
+        {
+            (_heli.Parent as Panel)?.Children.Remove(_heli); // the same one, so he goes on with what he does
+            top.Children.Add(_heli);
+        }
 
         var notes = Look.Stack(8);
         if (_tracker.Forgotten is { } day)

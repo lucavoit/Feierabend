@@ -22,6 +22,7 @@
     <PackageReference Include="Avalonia.Themes.Fluent" />
     <PackageReference Include="Tmds.DBus.Protocol" />
     <AvaloniaResource Include="Assets\**" Exclude="Assets\*.ico" />
+    <EmbeddedResource Include="Heli\*.png" LogicalName="heli.%(Filename)%(Extension)" />
     <InternalsVisibleTo Include="Feierabend.Tests" />
   </ItemGroup>
 </Project>
