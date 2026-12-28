@@ -31,7 +31,7 @@ internal sealed class ExportView : UserControl
 {
     private static readonly int[] Steps = [0, 5, 15, 30];
 
-    public ExportView(Tracker tracker, Exporter exporter, ExportPeriod period, Action<ExportPeriod> show)
+    public ExportView(Tracker tracker, Exporter exporter, ExportPeriod period, Action<ExportPeriod> show, Func<string, Control?> says)
     {
         var (from, to) = period.Dates(tracker.Today);
         var days = exporter.Days(from, to);
@@ -51,7 +51,8 @@ internal sealed class ExportView : UserControl
 
         if (days.Count == 0)
         {
-            body.Children.Add(Look.Label(T("No finished days here yet.", "Hier gibt es noch keine fertigen Tage."), color: "Dim"));
+            body.Children.Add(says(T("No finished days here yet. Clock out once, and that day is ready to send.", "Hier gibt es noch keine fertigen Tage. Stemple einmal aus, dann kannst du den Tag übermitteln."))
+                ?? Look.Label(T("No finished days here yet.", "Hier gibt es noch keine fertigen Tage."), color: "Dim"));
             return;
         }
 

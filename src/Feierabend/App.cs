@@ -104,10 +104,17 @@ internal sealed class App : Application
         if (!reward.EndsDay && TaskbarTimer.FullScreenApp(_taskbar.Screens.Primary?.Bounds))
             return;
         _reward?.Close();
-        _reward = new(reward, _tracker.Preferences.Liveliness);
+        _reward = RewardPopup.For(reward, _tracker, _deck);
         _reward.Closed += (popup, _) => { if (_reward == popup) _reward = null; };
         // After the click that led here is done. It could be in the mini timer, which has the same place.
         Dispatcher.UIThread.Post(() => { _mini.GiveWay(); _reward?.Show(); });
+        if (_tracker.HeliOn && RewardPopup.Win(reward.Kind) is { } win)
+        {
+            var calm = _tracker.Preferences.Liveliness == Liveliness.Calm;
+            _window?.Cheer(win, !calm);
+            _deck.SetCheer(win, calm);
+            DispatcherTimer.RunOnce(() => _deck.SetCheer(null), TimeSpan.FromMilliseconds(Moves.WinMs));
+        }
         if (_tracker.Celebrating)
             DispatcherTimer.RunOnce(_deck.Refresh, Tracker.Celebration + TimeSpan.FromSeconds(.5));
     }

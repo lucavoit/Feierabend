@@ -19,12 +19,14 @@ internal sealed class SettingsView : UserControl
     private static (string Name, string Title)[] Sections => [("Hours", T("Work hours", "Arbeitszeit")), ("DaysOff", T("Days off", "Freie Tage")), ("Reminders", T("Reminders", "Erinnerungen")), ("Display", T("Display", "Anzeige")), ("App", "App")];
     private static IReadOnlyList<string> Weekday => Days;
     private readonly Tracker _tracker;
+    private readonly DeckLink _deck;
+    private RewardPopup? _example;
     private readonly StackPanel _newContract = new() { Spacing = 8, IsVisible = false };
     private readonly Action _reset;
 
     public SettingsView(Tracker tracker, ApiServer api, DeckLink deck, Action setUp, string section, Action<string> show)
     {
-        _tracker = tracker;
+        (_tracker, _deck) = (tracker, deck);
         _reset = () => show(section);
         var tabs = new WrapPanel { ItemSpacing = 26 }.With(Sections.Select(s =>
         {
@@ -221,7 +223,12 @@ internal sealed class SettingsView : UserControl
     {
         var lively = new ComboBox { Name = "Liveliness", ItemsSource = new[] { T("Off", "Aus"), T("Calm", "Ruhig"), "Normal", T("Party", "Party") }, SelectedIndex = (int)_tracker.Preferences.Liveliness, MinWidth = 150, MinHeight = 38 }.Say(T("How lively", "Wie lebhaft"));
         lively.SelectionChanged += (_, _) => _tracker.SetPreferences(_tracker.Preferences with { Liveliness = (Liveliness)lively.SelectedIndex });
-        var show = Look.Button("ShowReward", T("Show me", "Zeig mal"), () => new RewardPopup(RewardPopup.Example(_tracker), _tracker.Preferences.Liveliness).Show());
+        var show = Look.Button("ShowReward", T("Show me", "Zeig mal"), () =>
+        {
+            _example?.Close();
+            _example = RewardPopup.For(RewardPopup.Example(_tracker), _tracker, _deck);
+            _example.Show();
+        });
         show.IsVisible = _tracker.Preferences.Liveliness != Liveliness.Off;
         return
         [

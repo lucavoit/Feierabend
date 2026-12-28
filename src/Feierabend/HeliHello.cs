@@ -72,6 +72,23 @@ internal sealed class HeliHello : Control
 
     private static Image One(string name, double width, double up) => new() { Source = OtterArt.Picture("tribe-" + name), Width = width, VerticalAlignment = VerticalAlignment.Bottom, Margin = new(0, 0, 0, up) };
 
+    /// <summary>What he says on a page, with a tip that points left to him.</summary>
+    public static Panel Bubble(string text)
+    {
+        var words = Look.Label(text, 15);
+        words.Name = "HeliText";
+        return new()
+        {
+            VerticalAlignment = VerticalAlignment.Center,
+            Children =
+            {
+                new Border { CornerRadius = new(14), Padding = new(16, 12), Margin = new(12, 0, 0, 0), MaxWidth = 290, BorderThickness = new(1), Child = words }.Paint(Border.BackgroundProperty, "Bg").Paint(Border.BorderBrushProperty, "Line"),
+                new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse("M13,0L0,14L13,19"), StrokeThickness = 1, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center }
+                    .Paint(Avalonia.Controls.Shapes.Shape.FillProperty, "Bg").Paint(Avalonia.Controls.Shapes.Shape.StrokeProperty, "Line"),
+            },
+        };
+    }
+
     /// <summary>What he says, with a tip that points down to him or right.</summary>
     public static Panel Says(string? title, string text, bool down)
     {

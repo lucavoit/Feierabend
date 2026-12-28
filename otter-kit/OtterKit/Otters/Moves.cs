@@ -153,6 +153,16 @@ public static class Moves
         _ => (Asleep(ms), null),
     };
 
+    /// <summary>Steam over the cup he holds in front of him. The point is the middle of the cup's rim.</summary>
+    public static void Steam(PixelSheet on, long ms, int x, int y)
+    {
+        for (var i = 0; i < 3; i++)
+        {
+            var part = (ms / 1900.0 + i / 3.0) % 1;
+            on.Fill(x + (i - 1) * 3 + (int)Math.Round(Math.Sin(part * 7 + i) * 2), y - (int)Math.Round(part * 9), 1, 2, (uint)(190 * (1 - part)) << 24 | 0xFFFFFF);
+        }
+    }
+
     /// <summary>Small crosses that fly up around him: like suns for a goal, green for the balance.</summary>
     public static void Sparkle(PixelSheet on, SmallWin win, long ms, int x, int y)
     {

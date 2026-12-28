@@ -182,7 +182,7 @@ public sealed class GermanTests
 
         foreach (var kind in Enum.GetValues<RewardKind>())
         {
-            var popup = new RewardPopup(RewardPopup.Example(t.Tracker) with { Kind = kind }, Liveliness.Calm);
+            var popup = new RewardPopup(RewardPopup.Example(t.Tracker) with { Kind = kind }, Liveliness.Calm, heli: true);
             popup.Show();
             Read(popup, "reward-" + kind.ToString().ToLowerInvariant());
             popup.Close();

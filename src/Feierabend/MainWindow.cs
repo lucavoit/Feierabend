@@ -45,6 +45,7 @@ internal sealed class MainWindow : Window
     private readonly ContentControl _body = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
     private readonly DispatcherTimer _toastTimer = new() { Interval = TimeSpan.FromSeconds(6) };
     private readonly HeliView _heli;
+    private bool _heliShown;
     internal DeckLink Deck => _deck;
     private Calendar? _calendar;
     private Scenario? _scenario;
@@ -110,8 +111,26 @@ internal sealed class MainWindow : Window
         TellFront();
     }
 
-    /// <summary>Heli only comes over from the deck while his meadow is in view.</summary>
-    private void TellFront() => _deck.SetFront(IsActive && _current == "Today" && _body.Content == _app);
+    /// <summary>Heli only comes over from the deck while his meadow, or a page he stands on, is in view.</summary>
+    private void TellFront() => _deck.SetFront(IsActive && _heliShown && _body.Content == _app);
+
+    /// <summary>Heli cheers with you, if he is in the window.</summary>
+    public void Cheer(SmallWin win, bool jumps) => _heli.Cheer(win, jumps);
+
+    /// <summary>The same Heli for every page, so he goes on with what he does.</summary>
+    private HeliView Heli(HeliPlace on)
+    {
+        (_heli.Parent as Panel)?.Children.Remove(_heli);
+        (_heli.On, _heliShown) = (on, true);
+        (_heli.Width, _heli.Height) = on == HeliPlace.Meadow ? (double.NaN, double.NaN) : (150, 164);
+        return _heli;
+    }
+
+    /// <summary>On a page without anything on it, he says what comes next. Null when he is switched off.</summary>
+    private StackPanel? HeliSays(HeliPlace on, string text) => !_tracker.HeliOn ? null : new()
+    {
+        Name = "HeliOnPage", Orientation = Orientation.Horizontal, Children = { new Panel { Children = { Heli(on) } }, HeliHello.Bubble(text) },
+    };
 
     /// <summary>A small screen with large text has less room than the window wants.</summary>
     private void FitScreen()
@@ -191,7 +210,7 @@ internal sealed class MainWindow : Window
 
     private void Build()
     {
-        _shown = _tracker.Today;
+        (_shown, _heliShown) = (_tracker.Today, false);
         _vital.Content = Vital();
         var focused = (FocusManager?.GetFocusedElement() as Control)?.Name;
         _page.Content = _current switch
@@ -201,9 +220,10 @@ internal sealed class MainWindow : Window
             "Balance" => new BalanceView(_tracker, _month, m => { _month = m; Build(); }, ShowWeekOf),
             "WhatIf" => WhatIf(),
             "Projects" => new ProjectsView(_tracker),
-            "Export" => new ExportView(_tracker, _exporter, _period, p => { _period = p; Build(); }),
+            "Export" => new ExportView(_tracker, _exporter, _period, p => { _period = p; Build(); }, text => HeliSays(HeliPlace.Paper, text)),
             _ => new SettingsView(_tracker, _api, _deck, SetUp, _section, s => { _section = s; _scroll.Offset = default; Build(); }),
         };
+        TellFront();
         if (focused is not null)
             this.Restore(focused);
     }
@@ -324,10 +344,7 @@ internal sealed class MainWindow : Window
         (texts.Width, texts.HorizontalAlignment, texts.Margin) = (380, HorizontalAlignment.Left, new(28, 24, 0, 28));
         var top = new Panel { MinHeight = 270, Children = { new Landscape(_tracker), texts } };
         if (_tracker.HeliOn)
-        {
-            (_heli.Parent as Panel)?.Children.Remove(_heli); // the same one, so he goes on with what he does
-            top.Children.Add(_heli);
-        }
+            top.Children.Add(Heli(HeliPlace.Meadow));
 
         var notes = Look.Stack(8);
         if (_tracker.Forgotten is { } day)
@@ -424,7 +441,16 @@ internal sealed class MainWindow : Window
         var contract = dates.Sum(_tracker.ContractOn);
         if (worked + goal + contract > 0)
             top.Children.Add(Mix(dates, goal, contract));
-        return Page(top, Look.Stack(0), CalendarFor(dates));
+        Control days = CalendarFor(dates);
+        (days.Parent as Panel)?.Children.Remove(days);
+        // A week that is still empty. He stands in it, but doesn't get in the way of drawing.
+        if (_week == 0 && worked == 0 && goal > 0 && _tracker is { Status: Status.NotIn, Off: null }
+            && HeliSays(HeliPlace.Week, T("A fresh week! Clock in, or draw a time into a day.", "Eine neue Woche! Stemple ein oder zeichne eine Zeit in einen Tag.")) is { } says)
+        {
+            (says.IsHitTestVisible, says.HorizontalAlignment, says.VerticalAlignment) = (false, HorizontalAlignment.Center, VerticalAlignment.Bottom);
+            days = new Panel { Children = { days, says } };
+        }
+        return Page(top, Look.Stack(0), days);
 
         void Turn(int week)
         {
