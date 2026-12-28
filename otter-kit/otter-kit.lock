@@ -1,11 +1,11 @@
 {
-  "commit": "de6dd882ecb08ec62f0404d8290e82feeecf5efd",
+  "commit": "13382d28fb6e3576db02f126dfe427a053260d20",
   "files": {
     ".gitattributes": "09af704fa665145f67f694847a0eba01be38071987fa559c68a5647014e3e81a",
     "OtterKit/App/AppStart.cs": "0467d5fe9b87168ccfed9361ec1e7d5f605d43f7ddd715e2ef56b35168bcfd6d",
     "OtterKit/App/LinuxAutostart.cs": "08d835e638d19e7dcc48fe61a863136aed72d53551aa6530ecd8fd5a4477a0b8",
-    "OtterKit/App/Package.cs": "c5605ee42915fc003d46d72e55482266cd639e4433ab6407d65cb904259f587c",
-    "OtterKit/App/Updates.cs": "9cefdc109ff7d2cc54a632312e0131e9f7cff765083231f3357880f41fdcdd6a",
+    "OtterKit/App/Package.cs": "fa3a023b09efe3f770546203d95363a7afe4a8fc91cc3b2b929c1f8e5e301d82",
+    "OtterKit/App/Updates.cs": "167aad8d42383b2a8895fb4c3042633e28b66d5ffd11630e07252718a86695e2",
     "OtterKit/OtterKit.csproj": "4e753c3f886e3eb7045e4bcfda62cce8b0acc842013e7ac816871537c0c5d2ab",
     "OtterKit/Otters/Gaze.cs": "69682f5fe348283f0717f761c90d5b3d9fc983f0c35e1fc5cfee12ea23231ba8",
     "OtterKit/Otters/Moves.cs": "6392ce183ea552823d600d4cb27cc3a4a30108f18ad59e78735cdd4365e84b60",
@@ -27,7 +27,7 @@
     "OtterKit.Ui/Otters/tribe-grey.png": "9c2454732445deb55a5b1dc3bb611e8b557fc2b131927c6a8ecd61be7a600583",
     "OtterKit.Ui/Otters/tribe-sand.png": "127e06689645e603ac28afc455587fd40651deac0b05f9ec773794ae246100ee",
     "OtterKit.Ui/TitleBar.cs": "a4c9bb336a95f2ded43509bb76f45e8fdbce87b6546a75236ed4e481b4507f4f",
-    "OtterKit.Ui/UpdateViews.cs": "69e6bec52031c444b16efb7c54aa8f1df96211ec4c924dc6062635b66ff36df3",
+    "OtterKit.Ui/UpdateViews.cs": "8d3c1c65a61671896a52e29f7227c9fce39bd72c2964610c2736269567290255",
     "README.md": "9e5e02321ad835a4f98b769ab15a49743cc1d9e7ca7cfe9bfac87bc25634bc39",
     "scripts/release_notes.py": "ea0dc1baca946776e5ffe0522e071a576db152e8f20917b57ec80e84b911a43f",
     "scripts/update-test.ps1": "90fb84268e5447e998398ac326052131b79af4cfd95e2e854832a1f2812e5ed6",

@@ -243,6 +243,7 @@ public sealed class UpdateLine : UpdateView
     {
         var c = Look.Colors();
         Button Go(string name, string text, Action click) => Press(name, text, click, c.Go, c.GoOver, c.GoInk, edge: false);
+        Button Again() => Go("TryAgain", T("Try again", "Noch einmal"), () => _ = Updates.GetAsync());
         Button NotNow() => Press("NotNow", T("Not now", "Nicht jetzt"), () => _popup.IsOpen = false);
         var all = Press("AllChanges", T("All changes", "Alle Änderungen"), () => Open(Updates.PageOf(r)), Brushes.Transparent, c.Soft, c.Link, edge: false);
         var panel = new StackPanel();
@@ -261,12 +262,13 @@ public sealed class UpdateLine : UpdateView
                 break;
             case UpdateStep.Failed:
                 Add(Head(ms => new(Moves.Idle(ms)), T("That didn’t work", "Das hat nicht geklappt"), T($"{r.Name} is not installed", $"{r.Name} ist nicht installiert")),
-                    Note(T("Check your connection and try again, or get the file from GitHub yourself.", "Prüf deine Verbindung und versuch es noch einmal, oder hol dir die Datei selbst von GitHub.")),
-                    Row(Go("TryAgain", T("Try again", "Noch einmal"), () => _ = Updates.GetAsync()), Press("OpenPage", T("Open GitHub", "GitHub öffnen"), () => Open(Updates.PageOf(r)))));
+                    // A software app wouldn't install the file over this Flatpak, so don't send people there.
+                    Note(Updates.Kind == PackageKind.Flatpak ? T("Check your connection and try again.", "Prüf deine Verbindung und versuch es noch einmal.") : T("Check your connection and try again, or get the file from GitHub yourself.", "Prüf deine Verbindung und versuch es noch einmal, oder hol dir die Datei selbst von GitHub.")),
+                    Updates.Kind == PackageKind.Flatpak ? Row(Again()) : Row(Again(), Press("OpenPage", T("Open GitHub", "GitHub öffnen"), () => Open(Updates.PageOf(r)))));
                 break;
             case UpdateStep.Ready when Updates.Command is { } command:
                 Add(Glad(T("One command installs it", "Ein Befehl installiert es")),
-                    Note(T($"A Flatpak can’t update itself. Paste this into a terminal, then start {Look.App} again:", $"Ein Flatpak kann sich nicht selbst aktualisieren. Füg das in ein Terminal ein und starte {Look.App} danach neu:")),
+                    Note(T($"A Flatpak can’t update itself. Paste this into a terminal and press Enter. {Look.App} then closes and opens again.", $"Ein Flatpak kann sich nicht selbst aktualisieren. Füg das in ein Terminal ein und drück Enter. {Look.App} schließt und öffnet sich dann wieder.")),
                     new Border { Background = c.Soft, CornerRadius = new(8), Padding = new(12, 10), Margin = new(0, 0, 0, 14), Child = new SelectableTextBlock { Name = "Command", Text = command, Foreground = c.Ink, FontFamily = new("Cascadia Mono,Consolas,DejaVu Sans Mono,monospace"), FontSize = 12.5, TextWrapping = TextWrapping.Wrap } },
                     Row(Copy(Go, command), NotNow()));
                 break;

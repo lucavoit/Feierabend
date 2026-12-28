@@ -19,9 +19,13 @@ Feierabend can start when you sign in; the switch is under **Settings, App**.
 ## New versions
 
 When there is a newer version, a line at the bottom left says so. One click gets it, and Feierabend opens again
-with a short list of what is new. As a Flatpak you copy one command instead, and a .deb or .rpm opens in your
-system's software app. You can also install the newer version on top yourself. Your times stay as they are, also
+with a short list of what is new. As a Flatpak you copy one command instead, which installs it and starts
+Feierabend again. A .deb or .rpm opens in your system's software app. You can also install the newer version on top yourself. Your times stay as they are, also
 when you uninstall. To know about new versions, Feierabend asks GitHub once a day; the settings can turn that off.
+
+If you download a newer Flatpak yourself, install it in a terminal with `flatpak install --user ./feierabend-…-x86_64.flatpak`.
+Opening the file in Bazaar, the store on Bazzite, only says that Feierabend is already installed. If you installed it
+with the store the first time, use `--system` instead of `--user`.
 
 ## The first start
 
