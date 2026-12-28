@@ -13,7 +13,7 @@ is time for Feierabend.
 The calendar page has three views: *Week*, *Month* and *Year*. In the month, click a day to mark it as vacation, sick or time off,
 or add several days at once. When overtime is paid out, use *Correct balance*.
 
-Switch to *Year* to plan your vacation. Each day is a dot, and the list next to it has the breaks that a
+Switch to *Year* to plan your vacation. Each day is a dot with its number, from Monday to Sunday, and the list next to it has the breaks that a
 holiday makes longer, such as four days off for one vacation day. Click one to plan it, or drag across days
 yourself. Dragging across planned vacation removes it again.
 

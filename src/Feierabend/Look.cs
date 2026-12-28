@@ -43,6 +43,7 @@ internal static class Look
         ["Plus"] = ("#7FE0B0", "#7FE0B0"), // Good and Hot on the dark side and on pictures
         ["Minus"] = ("#FFA58C", "#FFA58C"),
         ["White"] = ("#FFFFFF", "#FFFFFF"),
+        ["Night"] = ("#0C2B37", "#0C2B37"), // text on white, in dark mode too
         // Days off. The Bg colours are the muted day, for a card or a column.
         ["Vacation"] = ("#0E7C90", "#5CC8DC"), ["VacationBg"] = ("#DCEBEE", "#1B3A41"),
         ["Sick"] = ("#B23A6C", "#F08AB4"), ["SickBg"] = ("#F0DEE6", "#3D2531"),
@@ -97,6 +98,18 @@ internal static class Look
 
     public static IBrush Brush(Visual on, string name) =>
         Application.Current!.TryGetResource(name, (on as StyledElement)?.ActualThemeVariant, out var b) && b is IBrush brush ? brush : Brushes.Magenta;
+
+    /// <summary>White or dark for text on this colour, whichever is easier to read.</summary>
+    public static IBrush On(IBrush color) => color is ISolidColorBrush { Color: var c } && Contrast(c, Avalonia.Media.Colors.White) < Contrast(c, Color.Parse("#0C2B37")) ? Night : White;
+
+    /// <summary>Contrast of two colours as in WCAG, from 1 to 21.</summary>
+    internal static double Contrast(Color a, Color b)
+    {
+        static double Channel(byte v) => v / 255.0 is var x && x <= .04045 ? x / 12.92 : Math.Pow((x + .055) / 1.055, 2.4);
+        static double Light(Color c) => .2126 * Channel(c.R) + .7152 * Channel(c.G) + .0722 * Channel(c.B);
+        var (x, y) = (Light(a), Light(b));
+        return (Math.Max(x, y) + .05) / (Math.Min(x, y) + .05);
+    }
 
     /// <summary>Binds a brush property to one of the colours above.</summary>
     public static T Paint<T>(this T control, AvaloniaProperty property, string color) where T : Control

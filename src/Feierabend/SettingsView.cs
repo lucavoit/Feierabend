@@ -250,9 +250,9 @@ internal sealed class SettingsView : UserControl
 
     private Control[] Display()
     {
-        var themes = new ComboBox { Name = "Theme", ItemsSource = new[] { T("Like Windows", "Wie Windows"), T("Light", "Hell"), T("Dark", "Dunkel") }, SelectedIndex = (int)_tracker.Preferences.Theme, MinWidth = 150, MinHeight = 38 }.Say(T("Colours", "Farben"));
+        var themes = new ComboBox { Name = "Theme", ItemsSource = new[] { T("Like the system", "Wie das System"), T("Light", "Hell"), T("Dark", "Dunkel") }, SelectedIndex = (int)_tracker.Preferences.Theme, MinWidth = 150, MinHeight = 38 }.Say(T("Colours", "Farben"));
         themes.SelectionChanged += (_, _) => _tracker.SetPreferences(_tracker.Preferences with { Theme = (Theme)themes.SelectedIndex });
-        var languages = new ComboBox { Name = "Language", ItemsSource = new[] { T("Like Windows", "Wie Windows"), "English", "Deutsch" }, SelectedIndex = (int)_tracker.Preferences.Language, MinWidth = 150, MinHeight = 38 }.Say(T("Language", "Sprache"));
+        var languages = new ComboBox { Name = "Language", ItemsSource = new[] { T("Like the system", "Wie das System"), "English", "Deutsch" }, SelectedIndex = (int)_tracker.Preferences.Language, MinWidth = 150, MinHeight = 38 }.Say(T("Language", "Sprache"));
         languages.SelectionChanged += (_, _) => _tracker.SetPreferences(_tracker.Preferences with { Language = (Language)languages.SelectedIndex });
         return [Setting(T("Language", "Sprache"), languages), Setting(T("Colours", "Farben"), themes), .. Timer(), .. CalendarHours()];
     }

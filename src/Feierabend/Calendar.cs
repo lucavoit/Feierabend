@@ -164,7 +164,8 @@ internal sealed class Calendar : Panel
             return Math.Clamp(snap ? (int)Math.Round(minute / Snap) * Snap : (int)minute, from, to);
         }
 
-        private bool Narrow(int day) => _dates.Count > 1 && !Tracker.Goals.IsWeekday(_dates[day]);
+        /// <summary>Days without work take less room, unless a holiday needs it for its name.</summary>
+        private bool Narrow(int day) => _dates.Count > 1 && !Tracker.Goals.IsWeekday(_dates[day]) && Tracker.Goals.HolidayOn(_dates[day]) is null;
 
         internal Rect Column(int day)
         {
