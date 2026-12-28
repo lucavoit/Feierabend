@@ -56,6 +56,8 @@ internal sealed class MainWindow : Window
     private int _week;
     private readonly ExportState _export = new();
     private bool _exportDue;
+    /// <summary>The balance page shows the whole year instead of a month.</summary>
+    private bool _year;
     private DateOnly _shown, _month;
 
     public MainWindow(Tracker tracker, Exporter exporter, ApiServer api, DeckLink deck, Presence presence)
@@ -214,9 +216,9 @@ internal sealed class MainWindow : Window
     public void Tick()
     {
         _vital.Content = Vital();
-        if (BlockEditor.Current is not null || BalanceView.Current is not null || BalanceView.Busy || _calendar?.View.Dragging == true || FocusManager?.GetFocusedElement() is TextBox)
+        if (BlockEditor.Current is not null || BalanceView.Current is not null || BalanceView.Busy || YearView.Dragging || _calendar?.View.Dragging == true || FocusManager?.GetFocusedElement() is TextBox)
             return; // not while something is being entered
-        if (_current is "Today" or "Balance" or "WhatIf" || _shown != _tracker.Today)
+        if (_current is "Today" or "WhatIf" || (_current == "Balance" && !_year) || _shown != _tracker.Today)
             Build();
         else
             _calendar?.Refresh();
@@ -233,7 +235,8 @@ internal sealed class MainWindow : Window
         {
             "Today" => Today(),
             "Week" => Week(),
-            "Balance" => new BalanceView(_tracker, _month, m => { _month = m; Build(); }, ShowWeekOf),
+            "Balance" => _year ? new YearView(_tracker, _month.Year, y => { _month = new(y, y == _tracker.Today.Year ? _tracker.Today.Month : 1, 1); Build(); }, m => { (_year, _month) = (false, m); Build(); })
+                : new BalanceView(_tracker, _month, m => { _month = m; Build(); }, ShowWeekOf, () => { BalanceView.Reset(); _year = true; Build(); }),
             "WhatIf" => WhatIf(),
             "Projects" => new ProjectsView(_tracker),
             "Export" => new ExportView(_tracker, _exporter, _api, _export, Build, ShowWeekOf, text => HeliSays(HeliPlace.Paper, text)),

@@ -683,6 +683,65 @@ public sealed class WindowTests
     });
 
     [Fact]
+    public Task Breaks_are_planned_in_the_year() => On(t =>
+    {
+        t.Tracker.SetStart(new(new(2027, 1, 4), 390, 25));
+        t.Tracker.SetAbsence(new DateOnly(2027, 8, 9), new(2027, 8, 20), new(AbsenceKind.Vacation, false));
+        var w = Open(t, "Balance");
+        Click(Find<Button>(w, "ShowYear"));
+        string Left() => Find<TextBlock>(w, "YearVacation").Text!;
+        Assert.Equal("15 days", Left());
+        var may = Find<Button>(w, "Break_0506");
+        w.MouseMove(may.TranslatePoint(new(30, 20), w)!.Value);
+        Settle();
+        Shot(w, "year");
+        Click(may);
+        Assert.Equal(("14 days", AbsenceKind.Vacation), (Left(), t.Tracker.AbsenceOn(new(2027, 5, 7))!.Value.Kind));
+        Assert.DoesNotContain(w.GetVisualDescendants(), c => c is Button { Name: "Break_0506" });
+
+        Point Day(DateOnly d) => Find<MonthDots>(w, "Dots_" + d.Month) is var m ? m.TranslatePoint(m.Center(d), w)!.Value : default;
+        void Drag(DateOnly a, DateOnly b)
+        {
+            w.MouseDown(Day(a), MouseButton.Left);
+            w.MouseMove(Day(b), RawInputModifiers.LeftMouseButton);
+            t.At("14:21");
+            w.Tick(); // the minute must not end the drag
+            Assert.True(YearView.Dragging);
+            w.MouseUp(Day(b), MouseButton.Left);
+            Settle();
+            Assert.False(YearView.Dragging);
+        }
+        Drag(new(2027, 2, 18), new(2027, 2, 23)); // over a weekend
+        Assert.Equal("10 days", Left());
+        Drag(new(2027, 2, 19), new(2027, 2, 18));
+        Assert.Equal("12 days", Left());
+        Drag(new(2027, 1, 4), new(2027, 1, 5)); // gone by
+        Assert.Equal("12 days", Left());
+
+        Click(Find<Button>(w, "BreaksLong"));
+        Shot(w, "year-weeks");
+        Click(Find<Button>(w, "PreviousYear"));
+        Click(Find<Button>(w, "ThisYear"));
+        Click(Find<Button>(w, "BreaksShort"));
+        Click(Find<Button>(w, "OpenMonth_8"));
+        Assert.True(Find<Button>(w, "Day_9").IsVisible);
+
+        t.At("09:00", 365);
+        w.Go("Today");
+        t.Tracker.AddDays("Import", [.. Enumerable.Range(0, 340).Select(Today.AddDays).Where(d => t.Tracker.Goals.IsWorkday(d) && t.Tracker.AbsenceOn(d) is null)
+            .Select(d => new Day(d) { Came = 480, Left = 950 + d.Day * 7 % 90 })]); // a year of longer and shorter days
+        w.Go("Today");
+        w.Go("Balance");
+        Click(Find<Button>(w, "ShowYear"));
+        Click(Find<Button>(w, "PreviousYear"));
+        Shot(w, "year-over");
+        Assert.Contains(w.GetVisualDescendants().OfType<TextBlock>(), b => b.Text?.EndsWith("to the standard hours") == true);
+        t.At("14:20");
+        w.Go("Today");
+        w.Close();
+    });
+
+    [Fact]
     public Task The_app_quits_when_the_installer_closes_the_taskbar_timer() => On(t =>
     {
         var bar = new TaskbarTimer(t.Tracker, () => { });
@@ -1236,6 +1295,9 @@ public sealed class WindowTests
         Shot(w, "week-dark-small");
         w.Go("Today");
         Shot(w, "today-dark-small");
+        w.Go("Balance");
+        Click(Find<Button>(w, "ShowYear"));
+        Shot(w, "year-dark-small");
         var mini = new MiniTimer(t.Tracker, () => { });
         mini.ShowTimer();
         Shot(mini, "mini-dark");

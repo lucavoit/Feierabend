@@ -176,6 +176,15 @@ public sealed class GermanTests
         Press("Correct");
         Read(((Control)BalanceView.Current!.Content!), "");
         BalanceView.Current!.Hide();
+        Press("ShowYear");
+        Read(w, "year");
+        Press("BreaksLong");
+        Read(w, "year-weeks");
+        Press("BreaksShort");
+        Press("PreviousYear");
+        Read(w, "year-before");
+        Press("ThisYear");
+        Press("ShowMonth");
         w.Go("Settings");
         foreach (var section in new[] { "Hours", "DaysOff", "Reminders", "Display", "App" })
         {
