@@ -188,7 +188,7 @@ public sealed class WindowTests
     {
         var w = Open(t, "Today");
         Assert.Equal("Feierabend at 16:20", Find<TextBlock>(w, "Headline").Text);
-        Assert.Contains("Working on Webshop relaunch since 13:05", Find<Border>(w, "StatusPill").GetVisualDescendants().OfType<TextBlock>().Last().Text);
+        Assert.Contains("Working on Webshop relaunch since 13:05", Find<TextBlock>(w, "StatusLine").Text);
         Shot(w, "today");
         Click(Find<Button>(w, "Start_3"));
         Assert.Equal(3, t.Tracker.Running);
@@ -233,14 +233,25 @@ public sealed class WindowTests
         Show("break", day with { Kind = RewardKind.BreakDone }, Liveliness.Normal, 5, "Welcome back", "");
 
         var settings = Open(t, "Settings");
-        Click(Find<Button>(settings, "Section_App"));
-        Shot(settings, "settings-app");
+        Click(Find<Button>(settings, "Section_Reminders"));
+        Shot(settings, "settings-reminders");
         Find<ComboBox>(settings, "Liveliness").SelectedIndex = 0;
         Settle();
         Assert.Equal(Liveliness.Off, t.Tracker.Preferences.Liveliness);
         Assert.False(Find<Button>(settings, "ShowReward").IsVisible);
         settings.Close();
     });
+
+    [Fact]
+    public void Both_goals_are_marked_on_the_bar_of_the_week()
+    {
+        (double?, double?) Marks(int worked, int own, int contract) => new WeekBar([("#D0432A", worked)], own, contract).Marks(1000);
+        Assert.Equal((800d, 998d), Marks(500, 800, 1000));
+        Assert.Equal((500d, 400d), Marks(2000, 1000, 800)); // beyond both
+        Assert.Equal((998d, 991d), Marks(100, 1000, 1000)); // the same: next to each other
+        Assert.Equal((null, 998d), Marks(0, 0, 1000));
+        Assert.Equal((991d, 998d), Marks(0, 999, 1000));
+    }
 
     [Fact]
     public Task Entries_are_drawn_moved_and_resized_with_the_mouse() => On(t =>
@@ -349,6 +360,8 @@ public sealed class WindowTests
     public Task Projects_and_goals_are_edited() => On(t =>
     {
         var w = Open(t, "Projects");
+        Click(Find<Button>(w, "NewProject"));
+        Shot(w, "project-new");
         Find<TextBox>(w, "NewName").Text = "Intranet";
         Find<TextBox>(w, "NewCode").Text = "5000";
         Click(Find<Button>(w, "AddProject"));
@@ -362,6 +375,10 @@ public sealed class WindowTests
         Click(Find<Button>(w, "Project_4"));
         Click(Find<Button>(w, "ArchiveProject"));
         Assert.DoesNotContain(t.Tracker.ActiveProjects, p => p.Id == 4);
+        Assert.False(Find<Button>(w, "Project_4").IsEffectivelyVisible);
+        Click(Find<Button>(w, "ShowArchived"));
+        Assert.True(Find<Button>(w, "Project_4").IsEffectivelyVisible);
+        Click(Find<Button>(w, "ShowArchived"));
 
         w.Go("Settings");
         Shot(w, "settings");
@@ -385,7 +402,6 @@ public sealed class WindowTests
             Assert.Equal(("+5:37", "25 days"), (Find<TextBlock>(w, "VitalBalance").Text, Find<TextBlock>(w, "VitalVacation").Text));
         }
         w.Go("Settings");
-        Section(w, "Balance");
         t.At("14:21");
         w.Tick();
         Assert.Equal("+5:38", Find<TextBlock>(w, "VitalBalance").Text); // it moves while working
@@ -582,7 +598,7 @@ public sealed class WindowTests
     public Task Timers_have_layouts_and_new_standard_hours_ask_from_when() => On(t =>
     {
         var w = Open(t, "Settings");
-        Section(w, "Timer");
+        Section(w, "Display");
         Click(Find<Button>(w, "Mini_Medium"));
         Assert.Equal((true, MiniLayout.Medium), (t.Tracker.MiniOn, t.Tracker.MiniLayout));
         if (OperatingSystem.IsWindows())
@@ -601,8 +617,8 @@ public sealed class WindowTests
         var real = LinuxTray.ShowsText;
         LinuxTray.ShowsText = true;
         w = Open(t, "Settings");
-        Section(w, "Timer");
-        Shot(w, "settings-timer-gnome");
+        Section(w, "Display");
+        Shot(w, "settings-display-gnome");
         Click(Find<Button>(w, "Taskbar_Small"));
         Assert.Equal("1:15", Words.Panel(t.Tracker));
         LinuxTray.ShowsText = real;
@@ -640,11 +656,10 @@ public sealed class WindowTests
     public Task The_deck_is_switched_on_in_the_settings() => On(t =>
     {
         var w = Open(t, "Settings");
-        Section(w, "Programs");
+        Section(w, "App");
         Assert.False(Find<ContentControl>(w, "DockhandState").IsVisible);
         Find<CheckBox>(w, "Dockhand").IsChecked = true;
         Assert.StartsWith("Dockhand isn't running", ((TextBlock)Find<ContentControl>(w, "DockhandState").Content!).Text);
-        Assert.Equal("Only your deck can use Feierabend", Find<TextBlock>(w, "SettingsAnswer").Text);
         Shot(w, "settings-dockhand");
         Find<CheckBox>(w, "Dockhand").IsChecked = false;
         Assert.False(Find<ContentControl>(w, "DockhandState").IsVisible);
@@ -656,8 +671,7 @@ public sealed class WindowTests
     {
         t.Tracker.SetStart(new(new(2027, 1, 4), 0, 25));
         var w = Open(t, "Settings");
-        string Answer() => Find<TextBlock>(w, "SettingsAnswer").Text!;
-        Assert.Equal("38 h 30 min a week, on 5 days", Answer());
+        Assert.Equal(2310, t.Tracker.Goals.ContractPerWeek);
         Find<CheckBox>(w, "Workday4").IsChecked = false;
         Find<CheckBox>(w, "Workday5").IsChecked = true;
         Settle();
@@ -665,7 +679,7 @@ public sealed class WindowTests
         Assert.Equal(Goals.Week(462), t.Tracker.Goals.Contract); // it asks first
         Find<CheckBox>(w, "Workday5").IsChecked = false;
         Click(Find<Button>(w, "ContractFromDay"));
-        Assert.Equal("30 h 48 min a week, on 4 days", Answer());
+        Assert.Equal(1848, t.Tracker.Goals.ContractPerWeek);
         Assert.Equal((462, 0), (t.Tracker.ContractOn(new(2027, 1, 8)), t.Tracker.ContractOn(Today.AddDays(1))));
         Find<TextBox>(w, "BreakAfter").Text = "9";
         Find<TextBox>(w, "BreakMinutes").Focus();
@@ -675,7 +689,7 @@ public sealed class WindowTests
         Assert.False(t.Tracker.LacksBreak(Monday.AddDays(1)));
 
         Section(w, "DaysOff");
-        Assert.Equal("13 holidays and 25 days of vacation a year", Answer());
+        Assert.Equal(13, t.Tracker.Goals.Free.Count);
         Find<ComboBox>(w, "State").SelectedIndex = 2;
         Assert.False(Find<CheckBox>(w, "Holiday_plebiscite").IsChecked);
         Find<CheckBox>(w, "Holiday_plebiscite").IsChecked = true;
@@ -683,32 +697,29 @@ public sealed class WindowTests
         Find<ComboBox>(w, "Holiday_christmas-eve").SelectedIndex = 1; // half a day
         Find<ComboBox>(w, "Holiday_new-years-eve").SelectedIndex = 2;
         Assert.Equal(("christmas-eve", true), (string.Join(' ', t.Tracker.Goals.Half), t.Tracker.Goals.Free.Contains("new-years-eve")));
-        Assert.Equal("15 holidays and 25 days of vacation a year", Answer());
+        Assert.Equal(15, t.Tracker.Goals.Free.Count);
         Assert.Equal(462, t.Tracker.ContractOn(new(2027, 1, 6)));
         Find<CheckBox>(w, "HalfDaysVacation").IsChecked = true;
         Find<CheckBox>(w, "HalfDaysTimeOff").IsChecked = true;
         Find<CheckBox>(w, "HalfDaysVacation").IsChecked = false;
-        _ = Answer();
+        Settle();
         Assert.Equal([AbsenceKind.TimeOff], t.Tracker.HalfDays);
         Shot(w, "settings-daysoff");
         Find<ComboBox>(w, "Holiday_christmas-eve").BringIntoView();
         Shot(w, "settings-daysoff-end");
 
-        Section(w, "Balance");
-        Shot(w, "settings-balance");
-        Section(w, "Timer");
-        Shot(w, "settings-timer");
         Section(w, "App");
-        Find<ComboBox>(w, "Theme").SelectedIndex = 2;
         Shot(w, "settings-app");
-        Section(w, "Calendar");
+        Section(w, "Display");
+        Shot(w, "settings-display");
+        Find<ComboBox>(w, "Theme").SelectedIndex = 2;
         Find<TextBox>(w, "ShowFrom").Focus();
         Find<TextBox>(w, "ShowFrom").Text = "7";
         Find<TextBox>(w, "ShowTo").Focus();
         Find<TextBox>(w, "ShowTo").Text = "9"; // less than four hours
-        Find<TextBox>(w, "UsualStart").Focus();
+        Find<TextBox>(w, "ShowFrom").Focus();
         Find<ComboBox>(w, "Step").SelectedIndex = 0;
-        Shot(w, "settings-calendar");
+        Shot(w, "settings-display-dark");
         Assert.Equal(new Preferences { Theme = Theme.Dark, Language = Language.English, ShowFrom = 420, Step = 5 }, new Tracker(t.Store).Preferences);
         w.Close();
     });
@@ -722,8 +733,6 @@ public sealed class WindowTests
         Assert.Equal("29 h 55 min worked, 8 h 35 min to go", Text("WeekAnswer"));
         w.Go("WhatIf");
         Assert.StartsWith("+", Text("PlanBalanceWeek"));
-        w.Go("Projects");
-        Assert.Equal("4 projects, 2 without a cost centre", Text("ProjectsAnswer"));
         w.Go("Export");
         Assert.StartsWith("3 days still to send, ", Text("ExportAnswer"));
         Shot(w, "export-open");
@@ -750,7 +759,7 @@ public sealed class WindowTests
         Assert.Throws<InvalidOperationException>(() => Find<Button>(w, "MarkSent"));
 
         w.Go("Settings");
-        Section(w, "Programs");
+        Section(w, "App");
         Find<CheckBox>(w, "Api").IsChecked = true;
         var key = Find<TextBox>(w, "ApiKey").Text;
         Click(Find<Button>(w, "NewKey"));
@@ -896,6 +905,14 @@ public sealed class WindowTests
         w.Go("Week");
         Click(Find<Button>(w, "AddBreak_12"));
         Assert.False(t.Tracker.LacksBreak(Monday.AddDays(1)));
+        Assert.DoesNotContain(w.GetVisualDescendants(), c => c is Button { Name: "AddBreak_12" });
+        w.MouseMove(At(w, 0, 9 * 60)); // the times are there when you point at an entry
+        Shot(w, "week-pointed");
+        w.MouseMove(At(w, 0, 12 * 60 + 20));
+        Shot(w, "week-pointed-break");
+        t.Tracker.SetGoals(new(Goals.Week(462), [525, 540, 480, 540, 540]));
+        w.Go("Week");
+        Shot(w, "week-goals");
         w.Close();
     });
 

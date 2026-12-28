@@ -87,5 +87,8 @@ internal static class Words
     /// <summary>5 → "on 5 days"</summary>
     public static string OnDays(int n) => T("on " + Count(n, "day"), n == 1 ? "an 1 Tag" : $"an {n} Tagen");
 
+    /// <summary>"11 to 17 January"</summary>
+    public static string Span(DateOnly from, DateOnly to) => $"{(from.Month == to.Month ? from.Day + T("", ".") : from.In("d MMMM"))} {T("to", "bis")} {to.In("d MMMM")}";
+
     public static string Moment(int minutes) => Clock(minutes % Day.Length);
 }

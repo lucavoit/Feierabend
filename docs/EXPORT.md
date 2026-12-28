@@ -5,7 +5,7 @@ them somewhere else. The answers have the same field names as the
 [Toggl Track API](https://engineering.toggl.com/docs/track/), so a program that reads Toggl needs few
 changes.
 
-Switch it on under **Settings, Export interface**, and copy the key from there. The key makes sure that
+Switch it on under **Settings, App, Export interface**, and copy the key from there. The key makes sure that
 only programs you gave it to can read your times. Send it with every request:
 
 ```

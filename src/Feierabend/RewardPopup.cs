@@ -57,7 +57,7 @@ internal sealed class RewardPopup : Window
         var close = Look.Button("RewardClose", reward.Kind == RewardKind.Short ? "OK" : T("Nice", "Schön"), Close);
         Look.Fill(close, Look.Petrol, Look.White);
         close.Resources["ButtonBackgroundPointerOver"] = Look.PetrolOver;
-        close.FontWeight = FontWeight.Medium;
+        close.FontWeight = FontWeight.Normal;
         var foot = new Panel
         {
             Margin = new(0, 8, 0, 0),
@@ -178,7 +178,7 @@ internal sealed class RewardPopup : Window
 
     private static Border Fact(string value, string caption, string color, out TextBlock text)
     {
-        text = Look.Label(value, 18, FontWeight.SemiBold, color);
+        text = Look.Label(value, 18, FontWeight.Medium, color);
         return new Border { CornerRadius = new(10), Padding = new(10, 6), MinWidth = 84, Child = Look.Stack(0, text, Look.Label(caption, 13)) }.Paint(Border.BackgroundProperty, "Side");
     }
 
@@ -187,7 +187,7 @@ internal sealed class RewardPopup : Window
         var row = new StackPanel { Name = "RewardWeek", Orientation = Orientation.Horizontal, Spacing = 12, Margin = new(0, 12, 0, 0) };
         foreach (var day in week)
         {
-            var name = Look.Label(day.Date.In("ddd"), 12, day.Today ? FontWeight.SemiBold : FontWeight.Normal, day.Today ? "Ink" : "Dim");
+            var name = Look.Label(day.Date.In("ddd"), 12, day.Today ? FontWeight.Medium : FontWeight.Normal, day.Today ? "Ink" : "Dim");
             name.HorizontalAlignment = HorizontalAlignment.Center;
             row.Children.Add(Look.Stack(3, Sun(26, 14, day.Reached), name));
         }

@@ -46,6 +46,6 @@ internal sealed class DeckSettings : UserControl
             _ => ("", "Dim"),
         };
         _state.IsVisible = text.Length > 0;
-        _state.Content = Look.Label(text, 14, FontWeight.SemiBold, color);
+        _state.Content = Look.Label(text, 14, FontWeight.Medium, color);
     }
 }

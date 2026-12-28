@@ -89,7 +89,7 @@ internal sealed class SetupView : UserControl
         var start = OnPicture("SetupStart", T("Let’s go", "Los geht’s"), () => Show(Hours), true);
         var texts = Look.Stack(12,
             Look.Heading(T("Know when it’s time to go home", "Wissen, wann Feierabend ist"), 42, "White"),
-            Look.Label(T("Three short questions, about a minute. You can change every answer later in the settings.", "Drei kurze Fragen, etwa eine Minute. Jede Antwort kannst du später in den Einstellungen ändern."), 18, FontWeight.Medium, "White"),
+            Look.Label(T("Three short questions, about a minute. You can change every answer later in the settings.", "Drei kurze Fragen, etwa eine Minute. Jede Antwort kannst du später in den Einstellungen ändern."), 18, FontWeight.Normal, "White"),
             Look.Side(start, OnPicture("SetupSkip", T("Skip, use the usual values", "Überspringen, übliche Werte nehmen"), () => Show(Summary), false)));
         texts.Children[^1].Margin = new(0, 14, 0, 0);
         (texts.Width, texts.HorizontalAlignment, texts.VerticalAlignment, texts.Margin) = (400, HorizontalAlignment.Left, VerticalAlignment.Center, new(44, 0, 0, 120));
@@ -116,9 +116,9 @@ internal sealed class SetupView : UserControl
 
     private Grid Frame(string? small, string title, string text, Control body, params Control[] buttons)
     {
-        var texts = Look.Stack(5, Look.Heading(title, 32, "White"), Look.Label(text, 16, FontWeight.Medium, "White"));
+        var texts = Look.Stack(5, Look.Heading(title, 32, "White"), Look.Label(text, 16, FontWeight.Normal, "White"));
         if (small is not null)
-            texts.Children.Insert(0, Look.Label(small, 15, FontWeight.Medium, "White"));
+            texts.Children.Insert(0, Look.Label(small, 15, FontWeight.Normal, "White"));
         texts.Children[^2].Name = "SetupTitle";
         (texts.Width, texts.HorizontalAlignment, texts.Margin) = (430, HorizontalAlignment.Left, new(36, 26, 0, 30));
         var top = new Panel { MinHeight = 236, Children = { new Landscape(null, Sun[_step]), texts } };
@@ -138,14 +138,14 @@ internal sealed class SetupView : UserControl
         return new() { RowDefinitions = new("Auto,*,Auto"), Children = { top, scroll, foot } };
     }
 
-    private static StackPanel Field(string title, params Control?[] parts) => Look.Stack(8, [Look.Label(title, 16, FontWeight.Bold), .. parts.OfType<Control>()]);
+    private static StackPanel Field(string title, params Control?[] parts) => Look.Stack(8, [Look.Label(title, 16, FontWeight.Medium), .. parts.OfType<Control>()]);
 
     private static TextBlock Hint(string text) => Look.Label(text, 14, color: "Dim");
 
     /// <summary>One of a few answers that exclude each other.</summary>
     private static ToggleButton Choice(string name, string text, bool on, Action click)
     {
-        var button = new ToggleButton { Name = name, Content = text, IsChecked = on, MinHeight = 38, Padding = new(14, 6), FontWeight = FontWeight.SemiBold, VerticalContentAlignment = VerticalAlignment.Center };
+        var button = new ToggleButton { Name = name, Content = text, IsChecked = on, MinHeight = 38, Padding = new(14, 6), FontWeight = FontWeight.Medium, VerticalContentAlignment = VerticalAlignment.Center };
         button.IsCheckedChanged += (_, _) => click(); // screen readers switch it without a click
         return button;
     }
@@ -281,7 +281,7 @@ internal sealed class SetupView : UserControl
         var bars = new UniformGrid { Rows = 1, ColumnSpacing = 7, Height = 176 }.With(days.Select(d =>
         {
             var goal = goals.OwnFor(d);
-            var home = Look.Label(Words.Moment(goals.ReachedAt(goal, 0, 0, _tracker.Preferences.UsualStart)), 14, FontWeight.Bold);
+            var home = Look.Label(Words.Moment(goals.ReachedAt(goal, 0, 0, _tracker.Preferences.UsualStart)), 14, FontWeight.Medium);
             var name = Look.Label(ShortDay(d), 14, color: "Dim");
             home.HorizontalAlignment = name.HorizontalAlignment = HorizontalAlignment.Center;
             var column = Look.Stack(4, home, new Border { Height = Math.Max(4, 118.0 * goal / most), CornerRadius = new(8, 8, 3, 3), Background = Look.Sun }, name);
@@ -354,7 +354,7 @@ internal sealed class SetupView : UserControl
     {
         if (_setup.Projects.Count == 0)
             _setup.Projects.AddRange([new(null, "", ""), new(null, "", "")]);
-        var rows = Look.Stack(8, Row(null, Look.Label(T("Project", "Projekt"), 14, FontWeight.SemiBold), Look.Label(T("Cost centre", "Kostenstelle"), 14, FontWeight.SemiBold), null));
+        var rows = Look.Stack(8, Row(null, Look.Label(T("Project", "Projekt"), 14, FontWeight.Medium), Look.Label(T("Cost centre", "Kostenstelle"), 14, FontWeight.Medium), null));
         for (var i = 0; i < _setup.Projects.Count; i++)
         {
             var p = _setup.Projects[i];
@@ -412,7 +412,7 @@ internal sealed class SetupView : UserControl
 
     private UniformGrid ProjectsPreview() => new UniformGrid { Columns = 2, ColumnSpacing = 10, RowSpacing = 10 }.With(_setup.NamedProjects.Prepend(_setup.General).Take(8).Select(p =>
     {
-        var name = Look.Label(p.Name, 15, FontWeight.Bold, "White");
+        var name = Look.Label(p.Name, 15, FontWeight.Medium, "White");
         (name.MaxLines, name.TextTrimming) = (2, TextTrimming.CharacterEllipsis);
         var code = Look.Label(string.IsNullOrWhiteSpace(p.CostCentre) ? T("No cost centre yet", "Ohne Kostenstelle") : T("Cost centre ", "Kostenstelle ") + p.CostCentre.Trim(), 13, color: "White");
         (code.MaxLines, code.TextTrimming) = (1, TextTrimming.CharacterEllipsis);
@@ -438,7 +438,7 @@ internal sealed class SetupView : UserControl
             ("Projects", named.Count == 0 ? T("None yet, everything counts as General", "Noch keine, alles zählt als Allgemein") : string.Join(", ", named.Take(4).Select(p => p.Name.Trim())) + (named.Count > 4 ? T($" and {named.Count - 4} more", $" und {named.Count - 4} weitere") : ""), missing == 0 ? "" : T($"{missing} without a cost centre", $"{missing} ohne Kostenstelle"), Projects),
         })
         {
-            var value = Look.Label(text, 17, FontWeight.Bold);
+            var value = Look.Label(text, 17, FontWeight.Medium);
             value.Name = "Summary" + name;
             var title = name switch { "Work" => T("Work", "Arbeit"), "Holidays" => T("Holidays", "Feiertage"), "Balance" => T("Balance", "Saldo"), "Vacation" => T("Vacation", "Urlaub"), _ => T("Projects", "Projekte") };
             var texts = more.Length == 0 ? Look.Stack(0, value) : Look.Stack(0, value, Hint(more));

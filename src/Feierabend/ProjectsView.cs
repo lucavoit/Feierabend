@@ -14,6 +14,7 @@ internal sealed class ProjectsView : UserControl
 {
     private readonly Tracker _tracker;
     private readonly ContentControl _body = new();
+    private static bool _showArchived;
 
     public ProjectsView(Tracker tracker)
     {
@@ -24,8 +25,29 @@ internal sealed class ProjectsView : UserControl
 
     private void ShowList()
     {
-        var name = new TextBox { Name = "NewName", PlaceholderText = T("Project name", "Name des Projekts"), MaxLength = 80, Width = 240 };
-        var code = new TextBox { Name = "NewCode", PlaceholderText = T("Cost centre", "Kostenstelle"), MaxLength = 40, Width = 150 };
+        var archived = _tracker.Projects.Where(p => p.Archived).ToList();
+        var title = Look.Heading(T("Projects", "Projekte"), 24);
+        title.VerticalAlignment = VerticalAlignment.Center;
+        var top = new Grid { MinHeight = 38, ColumnDefinitions = new("*,Auto"), Children = { title } };
+        var body = Look.Stack(18, top, Tiles(_tracker.ActiveProjects, true));
+        if (archived.Count > 0)
+        {
+            var old = Tiles(archived, false);
+            old.IsVisible = _showArchived;
+            var show = Look.Button("ShowArchived", T("Archived", "Archiviert"), () => old.IsVisible = _showArchived = !_showArchived);
+            Grid.SetColumn(show, 1);
+            top.Children.Add(show);
+            body.Children.Add(old);
+        }
+        body.MaxWidth = 860;
+        body.HorizontalAlignment = HorizontalAlignment.Left;
+        _body.Content = body;
+    }
+
+    private void ShowNew()
+    {
+        var name = new TextBox { Name = "NewName", MaxLength = 80 };
+        var code = new TextBox { Name = "NewCode", PlaceholderText = T("None yet", "Noch keine"), MaxLength = 40 };
         void Add()
         {
             if (string.IsNullOrWhiteSpace(name.Text))
@@ -35,41 +57,46 @@ internal sealed class ProjectsView : UserControl
         }
         foreach (var box in new[] { name, code })
             box.KeyDown += (_, e) => { if (e.Key == Key.Enter) Add(); };
-
-        var list = Tiles(_tracker.ActiveProjects);
-        var without = _tracker.ActiveProjects.Count(p => p.CostCentreOn(_tracker.Today) is null);
-        var answer = Look.Label(Words.Count(_tracker.ActiveProjects.Count(), "project") + (without == 0 ? T(", all with a cost centre", ", alle mit Kostenstelle") : T($", {without} without a cost centre", $", {without} ohne Kostenstelle")), 18, FontWeight.Bold);
-        answer.Name = "ProjectsAnswer";
-        var body = Look.Stack(14, Look.Heading(T("Projects", "Projekte"), 24), answer, Look.Side(name, code, Look.Button("AddProject", T("Add project", "Projekt anlegen"), Add, true)), list);
-        var archived = _tracker.Projects.Where(p => p.Archived).ToList();
-        if (archived.Count > 0)
-            body.Children.Add(Look.Stack(10, Look.Label(T("Archived", "Archiviert"), weight: FontWeight.Bold), Tiles(archived)));
-        body.MaxWidth = 860;
-        body.HorizontalAlignment = HorizontalAlignment.Left;
+        var body = Look.Stack(14, Look.Heading(T("New project", "Neues Projekt"), 24), Field("Name", name), Field(T("Cost centre", "Kostenstelle"), code),
+            Look.Side(Look.Button("AddProject", T("Add project", "Projekt anlegen"), Add, true), Look.Button("CancelProject", T("Cancel", "Abbrechen"), ShowList)));
+        (body.Width, body.HorizontalAlignment) = (380, HorizontalAlignment.Left);
+        name.AttachedToVisualTree += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() => name.Focus());
         _body.Content = body;
     }
 
-    /// <summary>Minutes on the project since Monday.</summary>
-    private int ThisWeek(Project p)
+    private WrapPanel Tiles(IEnumerable<Project> projects, bool add)
     {
-        var today = _tracker.Today;
-        return Enumerable.Range(0, ((int)today.DayOfWeek + 6) % 7 + 1).Select(i => today.AddDays(-i)).Sum(d => _tracker[d].PerProject(_tracker.NowOn(d)).GetValueOrDefault(p.Id));
+        var tiles = new WrapPanel { ItemSpacing = 14, LineSpacing = 14 }.With(projects.Select(p =>
+        {
+            var code = p.CostCentreOn(_tracker.Today);
+            var name = Look.Label(p.Name, 16);
+            (name.MaxLines, name.TextTrimming) = (2, TextTrimming.CharacterEllipsis);
+            var dot = Look.Dot(p.Color);
+            (dot.HorizontalAlignment, dot.VerticalAlignment, dot.Width, dot.Height) = (HorizontalAlignment.Left, VerticalAlignment.Top, 14, 14);
+            var texts = Look.Stack(2, name, Look.Label(code ?? T("No cost centre", "Keine Kostenstelle"), 14, color: code is null ? "Hot" : "Dim"));
+            texts.VerticalAlignment = VerticalAlignment.Bottom;
+            var tile = Tile("Project_" + p.Id, new Panel { Children = { dot, texts } }, () => ShowProject(p));
+            Look.Fill(tile, Look.Tint(p.Color, .13), null);
+            tile.Resources["ButtonBackgroundPointerOver"] = Look.Tint(p.Color, .22);
+            tile.Opacity = p.Archived ? .6 : 1;
+            return (Control)tile;
+        }));
+        if (add)
+        {
+            var text = Look.Label(T("Add project", "Projekt anlegen"), color: "Dim");
+            text.HorizontalAlignment = HorizontalAlignment.Center;
+            tiles.Children.Add(Tile("NewProject", text, ShowNew));
+        }
+        return tiles;
     }
 
-    private WrapPanel Tiles(IEnumerable<Project> projects) => new WrapPanel { ItemSpacing = 10, LineSpacing = 10 }.With(projects.Select(p =>
+    private static Button Tile(string name, Control content, Action click)
     {
-        var code = p.CostCentreOn(_tracker.Today);
-        var name = Look.Heading(p.Name, 18, "White");
-        (name.MaxLines, name.TextTrimming) = (2, TextTrimming.CharacterEllipsis);
-        var texts = Look.Stack(4, name, Look.Label(ThisWeek(p) is > 0 and var minutes ? T($"{TimeText.Long(minutes)} this week", $"{TimeText.Long(minutes)} diese Woche") : T("Nothing this week", "Diese Woche nichts"), 14, color: "White"), Look.Label(code is null ? T("No cost centre yet", "Noch keine Kostenstelle") : T("Cost centre ", "Kostenstelle ") + code, 14, code is null ? FontWeight.Bold : FontWeight.Normal, "White"));
-        texts.VerticalAlignment = VerticalAlignment.Bottom;
-        var tile = Look.Button("Project_" + p.Id, texts, () => ShowProject(p));
-        (tile.Width, tile.Height, tile.CornerRadius, tile.Padding) = (200, 124, new(16), new(16, 14));
-        (tile.HorizontalContentAlignment, tile.VerticalContentAlignment) = (HorizontalAlignment.Stretch, VerticalAlignment.Bottom);
-        Look.Fill(tile, Look.Paint(p.Color), Look.White);
-        tile.Opacity = p.Archived ? .6 : 1;
-        return (Control)tile;
-    }));
+        var tile = Look.Button(name, content, click);
+        (tile.Width, tile.Height, tile.CornerRadius, tile.Padding) = (240, 116, new(16), new(18, 16));
+        (tile.HorizontalContentAlignment, tile.VerticalContentAlignment) = (HorizontalAlignment.Stretch, VerticalAlignment.Stretch);
+        return tile;
+    }
 
     private void ShowProject(Project p)
     {
@@ -132,5 +159,5 @@ internal sealed class ProjectsView : UserControl
         _body.Content = body;
     }
 
-    private static StackPanel Field(string label, Control field) => Look.Stack(4, Look.Label(label, 14, FontWeight.SemiBold), field);
+    private static StackPanel Field(string label, Control field) => Look.Stack(4, Look.Label(label, 14, FontWeight.Medium), field);
 }

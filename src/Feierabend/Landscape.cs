@@ -119,69 +119,77 @@ internal sealed class Landscape(Tracker? tracker, double moment = 0, bool open =
         foreach (var front in new[] { Trees, Ground, Houses })
             g.DrawGeometry(B(c[4]), null, front);
         g.DrawGeometry(B(at > .88 ? Color.Parse("#FFD36B") : Mix(c[4], Colors.White, .18)), null, Windows);
-        if (tracker is null || tracker.Status == Status.NotIn)
-            return;
-        var day = tracker[tracker.Today];
-        foreach (var (minute, x) in new[] { (day.Came!.Value, rise), (day.Left ?? tracker.Feierabend, 955) })
-        {
-            var text = new FormattedText(Clock(minute % Day.Length), System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(Look.Display, FontStyle.Normal, FontWeight.Bold), 15, Look.White);
-            g.DrawText(text, new(x - text.Width / 2, 278));
-        }
 
         Geometry Arc(Point to) => Geometry.Parse(FormattableString.Invariant($"M{rise:0.##},236A{across:0.##},{up:0.##} 0 0 1 {to.X:0.##},{to.Y:0.##}"));
     }
 }
 
-/// <summary>Hours worked in one bar, with a mark for the contract and one for the own goal.</summary>
+/// <summary>Hours worked today in one thin bar on the picture, with both goals below.</summary>
 internal sealed class GoalBar : StackPanel
 {
-    public GoalBar(int worked, int contract, int own, bool onPicture, Func<int, string> say)
+    public GoalBar(int worked, int contract, int own)
     {
-        Name = "GoalBar";
-        Spacing = 8;
-        Children.Add(new Bar(worked, contract, own, onPicture) { Height = 20 });
-        var labels = new Grid { ColumnDefinitions = new(onPicture ? "Auto,*,Auto" : "Auto,Auto"), ColumnSpacing = onPicture ? 12 : 32 };
-        labels.Children.Add(Label(T("Your goal", "Dein Ziel"), own, true));
-        var standard = Label(T("Standard", "Sollzeit"), contract, false);
-        Grid.SetColumn(standard, onPicture ? 2 : 1);
-        labels.Children.Add(standard);
-        Children.Add(labels);
-
-        StackPanel Label(string name, int goal, bool isOwn)
+        (Name, Spacing) = ("GoalBar", 8);
+        var goal = own > 0 ? own : contract;
+        var part = Math.Min(1, worked / (double)goal);
+        Children.Add(new Border
         {
-            var mark = new Border { Width = 4, Height = 13, CornerRadius = new(2), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, Background = isOwn ? onPicture ? Yellow : Look.Sun : Look.White };
-            if (!isOwn && !onPicture)
-                mark.Paint(Border.BackgroundProperty, "Contract");
-            var color = onPicture ? "White" : "Ink";
-            return new() { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 5, Children = { mark, Look.Label(name, 14, color: color), Look.Label(Duration(goal), 14, FontWeight.Bold, color), Look.Label(say(goal), 14, color: color) } };
-        }
+            Height = 6, CornerRadius = new(3), Background = Look.Paint("#47FFFFFF"), ClipToBounds = true,
+            Child = new Grid { ColumnDefinitions = { new(part, GridUnitType.Star), new(1 - part, GridUnitType.Star) }, Children = { new Border { Background = Look.Paint("#FFD23F"), CornerRadius = new(3) } } },
+        });
+        var labels = new WrapPanel { ItemSpacing = 18, Children = { Look.Label(T($"{Duration(worked)} of {Duration(goal)}, your goal", $"{Duration(worked)} von {Duration(goal)}, dein Ziel"), color: "White") } };
+        if (contract > 0 && contract != goal)
+            labels.Children.Add(Look.Label(T("Standard ", "Sollzeit ") + Duration(contract), color: "White"));
+        labels.Children[^1].Opacity = labels.Children.Count > 1 ? .8 : 1;
+        Children.Add(labels);
+    }
+}
+
+/// <summary>A thin bar with the time of each project. Two marks show where your own goal and the standard hours are.</summary>
+internal sealed class WeekBar : Control
+{
+    public const string Own = "OwnMark", Contract = "Contract";
+    private const double Gap = 3, Thick = 7, Mark = 4;
+    private readonly IReadOnlyList<(string Color, int Minutes)> _projects;
+    private readonly int _own, _contract;
+
+    public WeekBar(IReadOnlyList<(string Color, int Minutes)> projects, int own, int contract)
+    {
+        (Name, Height, _projects, _own, _contract) = ("WeekBar", 17, projects, own, contract);
+        ActualThemeVariantChanged += (_, _) => InvalidateVisual();
     }
 
-    private static readonly IBrush Yellow = Look.Paint("#FFD23F");
-
-    private sealed class Bar(int worked, int contract, int own, bool onPicture) : Control
+    /// <summary>The middle of both marks. They stand next to each other when the goals are the same.</summary>
+    internal (double? Own, double? Contract) Marks(double width)
     {
-        public override void Render(DrawingContext g)
-        {
-            double top = Math.Max(1, Math.Max(own, contract)), width = Bounds.Width;
-            g.DrawRectangle(onPicture ? Look.Paint("#40FFFFFF") : Look.Brush(this, "Line"), null, new RoundedRect(new(0, 4, width, 12), 6));
-            if (worked > 0)
-                g.DrawRectangle(onPicture ? Yellow : Look.Sun, null, new RoundedRect(new(0, 4, Math.Max(12, width * Math.Min(1, worked / top)), 12), 6));
-            // Side by side when both are nearly the same.
-            double X(int goal) => Math.Clamp(width * goal / top - 4, 0, width - 4);
-            var (a, b) = (X(contract), X(own));
-            if (Math.Abs(a - b) < 7)
-                (a, b) = a > b ? (a, a - 7) : (b - 7, b);
-            if (contract > 0)
-                Mark(a, onPicture ? Look.White : Look.Brush(this, "Contract"));
-            if (own > 0)
-                Mark(b, onPicture ? Yellow : Look.Sun);
+        double? At(int goal) => goal > 0 ? Math.Clamp(goal * width / Full, Mark / 2, width - Mark / 2) : null;
+        var (own, contract) = (At(_own), At(_contract));
+        if (own is not { } o || contract is not { } c || Math.Abs(o - c) >= Mark + Gap)
+            return (own, contract);
+        return _contract > _own ? (Math.Min(o, c - Mark - Gap), c) : (o, Math.Max(Mark / 2, Math.Min(c, o - Mark - Gap)));
+    }
 
-            void Mark(double x, IBrush brush)
-            {
-                g.DrawRectangle(onPicture ? Look.Paint("#50000000") : Look.Brush(this, "Bg"), null, new RoundedRect(new(x - 1.5, -1, 7, 22), 3));
-                g.DrawRectangle(brush, null, new RoundedRect(new(x, 0, 4, 20), 2));
-            }
+    private double Full => Math.Max(1, Math.Max(_projects.Sum(p => p.Minutes), Math.Max(_own, _contract)));
+
+    public override void Render(DrawingContext g)
+    {
+        var (width, top) = (Bounds.Width, (Bounds.Height - Thick) / 2);
+        g.DrawRectangle(Look.Brush(this, "Line"), null, new RoundedRect(new(0, top, width, Thick), 3));
+        double from = 0;
+        foreach (var (color, minutes) in _projects)
+        {
+            var to = from + minutes * width / Full;
+            g.FillRectangle(Look.Brush(this, "Bg"), new(from, top, Math.Min(width, to) - from, Thick));
+            g.DrawRectangle(Look.Paint(color), null, new RoundedRect(new(from, top, Math.Max(2, to - from - (to < width - 1 ? Gap : 0)), Thick), 3));
+            from = to;
+        }
+        var (own, contract) = Marks(width);
+        foreach (var (at, color) in new[] { (contract, Contract), (own, Own) })
+        {
+            if (at is not { } x)
+                continue;
+            g.FillRectangle(Look.Brush(this, "Bg"), new(x - Mark / 2 - 1.5, 0, Mark + 3, Bounds.Height));
+            g.DrawRectangle(Look.Brush(this, color), null, new RoundedRect(new(x - Mark / 2, 0, Mark, Bounds.Height), 2));
         }
     }
 }
@@ -229,7 +237,7 @@ internal sealed class Hill(IReadOnlyList<(DateOnly Date, int Balance)> days) : C
 
         void Text(DateOnly date, bool end)
         {
-            var text = new FormattedText(date.In("ddd d MMM"), System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(Look.Text, FontStyle.Normal, FontWeight.SemiBold), 14, Look.White);
+            var text = new FormattedText(date.In("ddd d MMM"), System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(Look.Text, FontStyle.Normal, FontWeight.Medium), 14, Look.White);
             g.DrawText(text, new(end || days.Count == 1 ? right - text.Width : left, size.Height - 26));
         }
     }

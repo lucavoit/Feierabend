@@ -143,7 +143,7 @@ internal sealed class TaskbarTimer : Window
         if (live && layout >= TaskbarLayout.Full)
             parts.Children.Add(Pair("Feierabend", Value(t.Worked(t.Today) >= t.OwnOn(t.Today) ? T("now", "jetzt") : Words.Moment(t.Feierabend))));
         if (layout == TaskbarLayout.Balance)
-            parts.Children.Add(Pair(T("Balance", "Saldo"), Value(Signed(t.Balance))));
+            parts.Children.Add(Pair(T("Balance", "Saldo"), Value(Signed(t.Balance), Look.Sign(t.Balance))));
         return parts;
     }
 
@@ -157,7 +157,7 @@ internal sealed class TaskbarTimer : Window
         return pair;
     }
 
-    private static TextBlock Value(string text) => Look.Label(text, 14, FontWeight.Bold);
+    private static TextBlock Value(string text, string color = "Ink") => Look.Label(text, 14, FontWeight.Medium, color);
 
     private void ShowElapsed()
     {

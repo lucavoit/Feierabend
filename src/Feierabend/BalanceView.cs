@@ -56,17 +56,15 @@ internal sealed class BalanceView : UserControl
         var until = tracker[today].IsEmpty ? today.AddDays(-1) : today;
         var days = tracker.BalancePerDay(last < until ? last : until).Where(d => d.Date >= first).Select(d => d.Date == today ? (d.Date, tracker.Balance) : d).ToList();
 
-        var headline = Look.Heading(Signed(tracker.Balance), 40, "White");
+        var headline = Look.Heading(Signed(tracker.Balance), 40, Look.Sign(tracker.Balance, true));
         headline.Name = "BalanceNow";
-        var hero = Look.Stack(4, Look.Label(T("Balance now", "Saldo jetzt"), color: "White"), headline, Look.Label(T($"You are {Words.Ahead(tracker.Balance)}.", $"Du bist {Words.Ahead(tracker.Balance)}."), 16, FontWeight.SemiBold, "White"));
-        if (!tracker[today].IsEmpty)
-            hero.Children.Add(Look.Label(T($"{Signed(tracker.UntilYesterday)} until yesterday, {Signed(tracker.Balance - tracker.UntilYesterday)} today", $"{Signed(tracker.UntilYesterday)} bis gestern, {Signed(tracker.Balance - tracker.UntilYesterday)} heute"), 14, color: "White"));
+        var hero = Look.Stack(4, Look.Label(T("Balance now", "Saldo jetzt"), color: "White"), headline, Look.Label(T($"You are {Words.Ahead(tracker.Balance)}.", $"Du bist {Words.Ahead(tracker.Balance)}."), 16, color: "White"));
         hero.Children.Add(Look.Label(start.Date > today ? T($"Counting starts on {Date(start.Date)}", $"Gezählt wird ab {Date(start.Date)}") : T($"Counted since {Date(start.Date)}", $"Gezählt seit {Date(start.Date)}"), 14, color: "White"));
         (hero.Margin, hero.Width, hero.HorizontalAlignment) = (new(28, 24), 330, HorizontalAlignment.Left);
 
         var title = Look.Heading(month.In("MMMM yyyy"), 24);
         title.VerticalAlignment = VerticalAlignment.Center;
-        var nav = Look.Side(title, Look.Button("PreviousMonth", "‹", () => show(month.AddMonths(-1))).Say(T("Previous month", "Voriger Monat")), Look.Button("NextMonth", "›", () => show(month.AddMonths(1))).Say(T("Next month", "Nächster Monat")));
+        var nav = Look.Side(title, Look.Arrow("PreviousMonth", "‹", () => show(month.AddMonths(-1))).Say(T("Previous month", "Voriger Monat")), Look.Arrow("NextMonth", "›", () => show(month.AddMonths(1))).Say(T("Next month", "Nächster Monat")));
         if (month != new DateOnly(today.Year, today.Month, 1))
             nav.Children.Add(Look.Button("ThisMonth", T("This month", "Dieser Monat"), () => show(new(today.Year, today.Month, 1))));
         Button absence = null!, correct = null!;
@@ -105,7 +103,7 @@ internal sealed class BalanceView : UserControl
 
         FillAside();
         Grid.SetColumn(_aside, 1);
-        var columns = new Grid { ColumnDefinitions = new("*,215"), ColumnSpacing = 24, Children = { Look.Stack(5, weekdays, _calendar, Look.Label(T("Each day shows the hours you worked, and below how much that was over (+) or under (−) your standard hours. To take days off, click a day or drag across several. Ctrl adds more days, or takes picked ones away again.", "Jeder Tag zeigt deine Arbeitszeit und darunter, wie viel das über (+) oder unter (−) deiner Sollzeit war. Für freie Tage klick einen Tag an oder zieh über mehrere. Mit Strg kommen weitere dazu oder fallen wieder weg."), 14, color: "Dim")), _aside } };
+        var columns = new Grid { ColumnDefinitions = new("*,215"), ColumnSpacing = 24, Children = { Look.Stack(5, weekdays, _calendar, Look.Label(T("Click a day or drag across several to take them off. Ctrl adds more.", "Klick einen Tag an oder zieh über mehrere, um sie freizunehmen. Mit Strg kommen weitere dazu."), 14, color: "Dim")), _aside } };
         var page = Look.Stack(12, top, columns);
         page.Margin = new(28, 20, 28, 24);
         Content = Look.Stack(0, new Panel { MinHeight = 190, Children = { new Hill(days), hero } }, page);
@@ -176,7 +174,7 @@ internal sealed class BalanceView : UserControl
         var style = DayStyle.Of(_tracker, date);
         var picked = Picked.Contains(date);
         var color = style?.Color ?? (holiday is not null ? "Holiday" : "Ink");
-        var texts = Look.Stack(0, Look.Label(date.Day.ToString(CultureInfo.InvariantCulture), 14, FontWeight.Bold, style is null ? "Ink" : "Dim"));
+        var texts = Look.Stack(0, Look.Label(date.Day.ToString(CultureInfo.InvariantCulture), 14, FontWeight.Normal, style is null ? "Ink" : "Dim"));
         void Add(string text, string color = "Ink")
         {
             var label = Look.Label(text, 13, color: color);
@@ -310,7 +308,7 @@ internal sealed class BalanceView : UserControl
         Button Choice(string name, string text, AbsenceKind? kind)
         {
             var on = _pickedKind == kind;
-            var label = Look.Label(text, 15, on ? FontWeight.Bold : FontWeight.Medium);
+            var label = Look.Label(text, 15);
             var row = Look.Row(name, Look.Line(kind is { } k ? DayStyle.Mark(DayStyle.Icon(k), DayStyle.Color(k), 18) : new Control { Width = 18 }, label), () => { _pickedKind = kind; _show(_month); }, on);
             (row.MinHeight, row.Padding) = (38, new(10, 4));
             return row;
@@ -323,7 +321,7 @@ internal sealed class BalanceView : UserControl
             panel.Children.Add(half);
         }
         if (preview.Days > 0 && preview.Balance != 0)
-            panel.Children.Add(Look.Label(preview.Balance > 0 ? T($"Your balance goes up by {Long(preview.Balance)}.", $"Dein Saldo steigt um {Long(preview.Balance)}.") : T($"Your balance goes down by {Long(preview.Balance)}.", $"Dein Saldo sinkt um {Long(preview.Balance)}."), 14, FontWeight.SemiBold, preview.Balance > 0 ? "Good" : "Hot"));
+            panel.Children.Add(Look.Label(preview.Balance > 0 ? T($"Your balance goes up by {Long(preview.Balance)}.", $"Dein Saldo steigt um {Long(preview.Balance)}.") : T($"Your balance goes down by {Long(preview.Balance)}.", $"Dein Saldo sinkt um {Long(preview.Balance)}."), 14, FontWeight.Medium, preview.Balance > 0 ? "Good" : "Hot"));
         if (preview.Days == 0)
             panel.Children.Add(Look.Label(workdays == 0 ? T("No workday is picked.", "Kein Arbeitstag ausgewählt.") : T("This is set already.", "Das ist schon eingetragen."), 14, color: "Dim"));
         var apply = Look.Button("PickApply", absence is null ? T("Remove days off", "Freie Tage entfernen") : T($"Set {Words.Count(preview.Days, "day")}", $"{Words.Count(preview.Days, "day")} eintragen"), () =>
@@ -349,7 +347,7 @@ internal sealed class BalanceView : UserControl
         from.SelectedDateChanged += (_, _) => { if (to.SelectedDate < from.SelectedDate) to.SelectedDate = from.SelectedDate; };
         var half = new CheckBox { Name = "AbsenceHalf", Content = T("Only half days", "Nur halbe Tage"), IsVisible = tracker.HalfDays.Contains(AbsenceKind.Vacation) };
         kind.SelectionChanged += (_, _) => half.IsVisible = tracker.HalfDays.Contains((AbsenceKind)kind.SelectedIndex);
-        var error = Look.Label("", 14, FontWeight.SemiBold, "Hot");
+        var error = Look.Label("", 14, FontWeight.Medium, "Hot");
         error.IsVisible = false;
         var save = Look.Button("AbsenceSave", T("Add", "Eintragen"), () =>
         {
@@ -370,7 +368,7 @@ internal sealed class BalanceView : UserControl
         var date = Picker("CorrectionDate", _tracker.Today);
         var hours = new TextBox { Name = "CorrectionHours", PlaceholderText = T("-5 or 2:30", "-5 oder 2:30"), MaxLength = 8 }.Say(T("Hours to add, or to take away with a minus", "Stunden dazu, oder mit Minus weg"));
         var note = new TextBox { Name = "CorrectionNote", PlaceholderText = T("Overtime paid out", "Überstunden ausbezahlt"), MaxLength = 80 }.Say(T("Reason", "Grund"));
-        var error = Look.Label(T("Type hours like -5 or 2:30.", "Gib Stunden ein wie -5 oder 2:30."), 14, FontWeight.SemiBold, "Hot");
+        var error = Look.Label(T("Type hours like -5 or 2:30.", "Gib Stunden ein wie -5 oder 2:30."), 14, FontWeight.Medium, "Hot");
         error.IsVisible = false;
         void Save()
         {
@@ -403,5 +401,5 @@ internal sealed class BalanceView : UserControl
         return picker;
     }
 
-    private static StackPanel Field(string label, Control field) => Look.Stack(4, Look.Label(label, 14, FontWeight.SemiBold), field);
+    private static StackPanel Field(string label, Control field) => Look.Stack(4, Look.Label(label, 14, FontWeight.Medium), field);
 }

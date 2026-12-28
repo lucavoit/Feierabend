@@ -81,8 +81,8 @@ internal sealed class ImportWindow : Window
             Child = Look.Stack(12,
                 Look.Heading(T("Import from Toggl", "Aus Toggl importieren"), 22),
                 Look.Label(T("Copies your projects and the entries up to yesterday. Gaps between entries become breaks, so each day keeps its hours. Nothing changes in Toggl.", "Übernimmt deine Projekte und die Einträge bis gestern. Lücken zwischen Einträgen werden zu Pausen, so behält jeder Tag seine Stunden. In Toggl ändert sich nichts."), color: "Dim"),
-                Look.Stack(4, Look.Label(T("API token", "API-Token"), 14, FontWeight.SemiBold), token, Look.Label(T("You find it at the bottom of your profile page in Toggl. It is used once and not saved.", "Du findest ihn unten auf deiner Profilseite in Toggl. Er wird einmal verwendet und nicht gespeichert."), 14, color: "Dim")),
-                Look.Stack(4, Look.Label(T("Start with", "Beginnen mit"), 14, FontWeight.SemiBold), from),
+                Look.Stack(4, Look.Label(T("API token", "API-Token"), 14, FontWeight.Medium), token, Look.Label(T("You find it at the bottom of your profile page in Toggl. It is used once and not saved.", "Du findest ihn unten auf deiner Profilseite in Toggl. Er wird einmal verwendet und nicht gespeichert."), 14, color: "Dim")),
+                Look.Stack(4, Look.Label(T("Start with", "Beginnen mit"), 14, FontWeight.Medium), from),
                 status,
                 Look.Side(go, look, Look.Button("TogglClose", T("Close", "Schließen"), Close))),
         };

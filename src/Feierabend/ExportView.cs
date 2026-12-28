@@ -39,13 +39,13 @@ internal sealed class ExportView : UserControl
 
         var title = Look.Heading(period.Month ? Date(from, "MMMM yyyy") : $"{Date(from, "d MMM")} {T("to", "bis")} {Date(to, "d MMM")}", 24);
         title.VerticalAlignment = VerticalAlignment.Center;
-        var next = Look.Button("ExportNext", "›", () => show(period with { Back = period.Back - 1 })).Say(T("Later", "Später"));
+        var next = Look.Arrow("ExportNext", "›", () => show(period with { Back = period.Back - 1 })).Say(T("Later", "Später"));
         next.IsEnabled = period.Back > 0;
         var kind = new ComboBox { Name = "ExportKind", ItemsSource = new[] { T("Week", "Woche"), T("Month", "Monat") }, SelectedIndex = period.Month ? 1 : 0, MinHeight = 38 }.Say(T("Period", "Zeitraum"));
         kind.SelectionChanged += (_, _) => show(new(kind.SelectedIndex == 1, 0));
         var rounding = new ComboBox { Name = "ExportRounding", ItemsSource = new[] { T("Exact minutes", "Genaue Minuten"), T("Rounded to 5 minutes", "Auf 5 Minuten gerundet"), T("Rounded to 15 minutes", "Auf 15 Minuten gerundet"), T("Rounded to 30 minutes", "Auf 30 Minuten gerundet") }, SelectedIndex = Math.Max(0, Array.IndexOf(Steps, exporter.Rounding)), MinHeight = 38 }.Say(T("Rounding", "Rundung"));
         rounding.SelectionChanged += (_, _) => exporter.SetRounding(Steps[rounding.SelectedIndex]);
-        var body = Look.Stack(14, Look.Side(title, Look.Button("ExportPrevious", "‹", () => show(period with { Back = period.Back + 1 })).Say(T("Earlier", "Früher")), next, kind, rounding));
+        var body = Look.Stack(14, Look.Side(title, Look.Arrow("ExportPrevious", "‹", () => show(period with { Back = period.Back + 1 })).Say(T("Earlier", "Früher")), next, kind, rounding));
         body.Margin = new(28, 22);
         Content = new Grid { ColumnDefinitions = { new(GridLength.Star) { MaxWidth = 860 } }, Children = { body } };
 
@@ -62,7 +62,7 @@ internal sealed class ExportView : UserControl
             (0, _) => T($"{Words.Count(changed, "day")} changed after you sent {(changed == 1 ? "it" : "them")}", $"{Words.Count(changed, "day")} nach dem Übermitteln geändert"),
             (_, 0) => T($"{Words.Count(unsent, "day")} still to send, {Long(days.Where(d => d.Status == SentStatus.New).Sum(d => d.Minutes))}", $"{Words.Count(unsent, "day")} noch zu übermitteln, {Long(days.Where(d => d.Status == SentStatus.New).Sum(d => d.Minutes))}"),
             _ => T($"{Words.Count(unsent, "day")} still to send, {changed} changed after you sent {(changed == 1 ? "it" : "them")}", $"{Words.Count(unsent, "day")} noch zu übermitteln, {changed} nach dem Übermitteln geändert"),
-        }, 18, FontWeight.Bold);
+        }, 16);
         answer.Name = "ExportAnswer";
         body.Children.Add(answer);
         var pending = days.Where(d => d.Status != SentStatus.Sent).ToList();
@@ -113,21 +113,21 @@ internal sealed class ExportView : UserControl
         {
             var parts = new WrapPanel { ItemSpacing = 16, LineSpacing = 4 }.With(d.Entries.Select(e => new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { Look.Dot(e.Project.Color), Look.Label($"{e.Project.Name} {Duration(e.Minutes)}", 14) } }));
             var (word, color) = d.Status switch { SentStatus.Sent => (T("Sent", "Übermittelt"), "Dim"), SentStatus.Changed => (T("Changed since", "Seither geändert"), "Hot"), _ => (T("Not sent", "Nicht übermittelt"), "Ink") };
-            var status = Look.Label(word, 15, d.Status == SentStatus.Changed ? FontWeight.Bold : FontWeight.Normal, color);
+            var status = Look.Label(word, 15, d.Status == SentStatus.Changed ? FontWeight.Medium : FontWeight.Normal, color);
             status.Name = $"Status_{d.Date.Day}";
-            Line([Look.Label(Date(d.Date, "ddd d MMM"), weight: FontWeight.SemiBold), parts, Hours(d.Minutes, FontWeight.SemiBold), status], table.RowDefinitions.Count > 0);
+            Line([Look.Label(Date(d.Date, "ddd d MMM"), color: "Ink"), parts, Hours(d.Minutes, FontWeight.Normal), status], table.RowDefinitions.Count > 0);
         }
-        Line([Look.Label(T("Total", "Summe"), weight: FontWeight.Bold), null, Hours(days.Sum(d => d.Minutes), FontWeight.Bold)], true);
+        Line([Look.Label(T("Total", "Summe"), weight: FontWeight.Medium), null, Hours(days.Sum(d => d.Minutes), FontWeight.Medium)], true);
         body.Children.Add(table);
 
-        var sum = Look.Stack(6, Look.Label(T("Per cost centre", "Je Kostenstelle"), weight: FontWeight.Bold));
+        var sum = Look.Stack(6, Look.Label(T("Per cost centre", "Je Kostenstelle"), weight: FontWeight.Medium));
         foreach (var t in totals)
             sum.Children.Add(Look.Line(Look.Label(t.Key.CostCentre is { } code ? $"{code}  ({t.Names})" : t.Names), Hours(t.Minutes, FontWeight.Normal)));
         sum.Width = 420;
         sum.HorizontalAlignment = HorizontalAlignment.Left;
 
         body.Children.Add(sum);
-        body.Children.Add(Look.Label(T("Other programs can also read these days directly. Switch that on in the settings, under Other programs.", "Andere Programme können diese Tage auch direkt lesen. Schalte das in den Einstellungen unter Andere Programme ein."), 14, color: "Dim"));
+        body.Children.Add(Look.Label(T("Other programs can also read these days directly. Switch that on in the settings, under App.", "Andere Programme können diese Tage auch direkt lesen. Schalte das in den Einstellungen unter App ein."), 14, color: "Dim"));
     }
 
     private static Border Note(string text) => new Border { Padding = new(14, 10), CornerRadius = new(10), Child = Look.Label(text) }.Paint(Border.BackgroundProperty, "Soft");
