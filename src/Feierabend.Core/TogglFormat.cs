@@ -26,7 +26,7 @@ public sealed class TogglFormat(Tracker tracker, Exporter exporter)
     public sealed record Pause(long Id, string Start, string? Stop, long Duration);
     public sealed record Total(int ProjectId, string ProjectName, string? CostCentre, long Duration);
 
-    public sealed record DayOut(string Date, string Start, string Stop, long Duration, IReadOnlyList<Entry> TimeEntries, IReadOnlyList<Pause> Breaks, IReadOnlyList<Total> Totals, string Revision, string Status);
+    public sealed record DayOut(string Date, string Start, string Stop, long Duration, IReadOnlyList<Entry> TimeEntries, IReadOnlyList<Pause> Breaks, IReadOnlyList<Total> Totals, string Revision, string Status, bool Ready);
 
     public object Projects() => tracker.Projects
         .Select(p => new { Id = ProjectId(p.Id), WorkspaceId = Workspace, p.Name, p.Color, Active = !p.Archived, CostCentre = p.CostCentreOn(tracker.Today) }).ToList();
@@ -52,7 +52,9 @@ public sealed class TogglFormat(Tracker tracker, Exporter exporter)
         return work;
     }
 
-    private IEnumerable<(int From, Entry Entry)> EntriesOn(DateOnly date) => Work(date).Select(s =>
+    private IEnumerable<(int From, Entry Entry)> EntriesOn(DateOnly date) => EntriesOf(date, Work(date));
+
+    private IEnumerable<(int From, Entry Entry)> EntriesOf(DateOnly date, IEnumerable<Segment> work) => work.Select(s =>
     {
         var p = tracker.Find(s.Project);
         var (stop, duration) = Ending(date, s);
@@ -60,15 +62,23 @@ public sealed class TogglFormat(Tracker tracker, Exporter exporter)
     });
 
     /// <summary>Finished days with their breaks as a list of their own, and totals per project with the chosen rounding.</summary>
-    public IReadOnlyList<DayOut> Days(DateOnly from, DateOnly to) => [.. exporter.Days(from, to).Select(d =>
+    public IReadOnlyList<DayOut> Days(DateOnly from, DateOnly to)
     {
-        var day = tracker[d.Date];
-        var breaks = day.Segments(day.Left!.Value).Where(s => s.Project == Project.Break).Select(s => new Pause(Id(d.Date, s), Utc(d.Date, s.From), Ending(d.Date, s).Stop, s.Minutes * 60L));
-        return new DayOut(Text(d.Date), Utc(d.Date, day.Came!.Value), Utc(d.Date, day.Left.Value), day.Worked(day.Left.Value) * 60L, [.. EntriesOn(d.Date).Select(e => e.Entry)], [.. breaks],
-            [.. d.Entries.Select(e => new Total(ProjectId(e.Project.Id), e.Project.Name, e.CostCentre, e.Minutes * 60L))], d.Revision, d.Status.ToString().ToLowerInvariant());
+        var ready = exporter[ConnectorKind.Program] is { } c ? exporter.Lines(c).Where(l => l.CanSend).Select(l => l.Date).ToHashSet() : null;
+        return Days(exporter.Days(from, to), d => ready?.Contains(d.Date) ?? d.Status != SentStatus.Sent);
+    }
+
+    private List<DayOut> Days(IEnumerable<ExportDay> days, Func<ExportDay, bool> ready) => [.. days.Select(d =>
+    {
+        var (came, left) = (d.Times.Came!.Value, d.Times.Left!.Value);
+        var segments = d.Times.Segments(left);
+        var breaks = segments.Where(s => s.Project == Project.Break).Select(s => new Pause(Id(d.Date, s), Utc(d.Date, s.From), Ending(d.Date, s).Stop, s.Minutes * 60L));
+        return new DayOut(Text(d.Date), Utc(d.Date, came), Utc(d.Date, left), d.Times.Worked(left) * 60L, [.. EntriesOf(d.Date, segments.Where(s => s.Project != Project.Break)).Select(e => e.Entry)], [.. breaks],
+            [.. d.Entries.Select(e => new Total(ProjectId(e.Project.Id), e.Project.Name, e.CostCentre, e.Minutes * 60L))], d.Revision, d.Status.ToString().ToLowerInvariant(), ready(d));
     })];
 
-    public string DaysAsJson(DateOnly from, DateOnly to) => JsonSerializer.Serialize(Days(from, to), Json);
+    /// <summary>For a file. Whatever is in it was meant to be.</summary>
+    public string DaysAsJson(IEnumerable<ExportDay> days) => JsonSerializer.Serialize(Days(days, _ => true), Json);
 
     /// <summary>A running entry has no stop and a duration of -1, like in Toggl.</summary>
     private (string? Stop, long Duration) Ending(DateOnly date, Segment s) => s.Running ? (null, -1) : (Utc(date, s.To), s.Minutes * 60L);

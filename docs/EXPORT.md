@@ -5,8 +5,22 @@ them somewhere else. The answers have the same field names as the
 [Toggl Track API](https://engineering.toggl.com/docs/track/), so a program that reads Toggl needs few
 changes.
 
-Switch it on under **Settings, App, Export interface**, and copy the key from there. The key makes sure that
-only programs you gave it to can read your times. Send it with every request:
+The easiest way is to choose your program on the export page, under **Your own program**. Then Feierabend
+starts it when you press *Sync*, shows each day as sent when the program reports it, and tells you when the
+program ends with an error. The program finds what it needs in its environment:
+
+| Variable | Content |
+| --- | --- |
+| `FEIERABEND_URL` | The address of the interface, `http://127.0.0.1:8767` |
+| `FEIERABEND_KEY` | The key |
+| `FEIERABEND_DAYS` | The days to enter, such as `2027-01-11,2027-01-12` |
+
+On Windows that can be an `.exe`, `.bat`, `.cmd`, `.ps1` or `.py` file. The Flatpak can't start other
+programs, so there you start yours yourself.
+
+A program can also run on its own. Switch the interface on under **Settings, App, Export interface**, and
+copy the key from there. The key makes sure that only programs you gave it to can read your times. Send it
+with every request:
 
 ```
 curl -H "Authorization: Bearer YOUR_KEY" "http://127.0.0.1:8767/days?from=2027-01-01&to=2027-01-31"
@@ -41,18 +55,23 @@ The interface can't be reached from other computers, and it only reads. Times ar
       { "project_id": 2, "project_name": "Project A", "cost_centre": "1234", "duration": 30600 }
     ],
     "revision": "5f0c1a2b3c4d",
-    "status": "new"
+    "status": "new",
+    "ready": true
   }
 ]
 ```
 
 - Times are in UTC and `duration` is in seconds.
-- Only days with a clock-out are included. `duration` is the time at work without breaks.
+- Only days with a clock-out are included. If you chose *Count up to Feierabend*, an export day is also
+  there while you are still at work, up to the time you will probably leave.
+- `duration` is the time at work without breaks.
 - `time_entries` has the entries of the day, as below.
 - `totals` has the hours per project, with the rounding chosen on the export page. They add up to the
   whole day.
 - `cost_centre` is the one that was valid on that day, or `null`.
 - `status` is `new`, `sent`, or `changed` when the hours changed after the day was sent.
+- `ready` is `true` when the day should be entered now: it isn't sent yet and nothing is missing, such as a
+  cost centre.
 
 ## Report days as sent
 
@@ -88,22 +107,21 @@ An error has a status such as 400, or 401 for a wrong key, and a text that says 
 
 ## Example
 
-A helper in Python that needs no packages:
+A helper in Python that needs no packages. Choose it on the export page:
 
 ```python
 import json, os, urllib.request
 
 def call(path, body=None):
     request = urllib.request.Request(
-        "http://127.0.0.1:8767" + path,
+        os.environ["FEIERABEND_URL"] + path,
         json.dumps(body).encode() if body else None,
         {"Authorization": "Bearer " + os.environ["FEIERABEND_KEY"]})
     return json.load(urllib.request.urlopen(request))
 
-for day in call("/days?from=2027-01-01&to=2027-01-31"):
-    if day["status"] == "sent":
-        continue
+for date in os.environ["FEIERABEND_DAYS"].split(","):
+    day = call(f"/days?from={date}&to={date}")[0]
     for total in day["totals"]:
-        print(day["date"], total["cost_centre"], total["duration"] / 3600)  # enter it here
-    call("/days/sent", [{"date": day["date"], "revision": day["revision"]}])
+        print(date, total["cost_centre"], total["duration"] / 3600)  # enter it here
+    call("/days/sent", [{"date": date, "revision": day["revision"]}])
 ```

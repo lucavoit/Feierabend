@@ -142,6 +142,10 @@ public sealed class ExportTests : IDisposable
         var days = await client.GetFromJsonAsync<JsonElement>("days?from=2027-01-01&to=2027-01-31");
         var day = Assert.Single(days.EnumerateArray());
         Assert.Equal(("2027-01-13", "new", 510 * 60), (day.GetProperty("date").GetString(), day.GetProperty("status").GetString(), day.GetProperty("duration").GetInt32()));
+        Assert.True(day.GetProperty("ready").GetBoolean());
+        _e.Save(_e.Draft(ConnectorKind.Program)); // checks cost centres, and B has none
+        Assert.False((await client.GetFromJsonAsync<JsonElement>("days?from=2027-01-13&to=2027-01-13"))[0].GetProperty("ready").GetBoolean());
+        _e.Remove(ConnectorKind.Program);
         var pause = Assert.Single(day.GetProperty("breaks").EnumerateArray());
         Assert.Equal(("2027-01-13T12:00:00+00:00", 1800), (pause.GetProperty("start").GetString(), pause.GetProperty("duration").GetInt32()));
         Assert.Equal(5, day.GetProperty("time_entries").GetArrayLength());

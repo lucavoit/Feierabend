@@ -16,7 +16,7 @@ public sealed class Store : IDisposable
         _db.Open();
         Run("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
         var version = Convert.ToInt32(Scalar("PRAGMA user_version"), CultureInfo.InvariantCulture);
-        if (version > 3)
+        if (version > 4)
             throw new InvalidOperationException("This data was written by a newer version of Feierabend. Please update the app.");
         if (version < 1)
             Run("""
@@ -45,6 +45,18 @@ public sealed class Store : IDisposable
                 CREATE TABLE correction (id INTEGER PRIMARY KEY, date TEXT NOT NULL, minutes INTEGER NOT NULL, note TEXT NOT NULL);
                 UPDATE project SET color = '#62747C' WHERE id = 0;
                 PRAGMA user_version = 3;
+                COMMIT;
+                """);
+        if (version < 4)
+            Run("""
+                BEGIN;
+                CREATE TABLE sent_to (connector TEXT NOT NULL, date TEXT NOT NULL, revision TEXT NOT NULL, PRIMARY KEY (connector, date));
+                -- What was sent before there were connectors needn't be sent again, whichever is set up.
+                INSERT INTO sent_to SELECT c.column1, date, revision FROM sent, (VALUES ('Program'), ('Excel'), ('Json')) AS c;
+                DROP TABLE sent;
+                -- days that are right without a break
+                CREATE TABLE no_break (date TEXT PRIMARY KEY);
+                PRAGMA user_version = 4;
                 COMMIT;
                 """);
     }
@@ -143,16 +155,25 @@ public sealed class Store : IDisposable
         change.Commit();
     }
 
-    /// <summary>What was handed to the company system last, per day.</summary>
-    public string? SentRevision(DateOnly date) => Scalar("SELECT revision FROM sent WHERE date = $d", ("$d", Text(date))) as string;
+    /// <summary>What a connector was given last, per day.</summary>
+    public Dictionary<DateOnly, string> LoadSent(ConnectorKind to) =>
+        Rows("SELECT date, revision FROM sent_to WHERE connector = $c", r => (Date: Date(r.GetString(0)), Revision: r.GetString(1)), ("$c", to.ToString())).ToDictionary(s => s.Date, s => s.Revision);
 
-    public void SaveSent(IEnumerable<(DateOnly Date, string Revision)> days)
+    /// <summary>A day without a revision counts as not sent.</summary>
+    public void SaveSent(ConnectorKind to, IEnumerable<(DateOnly Date, string? Revision)> days)
     {
         using var change = _db.BeginTransaction();
         foreach (var (date, revision) in days)
-            Run("INSERT INTO sent (date, revision) VALUES ($d, $r) ON CONFLICT (date) DO UPDATE SET revision = $r", ("$d", Text(date)), ("$r", revision));
+        {
+            Run("DELETE FROM sent_to WHERE connector = $c AND date = $d", ("$c", to.ToString()), ("$d", Text(date)));
+            if (revision is not null)
+                Run("INSERT INTO sent_to (connector, date, revision) VALUES ($c, $d, $r)", ("$c", to.ToString()), ("$d", Text(date)), ("$r", revision));
+        }
         change.Commit();
     }
+
+    public HashSet<DateOnly> LoadNoBreak() => [.. Rows("SELECT date FROM no_break", r => Date(r.GetString(0)))];
+    public void SaveNoBreak(DateOnly date) => Run("INSERT OR IGNORE INTO no_break (date) VALUES ($d)", ("$d", Text(date)));
 
     public string? Setting(string key) => Scalar("SELECT value FROM setting WHERE key = $k", ("$k", key)) as string;
 

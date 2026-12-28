@@ -130,10 +130,21 @@ anything from you, and he is drawn only while you can see him. To send him away,
 
 ## Get your hours out
 
-The export page shows your finished days per cost centre. Save them for Excel or as JSON, and mark
-them as sent. If you change a day afterwards, the page tells you.
+The export page has three ways to hand over your hours: your own program, an Excel file or a JSON file.
+Click one and two short questions set it up: on which days you export, and a few details. You can use
+several, and each has its own days and remembers what it was given.
 
-Other programs on your computer can read the same days directly: see [docs/EXPORT.md](docs/EXPORT.md).
+- **Days:** every week, every second week, the first or last workday of the month, a fixed day of the
+  month or every workday, also combined. When such a day is a holiday or a day off, it moves to the
+  workday before or after, or is skipped.
+- **Before you send:** the page shows what is missing, such as a clock-out, a break or a cost centre,
+  and you can fix it right there. A day you change later shows up again.
+- **Reminders:** a small sun next to *Export* says that something is due. When you clock out on an export
+  day, the page opens by itself. You can switch that off under **Settings, Reminders**.
+
+*Just export once* saves any week or month without setting anything up.
+
+How your own program reads the hours is in [docs/EXPORT.md](docs/EXPORT.md).
 
 ## Coming from Toggl
 

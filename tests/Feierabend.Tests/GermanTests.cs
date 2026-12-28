@@ -137,6 +137,24 @@ public sealed class GermanTests
 
         foreach (var page in new[] { "Today", "Week", "WhatIf", "Projects", "Export" })
             Page(page);
+        foreach (var kind in new[] { "Program", "Excel" })
+        {
+            Press("Tile_" + kind);
+            foreach (var rule in new[] { "Weekly", "Biweekly", "Monthly", "First", "Last", "Daily" })
+                Press("Rule_" + rule);
+            Read(w, "export-when-" + kind);
+            Press("ExportNextStep");
+            Read(w, "export-details-" + kind);
+            Press("ExportDone");
+            Read(w, "export-days-" + kind);
+            Press("Day_11");
+            Read(w, "export-day-" + kind);
+            Press("ChangeConnector");
+            Read(w, "export-settings-" + kind);
+        }
+        w.Go("Export");
+        Press("ExportOnce");
+        Read(w, "export-once");
         w.Go("Projects");
         Press("Project_1");
         Read(w, "project");

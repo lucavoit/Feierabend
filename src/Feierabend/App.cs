@@ -33,6 +33,7 @@ internal sealed class App : Application
     private NativeMenuItem _clock = null!, _break = null!, _open = null!, _quit = null!, _showMini = null!;
     private int _minute = -1;
     private DateOnly _reminded, _backedUp;
+    private Status _status;
 
     public override void Initialize()
     {
@@ -75,10 +76,12 @@ internal sealed class App : Application
             TrayIcon.SetIcons(this, [_tray]);
         }
 
+        _status = _tracker.Status;
         _rewards = new(_tracker);
         _rewards.Earned += Celebrate;
         _tracker.Changed += _ => { if (_reward is { Reward.EndsDay: true } && _tracker.Status != Status.Done) _reward.Close(); }; // clocked in again, or taken back
         _tracker.Changed += _ => Refresh();
+        _tracker.Changed += _ => OfferExport();
         _tick.Tick += (_, _) => Tick();
         _tick.Start();
         Refresh();
@@ -110,6 +113,23 @@ internal sealed class App : Application
         Dispatcher.UIThread.Post(() => { _mini.GiveWay(); _reward?.Show(); });
         if (_tracker.Celebrating)
             DispatcherTimer.RunOnce(_deck.Refresh, Tracker.Celebration + TimeSpan.FromSeconds(.5));
+    }
+
+    /// <summary>Right after clocking out on an export day, the days are complete and can be handed over.</summary>
+    private void OfferExport()
+    {
+        var before = _status;
+        _status = _tracker.Status;
+        if (_status != Status.Done || before is not (Status.Working or Status.OnBreak) || !_tracker.RemindOfExport)
+            return;
+        // Later, because the export page clocks out itself before it hands over.
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!_exporter.AnyDue || _window?.IsOn("Export") == true)
+                return;
+            ShowWindow();
+            _window!.Go("Export");
+        }, DispatcherPriority.Background);
     }
 
     private NativeMenuItem Item(string text, Action click)

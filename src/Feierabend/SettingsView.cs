@@ -226,6 +226,7 @@ internal sealed class SettingsView : UserControl
         return
         [
             Check("Remind", T("Remind me when the break is due", "Erinnere mich, wenn die Pause fällig ist"), _tracker.RemindOfBreak, _tracker.SetRemindOfBreak),
+            Check("RemindExport", T("Show the export page when I clock out on an export day", "Zeig mir den Export, wenn ich an einem Exporttag ausstemple"), _tracker.RemindOfExport, _tracker.SetRemindOfExport),
             Title(T("Small rewards", "Kleine Belohnungen")), Hint(T("A little sunset when you clock out, and a short note at nice moments in between.", "Ein kleiner Sonnenuntergang beim Ausstempeln und ein kurzer Hinweis bei schönen Momenten dazwischen.")),
             Setting(T("How lively", "Wie lebhaft"), Look.Side(show, lively)),
         ];
