@@ -14,7 +14,6 @@ namespace Feierabend;
 internal static class Look
 {
     public static readonly FontFamily Text = new("avares://Feierabend/Assets/Fonts#Figtree");
-    public static readonly FontFamily Display = new("avares://Feierabend/Assets/Fonts#Sora");
 
     /// <summary>Project colours. White text is readable on all of them.</summary>
     public static readonly string[] Palette = ["#D0432A", "#1B73BA", "#17805F", "#A8571A", "#B03A6B", "#1F7A7A", "#7D6420", "#3F5BB5", "#7A4FA3", "#5B6470"];
@@ -27,6 +26,7 @@ internal static class Look
         ["Ink"] = ("#12242E", "#EEF4F5"),
         ["Dim"] = ("#55676F", "#A5BAC2"),
         ["Line"] = ("#D9E2E3", "#2C4756"),
+        ["Field"] = ("#84979F", "#6F8995"), // the edge of something to type in
         ["Hot"] = ("#C93F20", "#FF8A6B"),
         ["Good"] = ("#1F7A4D", "#6FD3A0"),
         ["Filled"] = ("#CDD8DA", "#405A66"),
@@ -72,7 +72,7 @@ internal static class Look
             ("ToggleButtonForegroundChecked", "Hot"), ("ToggleButtonForegroundCheckedPointerOver", "Hot"), ("ToggleButtonForegroundCheckedPressed", "Hot"),
             ("ToggleButtonBorderBrush", "Line"), ("ToggleButtonBorderBrushPointerOver", "Line"), ("ToggleButtonBorderBrushChecked", "Hot"), ("ToggleButtonBorderBrushCheckedPointerOver", "Hot"),
             ("TextControlBackground", "Bg"), ("TextControlBackgroundPointerOver", "Bg"), ("TextControlBackgroundFocused", "Bg"), ("TextControlBackgroundDisabled", "Side"), ("TextControlBorderBrushDisabled", "Line"), ("TextControlForegroundDisabled", "Dim"),
-            ("TextControlBorderBrush", "Dim"), ("TextControlForeground", "Ink"), ("TextControlForegroundPointerOver", "Ink"), ("TextControlForegroundFocused", "Ink"),
+            ("TextControlBorderBrush", "Field"), ("ComboBoxBorderBrush", "Field"), ("TextControlForeground", "Ink"), ("TextControlForegroundPointerOver", "Ink"), ("TextControlForegroundFocused", "Ink"),
             ("TextControlPlaceholderForeground", "Dim"), ("TextControlPlaceholderForegroundPointerOver", "Dim"), ("TextControlPlaceholderForegroundFocused", "Dim"),
             ("FlyoutPresenterBackground", "Bg"), ("FlyoutBorderThemeBrush", "Line"),
         })
@@ -88,7 +88,7 @@ internal static class Look
         app.Styles.Add(new Style(x => x.Is<Window>()) { Setters = { new Setter(Window.FontFamilyProperty, Text), new Setter(Window.FontSizeProperty, 15d) } });
         app.Styles.Add(new Style(x => x.OfType<TextBox>()) { Setters = { new Setter(Layoutable.MinHeightProperty, 38d), new Setter(TextBox.VerticalContentAlignmentProperty, VerticalAlignment.Center) } });
         app.Styles.Add(new Style(x => x.OfType<CheckBox>()) { Setters = { new Setter(CheckBox.CornerRadiusProperty, new CornerRadius(5)) } });
-        app.Styles.Add(new Style(x => x.OfType<Button>()) { Setters = { new Setter(Layoutable.MinHeightProperty, 38d), new Setter(Avalonia.Controls.Button.FontWeightProperty, FontWeight.SemiBold), new Setter(Avalonia.Controls.Button.PaddingProperty, new Thickness(14, 6)), new Setter(Avalonia.Controls.Button.BorderThicknessProperty, new Thickness(1)) } });
+        app.Styles.Add(new Style(x => x.OfType<Button>()) { Setters = { new Setter(Layoutable.MinHeightProperty, 38d), new Setter(Avalonia.Controls.Button.PaddingProperty, new Thickness(14, 6)), new Setter(Avalonia.Controls.Button.BorderThicknessProperty, new Thickness(1)) } });
     }
 
     public static IBrush Brush(Visual on, string name) =>
@@ -106,7 +106,7 @@ internal static class Look
 
     public static TextBlock Heading(string text, double size, string color = "Ink") => new TextBlock
     {
-        Text = text, FontSize = size, FontFamily = Display, FontWeight = FontWeight.Bold, TextWrapping = TextWrapping.Wrap,
+        Text = text, FontSize = size, FontWeight = FontWeight.Medium, TextWrapping = TextWrapping.Wrap,
     }.Paint(TextBlock.ForegroundProperty, color);
 
     /// <summary>A date to pick or type. German has its own format, English takes the one of the PC.</summary>
@@ -132,16 +132,36 @@ internal static class Look
         return button;
     }
 
+    /// <summary>Goes one week or month back or on.</summary>
+    public static Button Arrow(string name, string text, Action click)
+    {
+        var button = Button(name, text, click);
+        (button.BorderThickness, button.Background, button.FontSize, button.Width, button.Padding) = (new(0), Brushes.Transparent, 20, 38, new(0, 0, 0, 3));
+        return button;
+    }
+
+    /// <summary>A button that is only its text until the mouse is over it.</summary>
+    public static Button Quiet(string name, string text, Action click, string color = "Clocked")
+    {
+        var button = Button(name, Label(text, color: color), click);
+        button.BorderThickness = new(0);
+        button.Background = Brushes.Transparent;
+        button.Padding = new(8, 4);
+        return button;
+    }
+
     /// <summary>A fixed colour, also while the mouse is over the button.</summary>
-    public static void Fill(Button button, IBrush background, IBrush foreground)
+    public static void Fill(Button button, IBrush background, IBrush? foreground)
     {
         foreach (var state in new[] { "", "PointerOver", "Pressed" })
         {
             button.Resources["ButtonBackground" + state] = background;
-            button.Resources["ButtonForeground" + state] = foreground;
+            if (foreground is not null)
+                button.Resources["ButtonForeground" + state] = foreground;
         }
         button.Background = background;
-        button.Foreground = foreground;
+        if (foreground is not null)
+            button.Foreground = foreground;
         button.BorderThickness = new(0);
     }
 
@@ -153,7 +173,6 @@ internal static class Look
         row.Padding = new(12, 6);
         row.MinHeight = 46;
         row.BorderThickness = new(0);
-        row.FontWeight = selected ? FontWeight.Bold : FontWeight.Medium;
         if (selected)
             row.Paint(Avalonia.Controls.Button.BackgroundProperty, "Soft");
         else
@@ -161,9 +180,12 @@ internal static class Look
         return row;
     }
 
-    public static Control Dot(string color) => new Border { Width = 13, Height = 13, CornerRadius = new(4), Background = Paint(color), VerticalAlignment = VerticalAlignment.Center };
+    /// <summary>A light shade of a project's colour, for large areas.</summary>
+    public static IBrush Tint(string color, double strength) => new ImmutableSolidColorBrush(Color.Parse(color), strength);
 
-    public static Avalonia.Controls.Shapes.Path Icon(string data, double size, IBrush fill) => new() { Data = Geometry.Parse(data), Width = size, Height = size, Fill = fill, Stretch = Stretch.Uniform };
+    public static Control Dot(string color) => new Border { Width = 10, Height = 10, CornerRadius = new(3), Background = Paint(color), VerticalAlignment = VerticalAlignment.Center };
+
+    public static Avalonia.Controls.Shapes.Path Icon(string data, double size, IBrush? fill) => new() { Data = Geometry.Parse(data), Width = size, Height = size, Fill = fill, Stretch = Stretch.Uniform };
     public const string PlayIcon = "M0,0 L10,6 L0,12 Z", StopIcon = "M0,0 H10 V10 H0 Z";
 
     /// <summary>A line icon on a 24 × 24 grid.</summary>

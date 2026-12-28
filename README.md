@@ -57,7 +57,8 @@ back into the plus, the first clock-in and a finished break get a short note. Yo
 calmer, livelier or switch it off.
 
 Forgot something? Open the week and draw it in: drag on a free spot to add time, drag a block to move
-it, drag its edge to change its length, and click it to edit it. `Ctrl+Z` takes back the last change.
+it, drag its edge to change its length, and click it to edit it. Point at a
+block to see its times. A day that lacks a break says so next to its hours. `Ctrl+Z` takes back the last change.
 
 The pin in the small timer keeps it open on top of other windows.
 
@@ -75,13 +76,15 @@ or add several days at once. When overtime is paid out, use *Correct balance*.
 
 Most rules can be changed in the settings:
 
-- **Work hours:** your workdays, the standard hours and your own goal for each of them, and the break you need.
+- **Work hours:** your workdays, the standard hours and your own goal for each of them, the break you need,
+  when you usually start, and the day counting starts.
 - **Days off:** vacation days per year, the month they are added in, and which holidays are free. The 13
   public holidays of Austria are ticked at first. Choose your state to see its own day, and tick it if
   your employer gives it, just like Karfreitag, Heiliger Abend or Silvester. Holidays and states keep their
   German names in both languages.
-- **Calendar:** the hours a day shows, what drawing snaps to, and when you usually start and take a break.
-- **App:** English or German, light or dark, starting with Windows, and how lively the small rewards are.
+- **Reminders:** the break that is due, and how lively the small rewards are.
+- **Display:** English or German, light or dark, the timers, the hours a day shows and what drawing snaps to.
+- **App:** starting with Windows, your deck, the export interface, the import from Toggl and where your data is.
 
 The holidays come with the app, and those around Easter are calculated. Nothing is looked up online.
 
@@ -95,7 +98,7 @@ you close the app.
 ## Control it from a deck
 
 With [Dockhand](https://github.com/lucavoit/dockhand) you can use Feierabend from a stream deck. Turn on
-*Control Feierabend from my deck* under **Settings, Other programs** and choose *Yes* when Dockhand asks.
+*Control Feierabend from my deck* under **Settings, App** and choose *Yes* when Dockhand asks.
 Then drag the keys from *Feierabend* in Dockhand's editor onto your deck:
 
 | Key | Shows | Press |
@@ -119,7 +122,7 @@ Other programs on your computer can read the same days directly: see [docs/EXPOR
 
 ## Coming from Toggl
 
-**Settings, Import from Toggl** copies your projects and entries. Days that already have times in
+**Settings, App, Import from Toggl** copies your projects and entries. Days that already have times in
 Feierabend are left alone.
 
 ## Your data
@@ -145,5 +148,5 @@ dotnet build installer/Feierabend.Installer -c Release -p:Version=0.1.0 -p:Insta
 On Windows that gives the `.msi`. On Linux it gives a `.deb`, an `.rpm`, an AppImage and a Flatpak
 (the Flatpak also needs `flatpak` and `flatpak-builder` with the freedesktop 26.08 runtime and SDK).
 
-It is written in C# with [Avalonia](https://avaloniaui.net) and keeps its data in SQLite. The fonts
-Figtree and Sora are included under the SIL Open Font License.
+It is written in C# with [Avalonia](https://avaloniaui.net) and keeps its data in SQLite. The font
+Figtree is included under the SIL Open Font License.

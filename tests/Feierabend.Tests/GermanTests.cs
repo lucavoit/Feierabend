@@ -140,6 +140,9 @@ public sealed class GermanTests
         w.Go("Projects");
         Press("Project_1");
         Read(w, "project");
+        Press("CancelProject");
+        Press("NewProject");
+        Read(w, "project-new");
         Page("Balance");
         Press("Day_18");
         Press("Day_19");
@@ -154,7 +157,7 @@ public sealed class GermanTests
         Read(((Control)BalanceView.Current!.Content!), "");
         BalanceView.Current!.Hide();
         w.Go("Settings");
-        foreach (var section in new[] { "Hours", "DaysOff", "Balance", "Timer", "Calendar", "Programs", "App" })
+        foreach (var section in new[] { "Hours", "DaysOff", "Reminders", "Display", "App" })
         {
             Press("Section_" + section);
             Read(w, "settings-" + section.ToLowerInvariant());

@@ -157,7 +157,7 @@ internal sealed class TaskbarTimer : Window
         return pair;
     }
 
-    private static TextBlock Value(string text) => Look.Label(text, 14, FontWeight.Bold);
+    private static TextBlock Value(string text) => Look.Label(text, 14, FontWeight.Medium);
 
     private void ShowElapsed()
     {

@@ -111,7 +111,7 @@ internal sealed class MiniTimer : Window
         var focused = (FocusManager?.GetFocusedElement() as Control)?.Name;
         var body = Look.Stack(0, Running());
         if (Notice() is { } notice)
-            body.Children.Add(new Border { Padding = new(18, 10), Child = Look.Label(notice, 14, FontWeight.SemiBold) }.Paint(Border.BackgroundProperty, "Soft"));
+            body.Children.Add(new Border { Padding = new(18, 10), Child = Look.Label(notice, 14, FontWeight.Medium) }.Paint(Border.BackgroundProperty, "Soft"));
         if (_tracker.Status != Status.OnBreak && _tracker.MiniLayout > MiniLayout.Small)
         {
             var perProject = _tracker[_tracker.Today].PerProject(_tracker.Now);
@@ -119,7 +119,7 @@ internal sealed class MiniTimer : Window
             {
                 var play = Look.Icon(Look.PlayIcon, 12, Look.Go);
                 play.Paint(Avalonia.Controls.Shapes.Shape.FillProperty, "Hot");
-                var name = Look.Label(p.Name, weight: FontWeight.Medium);
+                var name = Look.Label(p.Name);
                 (name.TextWrapping, name.TextTrimming) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
                 return Look.Row("Mini_" + p.Id, Look.Line(Look.Dot(p.Color), name, Look.Label(Duration(perProject.GetValueOrDefault(p.Id)), color: "Dim"), play), () => _tracker.Start(p.Id));
             }));
@@ -138,7 +138,7 @@ internal sealed class MiniTimer : Window
         var pin = new Avalonia.Controls.Primitives.ToggleButton { Name = "MiniPin", IsChecked = _pinned, MinHeight = 38, Content = Look.Icon("M6,0 H14 V2 H13 V8 L16,11 V13 H11 V20 H9 V13 H4 V11 L7,8 V2 H6 Z", 15, Look.Sun) }.Say(T("Keep the timer open", "Timer offen lassen"));
         pin.IsCheckedChanged += (_, _) => { _pinned = pin.IsChecked == true; if (!_pinned) _moved = false; };
         actions.Children.Add(pin);
-        body.Children.Add(new Border { BorderThickness = new(0, 1, 0, 0), Padding = new(18, 10, 12, 10), Child = Look.Line(Look.Label(Words.Headline(_tracker), 14, FontWeight.Bold), actions) }.Paint(Border.BorderBrushProperty, "Line"));
+        body.Children.Add(new Border { BorderThickness = new(0, 1, 0, 0), Padding = new(18, 10, 12, 10), Child = Look.Line(Look.Label(Words.Headline(_tracker), 14, FontWeight.Medium), actions) }.Paint(Border.BorderBrushProperty, "Line"));
 
         Content = new Border { Margin = new(12), CornerRadius = new(14), ClipToBounds = true, BorderThickness = new(1), Child = body, BoxShadow = BoxShadows.Parse("0 4 10 0 #50000000") }
             .Paint(Border.BackgroundProperty, "Bg").Paint(Border.BorderBrushProperty, "Line");
@@ -149,7 +149,7 @@ internal sealed class MiniTimer : Window
 
     private static StackPanel Vital(string name, string caption, string value)
     {
-        var text = Look.Label(value, 17, FontWeight.Bold);
+        var text = Look.Label(value, 17, FontWeight.Medium);
         text.Name = name;
         return Look.Stack(0, Look.Label(caption, 13, color: "Dim"), text);
     }
@@ -177,7 +177,7 @@ internal sealed class MiniTimer : Window
 
         var colored = project is { Id: not Project.General };
         var ink = colored ? "White" : "Ink";
-        var name = Look.Label(title, 17, FontWeight.Bold, ink);
+        var name = Look.Label(title, 17, FontWeight.Medium, ink);
         (name.TextWrapping, name.TextTrimming) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
         var texts = Look.Stack(1, Look.Label(caption, 13, color: ink), name);
         texts.VerticalAlignment = VerticalAlignment.Center;

@@ -201,7 +201,7 @@ internal sealed class MainWindow : Window
     private Button NavButton(string page, bool on)
     {
         IBrush ink = on ? Look.Paint("#1C1210") : Look.Paint("#E4F0F3");
-        var label = Look.Label(PageName(page), 16, on ? FontWeight.Bold : FontWeight.Medium, on ? "NavOn" : "NavInk");
+        var label = Look.Label(PageName(page), 16, FontWeight.Normal, on ? "NavOn" : "NavInk");
         var button = Look.Row("Nav" + page, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { Look.Line(Icons[page], ink), label } }, () => Go(page));
         Look.Fill(button, on ? Look.Paint("#F0603F") : Brushes.Transparent, ink);
         if (!on)
@@ -221,18 +221,16 @@ internal sealed class MainWindow : Window
             label.Name = name;
             return label;
         }
-        var texts = Look.Stack(2, Small(T("Balance now", "Saldo jetzt")), Large("VitalBalance", Signed(_tracker.Balance)));
+        var texts = Look.Stack(1, Small(T("Balance", "Saldo")), Large("VitalBalance", Signed(_tracker.Balance)));
         if (Words.Later(_tracker) is { } later)
             texts.Children.Add(Small(later));
-        var vacation = Small(T("Vacation available", "Urlaub verfügbar"));
-        vacation.Margin = new(0, 10, 0, 0);
-        var bar = VacationBar.Of(v);
-        bar.Margin = new(0, 5, 0, 4);
-        texts.Children.AddRange([vacation, Large("VitalVacation", Words.Days(v.Available)), bar, Small(T($"{Words.Number(v.Planned)} planned, {Words.Number(v.Used)} used", $"{Words.Number(v.Planned)} geplant, {Words.Number(v.Used)} weg"))]);
+        var vacation = Small(T("Vacation left", "Offener Urlaub"));
+        vacation.Margin = new(0, 14, 0, 0);
+        texts.Children.AddRange([vacation, Large("VitalVacation", Words.Days(v.Available)), Small(T($"{Words.Number(v.Planned)} planned", $"{Words.Number(v.Planned)} geplant"))]);
         var button = Look.Button("Vital", texts, () => Go("Balance"));
         (button.HorizontalAlignment, button.HorizontalContentAlignment, button.Padding, button.CornerRadius) = (HorizontalAlignment.Stretch, HorizontalAlignment.Stretch, new(14, 12), new(14));
-        Look.Fill(button, Look.Paint("#1CFFFFFF"), Look.White);
-        button.Resources["ButtonBackgroundPointerOver"] = Look.Paint("#2CFFFFFF");
+        Look.Fill(button, Brushes.Transparent, Look.White);
+        button.Resources["ButtonBackgroundPointerOver"] = Look.Paint("#1CFFFFFF");
         return button;
     }
 
@@ -266,16 +264,13 @@ internal sealed class MainWindow : Window
         headline.Name = "Headline";
         var today = _tracker.Today;
         var worked = _tracker.Worked(today);
-        var texts = Look.Stack(4, Look.Label(today.In("dddd, d MMMM yyyy"), color: "White"), headline, Look.Label(Words.Progress(_tracker), 16, color: "White"));
+        var texts = Look.Stack(4, Look.Label(today.In("dddd, d MMMM"), color: "White"), headline);
+        var (own, contract) = (_tracker.OwnOn(today), _tracker.ContractOn(today));
+        if (_tracker.Status != Status.NotIn && own + contract > 0)
+            texts.Children.Add(new GoalBar(worked, contract, own) { Margin = new(0, 8, 0, 0) });
+        else
+            texts.Children.Add(Look.Label(Words.Progress(_tracker), 16, color: "White"));
         texts.Children.AddRange(Words.Notes(_tracker).Select(n => Look.Label(n, 14, color: "White")));
-        if (_tracker.OwnOn(today) + _tracker.ContractOn(today) > 0)
-            texts.Children.Add(new GoalBar(worked, _tracker.ContractOn(today), _tracker.OwnOn(today), true, goal => _tracker.Status switch
-            {
-                Status.NotIn => "",
-                _ when worked >= goal => worked == goal ? T("reached", "erreicht") : Signed(worked - goal),
-                Status.Done => Signed(worked - goal),
-                _ => T("at ", "um ") + Words.Moment(goal == _tracker.OwnOn(today) ? _tracker.Feierabend : _tracker.ContractReached),
-            }) { Margin = new(0, 10, 0, 0) });
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new(0, 14, 0, 0) };
         Button Action(string name, string text, Action click, bool main)
@@ -294,9 +289,9 @@ internal sealed class MainWindow : Window
             _ => new Control[] { Action("ClockIn", T("Clock in", "Einstempeln"), _tracker.ClockIn, true) },
         });
         texts.Children.Add(buttons);
-        texts.Children.Add(StatusPill());
-        (texts.Width, texts.HorizontalAlignment, texts.Margin) = (380, HorizontalAlignment.Left, new(28, 22, 0, 44));
-        var top = new Panel { MinHeight = 300, Children = { new Landscape(_tracker), texts } };
+        texts.Children.Add(StatusLine());
+        (texts.Width, texts.HorizontalAlignment, texts.Margin) = (380, HorizontalAlignment.Left, new(28, 24, 0, 28));
+        var top = new Panel { MinHeight = 270, Children = { new Landscape(_tracker), texts } };
 
         var notes = Look.Stack(8);
         if (_tracker.Forgotten is { } day)
@@ -305,109 +300,98 @@ internal sealed class MainWindow : Window
             notes.Children.Add(BreakNote(today));
 
         var perProject = _tracker[today].PerProject(_tracker.Now);
-        var list = Look.Stack(10, new UniformGrid { Columns = 2, ColumnSpacing = 10, RowSpacing = 10 }.With(_tracker.ActiveProjects.Select(p => Tile(p, perProject.GetValueOrDefault(p.Id)))));
+        var list = Look.Stack(4, _tracker.ActiveProjects.Select(p => (Control)ProjectRow(p, perProject.GetValueOrDefault(p.Id))));
         if (_tracker.ActiveProjects.All(p => p.Id == Project.General))
             list.Children.Add(Look.Button("FirstProject", T("Add your first project", "Leg dein erstes Projekt an"), () => Go("Projects")));
-        var left = Look.Stack(8, Look.Label(T("What are you working on?", "Woran arbeitest du?"), weight: FontWeight.Bold), list, Look.Label(T("Forgot something? Draw it into the day with your mouse.", "Etwas vergessen? Zeichne es mit der Maus in den Tag."), 14, color: "Dim"));
         var calendar = CalendarFor([today]);
         Grid.SetColumn(calendar, 1);
-        var columns = new Grid { ColumnDefinitions = new("*,*"), ColumnSpacing = 28, Children = { left, calendar } };
+        var columns = new Grid { ColumnDefinitions = new("*,*"), ColumnSpacing = 28, Children = { list, calendar } };
         var page = Page(top, notes, columns);
         (page.Margin, notes.Margin, columns.Margin) = (default, notes.Children.Count > 0 ? new(28, 16, 28, 0) : default, new(28, 18));
         return page;
     }
 
     /// <summary>One line that says what is going on right now, so nobody has to read the buttons to find out.</summary>
-    private Border StatusPill()
+    private TextBlock StatusLine()
     {
-        var (dot, text) = _tracker.Status switch
+        var label = Look.Label(_tracker.Status switch
         {
-            Status.Working => ("#6FD3A0", T($"Working on {(_tracker.Running == Project.General ? "General" : _tracker.Find(_tracker.Running!.Value).Name)} since {Clock(_tracker.RunningSince!.Value)}", $"{_tracker.Find(_tracker.Running!.Value).Name} läuft seit {Clock(_tracker.RunningSince!.Value)}")),
-            Status.OnBreak => ("#FFC65C", T($"On a break since {Clock(_tracker.RunningSince!.Value)}", $"Pause seit {Clock(_tracker.RunningSince!.Value)}")),
-            Status.Done => ("#FFC65C", T("Clocked out, enjoy your evening", "Ausgestempelt, schönen Abend")),
-            _ => ("#A5BAC2", T("Not clocked in", "Nicht eingestempelt")),
-        };
-        var label = Look.Label(text, 14, FontWeight.SemiBold, "White");
-        label.TextTrimming = TextTrimming.CharacterEllipsis;
-        label.TextWrapping = TextWrapping.NoWrap;
-        return new Border
-        {
-            Name = "StatusPill", Background = Look.Paint("#33000000"), CornerRadius = new(99), Padding = new(10, 5), HorizontalAlignment = HorizontalAlignment.Left, Margin = new(0, 10, 0, 0),
-            Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { new Border { Width = 10, Height = 10, CornerRadius = new(5), Background = Look.Paint(dot), VerticalAlignment = VerticalAlignment.Center }, label } },
-        };
+            Status.Working => T($"Working on {(_tracker.Running == Project.General ? "General" : _tracker.Find(_tracker.Running!.Value).Name)} since {Clock(_tracker.RunningSince!.Value)}", $"{_tracker.Find(_tracker.Running!.Value).Name} läuft seit {Clock(_tracker.RunningSince!.Value)}"),
+            Status.OnBreak => T($"On a break since {Clock(_tracker.RunningSince!.Value)}", $"Pause seit {Clock(_tracker.RunningSince!.Value)}"),
+            Status.Done => T("Clocked out, enjoy your evening", "Ausgestempelt, schönen Abend"),
+            _ => "",
+        }, 14, color: "White");
+        (label.Name, label.TextWrapping, label.TextTrimming, label.Margin) = ("StatusLine", TextWrapping.NoWrap, TextTrimming.CharacterEllipsis, new(0, 12, 0, 0));
+        label.IsVisible = label.Text != "";
+        return label;
     }
 
-    private Button Tile(Project p, int minutes)
+    /// <summary>A project and its time today. A click starts it, and only the running one has colour.</summary>
+    private Button ProjectRow(Project p, int minutes)
     {
         var on = _tracker.Running == p.Id;
-        var color = Color.Parse(p.Color);
-        var ink = on ? "White" : "Ink";
-        var name = Look.Label(p.Id == Project.General ? T("General, no project", "Allgemein, kein Projekt") : p.Name, 15, on ? FontWeight.Bold : FontWeight.Medium, ink);
+        var name = Look.Label(p.Id == Project.General ? T("General, no project", "Allgemein, kein Projekt") : p.Name);
         (name.TextWrapping, name.TextTrimming) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
-        var texts = Look.Stack(1, Look.Heading(Duration(minutes), 24, ink), name);
-        if (on)
-            texts.Children.Insert(0, Look.Label(T("RUNNING NOW", "LÄUFT GERADE"), 11, FontWeight.Bold, "White"));
-        texts.VerticalAlignment = VerticalAlignment.Bottom;
-        var icon = Look.Icon(on ? "M0,8H4V20H0ZM7,0H11V20H7ZM14,5H18V20H14Z" : Look.PlayIcon, on ? 17 : 13, on ? Look.White : new Avalonia.Media.Immutable.ImmutableSolidColorBrush(ActualThemeVariant == Avalonia.Styling.ThemeVariant.Dark ? Color.FromRgb(Light(color.R), Light(color.G), Light(color.B)) : color));
-        (icon.HorizontalAlignment, icon.VerticalAlignment) = (HorizontalAlignment.Right, VerticalAlignment.Top);
-        var tile = Look.Button("Start_" + p.Id, new Panel { Children = { texts, icon } }, () => _tracker.Start(p.Id));
-        (tile.HorizontalAlignment, tile.HorizontalContentAlignment, tile.VerticalContentAlignment) = (HorizontalAlignment.Stretch, HorizontalAlignment.Stretch, VerticalAlignment.Stretch);
-        (tile.Height, tile.CornerRadius, tile.Padding) = (96, new(16), new(16, 12));
-        IBrush Tint(byte alpha) => new Avalonia.Media.Immutable.ImmutableSolidColorBrush(new Color(on ? (byte)255 : alpha, color.R, color.G, color.B));
-        Look.Fill(tile, Tint(0x2C), Look.White);
-        tile.Resources["ButtonBackgroundPointerOver"] = Tint(0x48);
+        var icon = Look.Icon(on ? "M0,8H4V20H0ZM7,0H11V20H7ZM14,5H18V20H14Z" : Look.PlayIcon, on ? 15 : 11, null).Paint(Avalonia.Controls.Shapes.Shape.FillProperty, on ? "Ink" : "Dim");
+        var parts = new Grid { ColumnDefinitions = new("Auto,*,Auto,18"), ColumnSpacing = 14, Children = { Look.Dot(p.Color), name, Look.Label(minutes > 0 ? Duration(minutes) : ""), icon } };
+        for (var i = 0; i < 4; i++)
+            Grid.SetColumn(parts.Children[i], i);
+        var row = Look.Row("Start_" + p.Id, parts, () => _tracker.Start(p.Id));
+        row.CornerRadius = new(12);
         if (on)
         {
-            (tile.BorderThickness, tile.BorderBrush) = (new(3), Look.Paint("#FFC65C"));
+            var tint = Look.Tint(p.Color, .13);
             foreach (var state in new[] { "", "PointerOver", "Pressed" })
-                tile.Resources["ButtonBorderBrush" + state] = tile.BorderBrush;
+                row.Resources["ButtonBackground" + state] = tint;
+            row.Background = tint;
         }
-        return tile;
-
-        static byte Light(byte c) => (byte)(c + (255 - c) * .5);
+        return row;
     }
 
-    /// <summary>What the week was spent on, longest first.</summary>
-    private Grid Mix(IReadOnlyList<DateOnly> dates)
+    /// <summary>What the week was spent on, longest first, and in grey what is missing to the goal.</summary>
+    private StackPanel Mix(IReadOnlyList<DateOnly> dates, int missing)
     {
-        var mix = new Grid { Name = "Mix", ColumnSpacing = 4 };
-        foreach (var part in dates.SelectMany(d => _tracker[d].PerProject(_tracker.NowOn(d))).Where(p => p.Value > 0).GroupBy(p => p.Key).Select(g => (Project: _tracker.Find(g.Key), Minutes: g.Sum(p => p.Value))).OrderByDescending(p => p.Minutes))
+        var bar = new Grid { ColumnSpacing = 3, Height = 7 };
+        var names = new WrapPanel { ItemSpacing = 22, LineSpacing = 2 };
+        void Part(int minutes, Border part)
         {
-            var name = Look.Label(part.Project.Name, 14, color: "White");
-            (name.TextWrapping, name.TextTrimming) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
-            var box = new Border { Background = Look.Paint(part.Project.Color), CornerRadius = new(12), Padding = new(10, 6), ClipToBounds = true, Child = Look.Stack(0, Look.Heading(Duration(part.Minutes), 17, "White"), name) }.Say($"{part.Project.Name} {Duration(part.Minutes)}");
-            mix.ColumnDefinitions.Add(new(part.Minutes, GridUnitType.Star) { MinWidth = 62 });
-            Grid.SetColumn(box, mix.ColumnDefinitions.Count - 1);
-            mix.Children.Add(box);
+            bar.ColumnDefinitions.Add(new(minutes, GridUnitType.Star) { MinWidth = 4 });
+            Grid.SetColumn(part, bar.ColumnDefinitions.Count - 1);
+            bar.Children.Add(part);
         }
-        return mix;
+        foreach (var (project, minutes) in dates.SelectMany(d => _tracker[d].PerProject(_tracker.NowOn(d))).Where(p => p.Value > 0).GroupBy(p => p.Key).Select(g => (_tracker.Find(g.Key), g.Sum(p => p.Value))).OrderByDescending(p => p.Item2))
+        {
+            Part(minutes, new Border { Background = Look.Paint(project.Color), CornerRadius = new(3) }.Say($"{project.Name} {Duration(minutes)}"));
+            names.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7, Children = { Look.Dot(project.Color), Look.Label(project.Name, 14), Look.Label(Duration(minutes), 14, color: "Dim") } });
+        }
+        if (missing > 0)
+            Part(missing, new Border { CornerRadius = new(3) }.Paint(Border.BackgroundProperty, "Line"));
+        return new() { Name = "Mix", Spacing = 8, Children = { bar, names } };
     }
 
     private Grid Week()
     {
         var monday = MondayOf(_tracker.Today).AddDays(_week * 7);
         var dates = Enumerable.Range(0, 7).Select(monday.AddDays).ToList();
-        var next = Look.Button("NextWeek", "›", () => Turn(_week + 1)).Say(T("Next week", "Nächste Woche"));
+        var next = Look.Arrow("NextWeek", "›", () => Turn(_week + 1)).Say(T("Next week", "Nächste Woche"));
         next.IsEnabled = _week < 0;
-        var title = Look.Heading($"{monday.In("d MMM")} {T("to", "bis")} {dates[6].In("d MMM")}", 24);
+        var title = Look.Heading(Words.Span(monday, dates[6]), 24);
         title.VerticalAlignment = VerticalAlignment.Center;
-        var bar = Look.Side(title, Look.Button("PreviousWeek", "‹", () => Turn(_week - 1)).Say(T("Previous week", "Vorige Woche")), next);
+        var bar = Look.Side(title, Look.Arrow("PreviousWeek", "‹", () => Turn(_week - 1)).Say(T("Previous week", "Vorige Woche")), next);
         if (_week != 0)
             bar.Children.Add(Look.Button("ThisWeek", T("This week", "Diese Woche"), () => Turn(0)));
         Button add = null!;
         add = Look.Button("AddTime", T("Add time", "Zeit eintragen"), () => BlockEditor.OpenNew(_tracker, add, dates));
         Grid.SetColumn(add, 1);
         var worked = dates.Sum(_tracker.Worked);
-        var top = Look.Stack(14, new Grid { ColumnDefinitions = new("*,Auto"), Children = { bar, add } });
+        var top = Look.Stack(10, new Grid { ColumnDefinitions = new("*,Auto"), Children = { bar, add } });
         var goal = dates.Sum(_tracker.OwnOn);
-        var answer = Look.Label(worked == 0 ? T("No work here yet", "Hier gibt es noch keine Arbeit") : T($"{Long(worked)} worked, ", $"{Long(worked)} gearbeitet, ") + (worked < goal ? _week == 0 ? T($"{Long(goal - worked)} to go", $"noch {Long(goal - worked)}") : T($"{Long(goal - worked)} under your goal", $"{Long(goal - worked)} unter deinem Ziel") : worked == goal ? T("goal reached", "Ziel erreicht") : T($"{Long(worked - goal)} over your goal", $"{Long(worked - goal)} über deinem Ziel")), 18, FontWeight.Bold);
+        var answer = Look.Label(worked == 0 ? T("No work here yet", "Hier gibt es noch keine Arbeit") : T($"{Long(worked)} worked, ", $"{Long(worked)} gearbeitet, ") + (worked < goal ? _week == 0 ? T($"{Long(goal - worked)} to go", $"noch {Long(goal - worked)}") : T($"{Long(goal - worked)} under your goal", $"{Long(goal - worked)} unter deinem Ziel") : worked == goal ? T("goal reached", "Ziel erreicht") : T($"{Long(worked - goal)} over your goal", $"{Long(worked - goal)} über deinem Ziel")));
         answer.Name = "WeekAnswer";
         top.Children.Add(answer);
-        top.Children.Add(new GoalBar(worked, dates.Sum(_tracker.ContractOn), goal, false, g => worked < g ? T($"{Duration(g - worked)} to go", $"noch {Duration(g - worked)}") : worked == g ? T("reached", "erreicht") : Signed(worked - g)));
         if (worked > 0)
-            top.Children.Add(Mix(dates));
-        var notes = Look.Stack(8, _tracker.RemindOfBreak ? dates.Where(d => d < _tracker.Today && _tracker.LacksBreak(d)).Select(BreakNote) : []);
-        return Page(top, notes, CalendarFor(dates));
+            top.Children.Add(Mix(dates, goal - worked));
+        return Page(top, Look.Stack(0), CalendarFor(dates));
 
         void Turn(int week)
         {
@@ -463,14 +447,14 @@ internal sealed class MainWindow : Window
 
     private static Border Note(params Control[] parts) => new Border { Padding = new(14, 8), CornerRadius = new(10), Child = Look.Side(parts) }.Paint(Border.BackgroundProperty, "Soft");
 
-    private Control BreakNote(DateOnly date) => Note(
+    private Border BreakNote(DateOnly date) => Note(
         Look.Label(T($"{(date == _tracker.Today ? "Today" : date.In("dddd"))} needs {Long(_tracker.Goals.MissingBreak(_tracker.Worked(date), _tracker.Breaks(date)))} more break, because you worked more than {Long(_tracker.Goals.BreakAfter)}.", $"{(date == _tracker.Today ? "Heute" : "Am " + date.In("dddd"))} fehlen noch {Long(_tracker.Goals.MissingBreak(_tracker.Worked(date), _tracker.Breaks(date)))} Pause, weil du mehr als {Long(_tracker.Goals.BreakAfter)} gearbeitet hast.")),
         Look.Button($"AddBreak_{date.Day}", T("Add break", "Pause eintragen"), () => _tracker.AddMissingBreak(date)));
 
     private Border ForgottenNote(DateOnly date)
     {
         var time = new TextBox { Name = "ForgottenTime", Width = 84, PlaceholderText = "17:00", MaxLength = 5 }.Say(T("Time you left", "Wann du gegangen bist"));
-        var error = Look.Label("", 14, FontWeight.SemiBold, "Hot");
+        var error = Look.Label("", 14, FontWeight.Medium, "Hot");
         void Save()
         {
             if (Parse(time.Text) is not { } left)

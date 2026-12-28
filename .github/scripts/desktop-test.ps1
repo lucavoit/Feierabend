@@ -136,7 +136,7 @@ foreach ($mode in 'light', 'dark') {
         Mouse 2 2
         Picture $w "$($page.ToLower())-$mode"
     }
-    foreach ($section in 'DaysOff', 'Balance', 'Timer', 'Calendar', 'Programs', 'App') {
+    foreach ($section in 'DaysOff', 'Reminders', 'Display', 'App') {
         Press $w "Section_$section"
         Picture $w "settings-$($section.ToLower())-$mode"
     }
@@ -250,7 +250,7 @@ foreach ($mode in 'light', 'dark') {
         # The layouts from the settings, on the real taskbar
         function Switch-Check([string] $id) { (Part $w $id).GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle(); Start-Sleep 1 }
         Press $w 'NavSettings'
-        Press $w 'Section_Timer'
+        Press $w 'Section_Display'
         $widths = foreach ($layout in 'Small', 'Time', 'Full', 'Balance') {
             Press $w "Taskbar_$layout"
             Start-Sleep 1
@@ -271,7 +271,7 @@ foreach ($mode in 'light', 'dark') {
         $w = Until 'the window' { Window 'Feierabend' }
         Check 'without the mini timer a click opens the window' (-not (Window 'Feierabend timer'))
         Press $w 'NavSettings'
-        Press $w 'Section_Timer'
+        Press $w 'Section_Display'
         Switch-Check 'MiniOn'
         Press $w 'Taskbar_Full'
     }

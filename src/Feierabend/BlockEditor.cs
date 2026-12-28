@@ -63,7 +63,7 @@ internal static class BlockEditor
         void Show()
         {
             var ink = armed ? Look.White : Look.Paint("#C93F20");
-            var text = Look.Label(armed ? T("Sure? Click again", "Sicher? Noch einmal klicken") : T("Delete", "Löschen"), 14, FontWeight.SemiBold);
+            var text = Look.Label(armed ? T("Sure? Click again", "Sicher? Noch einmal klicken") : T("Delete", "Löschen"), 14, FontWeight.Medium);
             text.Foreground = ink;
             button!.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { Look.Line(armed ? Check : Bin, ink), text } };
             Look.Fill(button, armed ? Look.Paint("#C93F20") : Brushes.Transparent, ink);
@@ -140,7 +140,7 @@ internal static class BlockEditor
 
     private static TextBlock Problem()
     {
-        var text = Look.Label("", 14, FontWeight.SemiBold, "Hot");
+        var text = Look.Label("", 14, FontWeight.Medium, "Hot");
         text.Name = "EditProblem";
         text.IsVisible = false;
         return text;
@@ -155,9 +155,9 @@ internal static class BlockEditor
     private static ScrollViewer Projects(Tracker tracker, int? current, Action<int> pick)
     {
         var rows = tracker.Projects.Where(p => !p.Archived || p.Id == current)
-            .Select(p => Look.Row("Pick_" + p.Id, Look.Line(Look.Dot(p.Color), Look.Label(p.Name, weight: p.Id == current ? FontWeight.Bold : FontWeight.Medium)), () => pick(p.Id), p.Id == current)).ToList();
+            .Select(p => Look.Row("Pick_" + p.Id, Look.Line(Look.Dot(p.Color), Look.Label(p.Name, weight: p.Id == current ? FontWeight.Medium : FontWeight.Normal)), () => pick(p.Id), p.Id == current)).ToList();
         var pause = new Border { Width = 13, Height = 13, CornerRadius = new(4), BorderThickness = new(2), VerticalAlignment = VerticalAlignment.Center }.Paint(Border.BorderBrushProperty, "Dim");
-        rows.Add(Look.Row("Pick_break", Look.Line(pause, Look.Label(T("Break", "Pause"), weight: FontWeight.Medium)), () => pick(Project.Break), current == Project.Break));
+        rows.Add(Look.Row("Pick_break", Look.Line(pause, Look.Label(T("Break", "Pause"))), () => pick(Project.Break), current == Project.Break));
         foreach (var r in rows)
             r.MinHeight = 38;
         return new() { MaxHeight = 280, Content = Look.Stack(0, rows) };
