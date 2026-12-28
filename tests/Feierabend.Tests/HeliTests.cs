@@ -73,6 +73,14 @@ public sealed class HeliTests
         Assert.False(heli.IsWalking);
         Assert.NotNull(heli.Pose);
         Shot(w, "heli-with-ride");
+
+        // Minimized he doesn't walk out where nobody looks, or he would still be here when the window is back.
+        w.WindowState = WindowState.Minimized;
+        deck.HandleTogether(News("deck"));
+        Pass(heli, 120);
+        w.WindowState = WindowState.Normal;
+        Pass(heli, 120);
+        Assert.Null(heli.Pose);
     });
 
     [Fact]

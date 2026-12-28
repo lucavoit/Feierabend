@@ -114,7 +114,15 @@ internal sealed class HeliView : Control, ICustomHitTest
 
     internal void Tick()
     {
-        if (_top is Window { WindowState: WindowState.Minimized } || Bounds.Width == 0)
+        if (_top is Window { WindowState: WindowState.Minimized })
+        {
+            // Nobody sees him walk, so he is where he should be at once, and never in both apps.
+            _way = _deck.HeliIsOnDeck ? null : 0;
+            _deck.SetHeliHere(_way is not null);
+            _last = Now;
+            return;
+        }
+        if (Bounds.Width == 0)
             return;
         var now = Now;
         var step = Math.Clamp(now - _last, 0, 200) / 1000.0 * Speed;
