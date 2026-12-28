@@ -92,11 +92,9 @@ internal sealed class HeliHello : Control
     /// <summary>What he says, with a tip that points down to him or right.</summary>
     public static Panel Says(string? title, string text, bool down)
     {
-        var words = Look.Stack(3, Look.Label(text, 15, FontWeight.Normal, "Ink"));
+        var words = Look.Stack(3, Look.Label(text, 15, color: "Night"));
         if (title is not null)
-            words.Children.Insert(0, Look.Label(title, 19, FontWeight.SemiBold));
-        foreach (var line in words.Children.OfType<TextBlock>())
-            line.Foreground = Look.Night; // on white in dark mode too
+            words.Children.Insert(0, Look.Label(title, 19, FontWeight.SemiBold, "Night"));
         var tip = new Avalonia.Controls.Shapes.Path
         {
             Fill = Look.White, Data = Geometry.Parse(down ? "M0,0H22L4,18Z" : "M0,0V20L16,14Z"),

@@ -63,8 +63,7 @@ internal static class BlockEditor
         void Show()
         {
             var ink = armed ? Look.White : Look.Paint("#C93F20");
-            var text = Look.Label(armed ? T("Sure? Click again", "Sicher? Noch einmal klicken") : T("Delete", "Löschen"), 14, FontWeight.Medium);
-            text.Foreground = ink;
+            var text = Look.Label(armed ? T("Sure? Click again", "Sicher? Noch einmal klicken") : T("Delete", "Löschen"), 14, FontWeight.Medium, armed ? "White" : "Hot");
             button!.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { Look.Line(armed ? Check : Bin, ink), text } };
             Look.Fill(button, armed ? Look.Paint("#C93F20") : Brushes.Transparent, ink);
             button.Resources["ButtonBackgroundPointerOver"] = armed ? Look.Paint("#A8341A") : Look.Paint("#1AC93F20");

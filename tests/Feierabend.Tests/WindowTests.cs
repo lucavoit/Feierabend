@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -1159,6 +1160,16 @@ public sealed class WindowTests
         w.Close();
     });
 
+    /// <summary>Text on a white bubble stays dark when the window turns dark.</summary>
+    private static void ReadableInTheDark(Window w, string name)
+    {
+        w.RequestedThemeVariant = ThemeVariant.Dark;
+        Settle();
+        var bubble = Find<Panel>(w, name);
+        var back = Assert.IsAssignableFrom<ISolidColorBrush>(bubble.Children.OfType<Border>().Single().Background).Color;
+        Assert.All(bubble.GetVisualDescendants().OfType<TextBlock>(), l => Assert.InRange(Look.Contrast(Assert.IsAssignableFrom<ISolidColorBrush>(l.Foreground).Color, back), 4.5, 21));
+    }
+
     private static void Type(Window w, string name, string text)
     {
         Find<TextBox>(w, name).Text = text;
@@ -1174,6 +1185,9 @@ public sealed class WindowTests
         var w = OpenWindow(t);
         string Text(string name) => Find<TextBlock>(w, name).Text!;
         Shot(w, "setup-welcome");
+        ReadableInTheDark(w, "HeliSays");
+        Shot(w, "setup-welcome-dark");
+        w.RequestedThemeVariant = null;
         Click(Find<Button>(w, "SetupStart"));
 
         Assert.Equal("Feierabend at 16:12", Text("PreviewHome"));
@@ -1216,6 +1230,9 @@ public sealed class WindowTests
             Shot(w, "setup-heli-" + moment);
         }
         Shot(w, "setup-summary");
+        ReadableInTheDark(w, "HeliSays");
+        Shot(w, "setup-summary-dark");
+        w.RequestedThemeVariant = null;
         Find<CheckBox>(w, "SetupHeli").IsChecked = false;
         Assert.False(setup.Helpmut!.IsVisible);
         Find<CheckBox>(w, "SetupHeli").IsChecked = true;
@@ -1317,6 +1334,34 @@ public sealed class WindowTests
         t.Tracker.SetGoals(new(Goals.Week(462), [525, 540, 480, 540, 540]));
         w.Go("Week");
         Shot(w, "week-goals");
+        w.Close();
+    });
+
+    [Fact]
+    public Task Holidays_on_days_without_work_are_shown() => On(t =>
+    {
+        var labour = new DateOnly(2027, 5, 1); // a Saturday
+        t.Tracker.SetStart(new(new(2027, 1, 4), 390, 25));
+        t.Tracker.SetGoals(t.Tracker.Goals.WithHoliday("christmas-eve", true, true).WithHoliday("new-years-eve", true, true));
+        var w = Open(t, "Month");
+        Click(Find<Button>(w, "ShowYear"));
+        Click(Find<Button>(w, "BreaksLong"));
+        var pips = Find<Button>(w, "Break_0501").GetVisualDescendants().OfType<Border>().Where(b => b.Width == 8).ToList();
+        Assert.Same(Look.Brush(w, "HolidayDot"), pips[0].Background);
+        Assert.Same(Look.Brush(w, "Filled"), pips[1].Background);
+        w.RequestedThemeVariant = ThemeVariant.Dark;
+        Shot(w, "year-dark");
+        w.RequestedThemeVariant = null;
+        Click(Find<Button>(w, "BreaksShort"));
+
+        t.At("14:00", labour.DayNumber - Today.DayNumber - 1);
+        w.Go("Today");
+        w.Go("Week");
+        var face = Find<Calendar.Face>(w, "Calendar");
+        Assert.Equal(labour, face.Dates[5]);
+        Assert.Equal(face.Column(4).Width, face.Column(5).Width, 1); // room for its name
+        Assert.True(face.Column(6).Width < face.Column(5).Width);
+        Shot(w, "week-holiday");
         w.Close();
     });
 

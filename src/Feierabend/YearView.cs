@@ -1,3 +1,4 @@
+using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -10,7 +11,7 @@ using static Feierabend.Core.Texts;
 
 namespace Feierabend;
 
-/// <summary>A whole year as dots, to plan days off. The list next to it has the breaks that a holiday makes longer.</summary>
+/// <summary>A whole year as small numbered days, to plan days off. The list next to it has the breaks that a holiday makes longer.</summary>
 internal sealed class YearView : UserControl
 {
     private const string Umbrella = "M4 11a8 8 0 0 1 16 0Z M12 11v7a2.5 2.5 0 0 0 5 0 M12 3v1";
@@ -54,7 +55,7 @@ internal sealed class YearView : UserControl
         var aside = Look.Stack(12, year < today.Year ? Looking(year) : Planning(year, show));
         Grid.SetColumn(aside, 1);
         var columns = new Grid { ColumnDefinitions = new("*,252"), ColumnSpacing = 26, Children = { _months, aside } };
-        columns.SizeChanged += (_, e) => _months.Columns = e.NewSize.Width < 780 ? 3 : 4;
+        columns.SizeChanged += (_, e) => _months.Columns = e.NewSize.Width switch { < 746 => 2, < 912 => 3, _ => 4 }; // two digits need the room
         var page = Look.Stack(20, top, columns);
         page.Margin = new(28, 20, 28, 24);
         Content = page;
@@ -122,7 +123,7 @@ internal sealed class YearView : UserControl
         var (icon, color) = Season(free.Reason);
         var pips = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new(0, 4, 0, 0) };
         for (var d = free.From; d <= free.To; d = d.AddDays(1))
-            pips.Children.Add(new Border { Width = 8, Height = 8, CornerRadius = new(4) }.Paint(Border.BackgroundProperty, free.Take.Contains(d) ? "Vacation" : _tracker.Goals.IsWeekday(d) ? "HolidayDot" : "Filled"));
+            pips.Children.Add(new Border { Width = 8, Height = 8, CornerRadius = new(4) }.Paint(Border.BackgroundProperty, free.Take.Contains(d) ? "Vacation" : _tracker.Goals.HolidayOn(d) is not null ? "HolidayDot" : "Filled"));
         var (span, says) = (Words.Span(free.From, free.To), T($"{free.Days} days off, {Words.Number(free.Cost)} vacation", $"{free.Days} Tage frei, {Words.Number(free.Cost)} Urlaub"));
         var texts = Look.Stack(0, Look.Label(span), Look.Label(says, 13, color: "Dim"), pips);
         var button = Look.Row($"Break_{free.From:MMdd}", Row(Tile(icon, color), texts), () => _tracker.SetAbsence(free.Take, new Absence(AbsenceKind.Vacation, false))).Say($"{span}, {says}");
@@ -248,10 +249,10 @@ internal sealed class YearView : UserControl
     private string Says(DateOnly date) => string.Join(", ", new[] { date.In("dddd, d MMMM"), _tracker.Goals.HolidayOn(date)?.Name, _tracker.AbsenceOn(date) is { } off ? Words.DayOff(off) : null, _tracker.Worked(date) is > 0 and var worked ? Duration(worked) : null }.Where(t => t is not null));
 }
 
-/// <summary>One month as dots: a row for each week, and colour only where something is.</summary>
+/// <summary>One month as dots with their number: a row for each week from Monday on, and colour only where something is.</summary>
 internal sealed class MonthDots : Control
 {
-    private const double Row = 24;
+    private const double Row = 24, Head = 18, Size = 18;
     private readonly Tracker _tracker;
     private readonly DateOnly _month;
     private readonly HashSet<DateOnly> _away;
@@ -264,7 +265,7 @@ internal sealed class MonthDots : Control
     {
         (_tracker, _month, _away) = (tracker, month, away);
         (_blanks, _days) = (((int)month.DayOfWeek + 6) % 7, DateTime.DaysInMonth(month.Year, month.Month));
-        (Name, Height) = ($"Dots_{month.Month}", 6 * Row);
+        (Name, Height) = ($"Dots_{month.Month}", Head + 6 * Row);
         ActualThemeVariantChanged += (_, _) => InvalidateVisual();
     }
 
@@ -285,13 +286,17 @@ internal sealed class MonthDots : Control
 
     public DateOnly? DateAt(Point at)
     {
-        if (at.X < 0 || at.Y < 0 || at.X >= Bounds.Width || at.Y >= Bounds.Height)
+        if (at.X < 0 || at.Y < Head || at.X >= Bounds.Width || at.Y >= Bounds.Height)
             return null;
-        var day = (int)(at.Y / Row) * 7 + (int)(at.X / Column) - _blanks;
+        var day = (int)((at.Y - Head) / Row) * 7 + (int)(at.X / Column) - _blanks;
         return day >= 0 && day < _days ? _month.AddDays(day) : null;
     }
 
-    internal Point Center(DateOnly date) => (date.Day - 1 + _blanks) is var i ? new((i % 7 + .5) * Column, (i / 7 + .5) * Row) : default;
+    internal Point Center(DateOnly date) => (date.Day - 1 + _blanks) is var i ? new((i % 7 + .5) * Column, Head + (i / 7 + .5) * Row) : default;
+
+    private static readonly DateOnly Monday = new(2027, 1, 4);
+
+    private static FormattedText Write(string text, IBrush brush) => new(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(Look.Text), 11, brush);
 
     public override void Render(DrawingContext g)
     {
@@ -301,36 +306,51 @@ internal sealed class MonthDots : Control
         if (_pointed is { } pointed)
             Bands(d => d >= pointed.From && d <= pointed.To, Look.Tint(_color, .28));
 
+        for (var i = 0; i < 7; i++)
+        {
+            var letter = Write(Monday.AddDays(i).In("ddd")[..1], C("Dim"));
+            g.DrawText(letter, new((i + .5) * Column - letter.Width / 2, 0));
+        }
+
         foreach (var date in days)
         {
             var (at, goals) = (Center(date), _tracker.Goals);
             var (work, off, holiday, worked) = (goals.IsWorkday(date), _tracker.AbsenceOn(date), goals.HolidayOn(date) is not null, _tracker.Worked(date));
-            void Dot(string color, double size) => g.DrawEllipse(C(color), null, at, size / 2, size / 2);
             if (_chosen.Contains(date))
-                Dot("Hot", 11);
+                Dot(C("Hot"), Size);
             else if (_pointed?.Take.Contains(date) == true)
-                g.DrawEllipse(C("Bg"), new Pen(C("Vacation"), 2), at, 5, 5);
-            else if (work && off is { Half: false } whole)
-                Dot(DayStyle.Color(whole.Kind), 11);
-            else if (worked > 0)
-                Dot("Clocked", Math.Clamp(9 + (worked - goals.ContractOn(date)) / 14.0, 6, 14));
-            else if (holiday)
-                Dot("HolidayDot", 10);
-            else if (work)
-                Dot("Filled", 9);
-            else
-                using (g.PushOpacity(.45))
-                    Dot("Filled", 9);
-            // Half days off and half holidays: the right half has the colour.
-            if (work && !_chosen.Contains(date) && (off is { Half: true } ? DayStyle.Color(off.Value.Kind) : off is null && goals.IsHalfHoliday(date) ? "HolidayDot" : null) is { } half)
             {
-                if (worked == 0)
-                    Dot("Filled", 10);
-                using (g.PushClip(new Rect(at.X, at.Y - 7, 7, 14)))
-                    Dot(half, 10);
+                g.DrawEllipse(C("Bg"), new Pen(C("Vacation"), 2), at, Size / 2 - 1, Size / 2 - 1);
+                Number(C("Ink"));
             }
+            else if (work && off is { Half: false } whole)
+                Dot(C(DayStyle.Color(whole.Kind)), Size);
+            else if (worked > 0)
+                Dot(C("Clocked"), Math.Clamp(17 + (worked - goals.ContractOn(date)) / 28.0, 14, 19.5));
+            else if (holiday && !goals.IsHalfHoliday(date) || holiday && !work)
+                Dot(C("HolidayDot"), Size);
+            else if (work)
+                Dot(C("Side"), Size, C("Ink"));
+            else
+                Number(C("Dim"));
+            // Half days off and half holidays: the right half has the colour.
+            if (work && !_chosen.Contains(date) && _pointed?.Take.Contains(date) != true && (off is { Half: true } ? DayStyle.Color(off.Value.Kind) : off is null && holiday ? "HolidayDot" : null) is { } half)
+                using (g.PushClip(new Rect(at.X, at.Y - Size / 2, Size / 2, Size)))
+                    Dot(C(half), Size);
             if (date == _tracker.Today)
-                g.DrawEllipse(null, new Pen(C("Hot"), 1.5), at, 9, 9);
+                g.DrawEllipse(null, new Pen(C("Hot"), 1.5), at, 11, 11);
+
+            void Dot(IBrush color, double size, IBrush? ink = null)
+            {
+                g.DrawEllipse(color, null, at, size / 2, size / 2);
+                Number(ink ?? Look.On(color));
+            }
+
+            void Number(IBrush color)
+            {
+                var number = Write(date.Day.ToString(CultureInfo.InvariantCulture), color);
+                g.DrawText(number, new(at.X - number.Width / 2, at.Y - number.Height / 2));
+            }
         }
 
         // One rounded band for each week, with the days next to each other joined.
@@ -344,7 +364,7 @@ internal sealed class MonthDots : Control
                 while (i + 1 < days.Count && inside(days[i + 1]) && (i + 1 + _blanks) % 7 != 0)
                     i++;
                 var (a, b) = (Center(days[from]), Center(days[i]));
-                g.DrawRectangle(brush, null, new RoundedRect(new Rect(a.X - 9.5, a.Y - 9.5, b.X - a.X + 19, 19), 9.5));
+                g.DrawRectangle(brush, null, new RoundedRect(new Rect(a.X - 10.5, a.Y - 10.5, b.X - a.X + 21, 21), 10.5));
             }
         }
     }
