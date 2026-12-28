@@ -7,8 +7,14 @@
 
 # Feierabend
 
+<img align="right" alt="Helpmut, a pixel otter with a red scarf, drinks coffee" src="docs/images/helpmut.gif" height="116">
+
 A small work time tracker for Windows and Linux. *Feierabend* is the German word for the moment work is over
 for the day.
+
+**Helpmut**, Heli for short, is the otter who [lives on the meadow of your day](#heli). He also visits
+[Dockhand](https://github.com/lucavoit/dockhand), which runs a stream deck without the maker's software. With both
+running, you can [clock in from a key](#control-it-from-a-deck) and see your ride home under your day.
 
 ## Install it
 
