@@ -37,7 +37,10 @@ internal static class Look
         ["Nav"] = ("#0F4152", "#0B2C39"),
         ["NavOn"] = ("#1C1210", "#1C1210"),
         ["NavInk"] = ("#E4F0F3", "#E4F0F3"),
+        ["OwnMark"] = ("#F59E0B", "#F5B13D"),
         ["Contract"] = ("#0F4152", "#8FC4D6"),
+        ["Plus"] = ("#7FE0B0", "#7FE0B0"), // Good and Hot on the dark side and on pictures
+        ["Minus"] = ("#FFA58C", "#FFA58C"),
         ["White"] = ("#FFFFFF", "#FFFFFF"),
         // Days off. The Bg colours are the muted day, for a card or a column.
         ["Vacation"] = ("#0E7C90", "#5CC8DC"), ["VacationBg"] = ("#DCEBEE", "#1B3A41"),
@@ -103,6 +106,9 @@ internal static class Look
 
     public static TextBlock Label(string text, double size = 15, FontWeight weight = FontWeight.Normal, string color = "Ink") =>
         new TextBlock { Text = text, FontSize = size, FontWeight = weight, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center }.Paint(TextBlock.ForegroundProperty, color);
+
+    /// <summary>The colour of a balance: green in the plus, red in the minus.</summary>
+    public static string Sign(int balance, bool onDark = false) => balance == 0 ? onDark ? "White" : "Ink" : balance > 0 ? onDark ? "Plus" : "Good" : onDark ? "Minus" : "Hot";
 
     public static TextBlock Heading(string text, double size, string color = "Ink") => new TextBlock
     {

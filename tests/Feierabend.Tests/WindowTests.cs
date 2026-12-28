@@ -243,6 +243,17 @@ public sealed class WindowTests
     });
 
     [Fact]
+    public void Both_goals_are_marked_on_the_bar_of_the_week()
+    {
+        (double?, double?) Marks(int worked, int own, int contract) => new WeekBar([("#D0432A", worked)], own, contract).Marks(1000);
+        Assert.Equal((800d, 998d), Marks(500, 800, 1000));
+        Assert.Equal((500d, 400d), Marks(2000, 1000, 800)); // beyond both
+        Assert.Equal((998d, 991d), Marks(100, 1000, 1000)); // the same: next to each other
+        Assert.Equal((null, 998d), Marks(0, 0, 1000));
+        Assert.Equal((991d, 998d), Marks(0, 999, 1000));
+    }
+
+    [Fact]
     public Task Entries_are_drawn_moved_and_resized_with_the_mouse() => On(t =>
     {
         var w = Open(t, "Week");
@@ -899,6 +910,9 @@ public sealed class WindowTests
         Shot(w, "week-pointed");
         w.MouseMove(At(w, 0, 12 * 60 + 20));
         Shot(w, "week-pointed-break");
+        t.Tracker.SetGoals(new(Goals.Week(462), [525, 540, 480, 540, 540]));
+        w.Go("Week");
+        Shot(w, "week-goals");
         w.Close();
     });
 

@@ -145,6 +145,55 @@ internal sealed class GoalBar : StackPanel
     }
 }
 
+/// <summary>A thin bar with the time of each project. Two marks show where your own goal and the standard hours are.</summary>
+internal sealed class WeekBar : Control
+{
+    public const string Own = "OwnMark", Contract = "Contract";
+    private const double Gap = 3, Thick = 7, Mark = 4;
+    private readonly IReadOnlyList<(string Color, int Minutes)> _projects;
+    private readonly int _own, _contract;
+
+    public WeekBar(IReadOnlyList<(string Color, int Minutes)> projects, int own, int contract)
+    {
+        (Name, Height, _projects, _own, _contract) = ("WeekBar", 17, projects, own, contract);
+        ActualThemeVariantChanged += (_, _) => InvalidateVisual();
+    }
+
+    /// <summary>The middle of both marks. They stand next to each other when the goals are the same.</summary>
+    internal (double? Own, double? Contract) Marks(double width)
+    {
+        double? At(int goal) => goal > 0 ? Math.Clamp(goal * width / Full, Mark / 2, width - Mark / 2) : null;
+        var (own, contract) = (At(_own), At(_contract));
+        if (own is not { } o || contract is not { } c || Math.Abs(o - c) >= Mark + Gap)
+            return (own, contract);
+        return _contract > _own ? (Math.Min(o, c - Mark - Gap), c) : (o, Math.Max(Mark / 2, Math.Min(c, o - Mark - Gap)));
+    }
+
+    private double Full => Math.Max(1, Math.Max(_projects.Sum(p => p.Minutes), Math.Max(_own, _contract)));
+
+    public override void Render(DrawingContext g)
+    {
+        var (width, top) = (Bounds.Width, (Bounds.Height - Thick) / 2);
+        g.DrawRectangle(Look.Brush(this, "Line"), null, new RoundedRect(new(0, top, width, Thick), 3));
+        double from = 0;
+        foreach (var (color, minutes) in _projects)
+        {
+            var to = from + minutes * width / Full;
+            g.FillRectangle(Look.Brush(this, "Bg"), new(from, top, Math.Min(width, to) - from, Thick));
+            g.DrawRectangle(Look.Paint(color), null, new RoundedRect(new(from, top, Math.Max(2, to - from - (to < width - 1 ? Gap : 0)), Thick), 3));
+            from = to;
+        }
+        var (own, contract) = Marks(width);
+        foreach (var (at, color) in new[] { (contract, Contract), (own, Own) })
+        {
+            if (at is not { } x)
+                continue;
+            g.FillRectangle(Look.Brush(this, "Bg"), new(x - Mark / 2 - 1.5, 0, Mark + 3, Bounds.Height));
+            g.DrawRectangle(Look.Brush(this, color), null, new RoundedRect(new(x - Mark / 2, 0, Mark, Bounds.Height), 2));
+        }
+    }
+}
+
 /// <summary>The balance of the days shown, drawn as a hill.</summary>
 internal sealed class Hill(IReadOnlyList<(DateOnly Date, int Balance)> days) : Control
 {

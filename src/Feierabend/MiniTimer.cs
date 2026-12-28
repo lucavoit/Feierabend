@@ -127,7 +127,7 @@ internal sealed class MiniTimer : Window
         }
         if (_tracker.MiniLayout == MiniLayout.Large)
         {
-            var (balance, vacation) = (Vital("MiniBalance", T("Balance now", "Saldo jetzt"), Signed(_tracker.Balance)), Vital("MiniVacation", T("Vacation available", "Urlaub verfügbar"), Words.Days(_tracker.Vacation.Available)));
+            var (balance, vacation) = (Vital("MiniBalance", T("Balance now", "Saldo jetzt"), Signed(_tracker.Balance), Look.Sign(_tracker.Balance)), Vital("MiniVacation", T("Vacation available", "Urlaub verfügbar"), Words.Days(_tracker.Vacation.Available)));
             Grid.SetColumn(vacation, 1);
             body.Children.Add(new Border { BorderThickness = new(0, 1, 0, 0), Padding = new(18, 9), Child = new Grid { ColumnDefinitions = new("*,*"), Children = { balance, vacation } } }.Paint(Border.BorderBrushProperty, "Line"));
         }
@@ -147,9 +147,9 @@ internal sealed class MiniTimer : Window
             this.Restore(focused);
     }
 
-    private static StackPanel Vital(string name, string caption, string value)
+    private static StackPanel Vital(string name, string caption, string value, string color = "Ink")
     {
-        var text = Look.Label(value, 17, FontWeight.Medium);
+        var text = Look.Label(value, 17, FontWeight.Medium, color);
         text.Name = name;
         return Look.Stack(0, Look.Label(caption, 13, color: "Dim"), text);
     }

@@ -56,7 +56,7 @@ internal sealed class BalanceView : UserControl
         var until = tracker[today].IsEmpty ? today.AddDays(-1) : today;
         var days = tracker.BalancePerDay(last < until ? last : until).Where(d => d.Date >= first).Select(d => d.Date == today ? (d.Date, tracker.Balance) : d).ToList();
 
-        var headline = Look.Heading(Signed(tracker.Balance), 40, "White");
+        var headline = Look.Heading(Signed(tracker.Balance), 40, Look.Sign(tracker.Balance, true));
         headline.Name = "BalanceNow";
         var hero = Look.Stack(4, Look.Label(T("Balance now", "Saldo jetzt"), color: "White"), headline, Look.Label(T($"You are {Words.Ahead(tracker.Balance)}.", $"Du bist {Words.Ahead(tracker.Balance)}."), 16, color: "White"));
         hero.Children.Add(Look.Label(start.Date > today ? T($"Counting starts on {Date(start.Date)}", $"Gezählt wird ab {Date(start.Date)}") : T($"Counted since {Date(start.Date)}", $"Gezählt seit {Date(start.Date)}"), 14, color: "White"));

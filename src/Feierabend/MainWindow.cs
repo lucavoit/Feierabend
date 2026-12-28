@@ -215,15 +215,19 @@ internal sealed class MainWindow : Window
     {
         var v = _tracker.Vacation;
         TextBlock Small(string text) => Look.Label(text, 13, color: "NavInk");
-        TextBlock Large(string name, string text)
+        TextBlock Large(string name, string text, string color = "White")
         {
-            var label = Look.Heading(text, 22, "White");
+            var label = Look.Heading(text, 22, color);
             label.Name = name;
             return label;
         }
-        var texts = Look.Stack(1, Small(T("Balance", "Saldo")), Large("VitalBalance", Signed(_tracker.Balance)));
+        var texts = Look.Stack(1, Small(T("Balance", "Saldo")), Large("VitalBalance", Signed(_tracker.Balance), Look.Sign(_tracker.Balance, true)));
         if (Words.Later(_tracker) is { } later)
-            texts.Children.Add(Small(later));
+        {
+            var (line, end) = (Small(""), later.IndexOf(' '));
+            line.Inlines = [new Avalonia.Controls.Documents.Run(later[..end]) { Foreground = Look.Brush(this, Look.Sign(_tracker.BalanceAtFeierabend, true)) }, new Avalonia.Controls.Documents.Run(later[end..])];
+            texts.Children.Add(line);
+        }
         var vacation = Small(T("Vacation left", "Offener Urlaub"));
         vacation.Margin = new(0, 14, 0, 0);
         texts.Children.AddRange([vacation, Large("VitalVacation", Words.Days(v.Available)), Small(T($"{Words.Number(v.Planned)} planned", $"{Words.Number(v.Planned)} geplant"))]);
@@ -348,25 +352,21 @@ internal sealed class MainWindow : Window
         return row;
     }
 
-    /// <summary>What the week was spent on, longest first, and in grey what is missing to the goal.</summary>
-    private StackPanel Mix(IReadOnlyList<DateOnly> dates, int missing)
+    /// <summary>What the week was spent on, longest first, on the way to both goals.</summary>
+    private StackPanel Mix(IReadOnlyList<DateOnly> dates, int own, int contract)
     {
-        var bar = new Grid { ColumnSpacing = 3, Height = 7 };
+        var projects = dates.SelectMany(d => _tracker[d].PerProject(_tracker.NowOn(d))).Where(p => p.Value > 0).GroupBy(p => p.Key).Select(g => (Project: _tracker.Find(g.Key), Minutes: g.Sum(p => p.Value))).OrderByDescending(p => p.Minutes).ToList();
         var names = new WrapPanel { ItemSpacing = 22, LineSpacing = 2 };
-        void Part(int minutes, Border part)
-        {
-            bar.ColumnDefinitions.Add(new(minutes, GridUnitType.Star) { MinWidth = 4 });
-            Grid.SetColumn(part, bar.ColumnDefinitions.Count - 1);
-            bar.Children.Add(part);
-        }
-        foreach (var (project, minutes) in dates.SelectMany(d => _tracker[d].PerProject(_tracker.NowOn(d))).Where(p => p.Value > 0).GroupBy(p => p.Key).Select(g => (_tracker.Find(g.Key), g.Sum(p => p.Value))).OrderByDescending(p => p.Item2))
-        {
-            Part(minutes, new Border { Background = Look.Paint(project.Color), CornerRadius = new(3) }.Say($"{project.Name} {Duration(minutes)}"));
-            names.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7, Children = { Look.Dot(project.Color), Look.Label(project.Name, 14), Look.Label(Duration(minutes), 14, color: "Dim") } });
-        }
-        if (missing > 0)
-            Part(missing, new Border { CornerRadius = new(3) }.Paint(Border.BackgroundProperty, "Line"));
-        return new() { Name = "Mix", Spacing = 8, Children = { bar, names } };
+        void Add(Control mark, string name, int minutes) => names.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7, Children = { mark, Look.Label(name, 14), Look.Label(Duration(minutes), 14, color: "Dim") } });
+        foreach (var (project, minutes) in projects)
+            Add(Look.Dot(project.Color), project.Name, minutes);
+        if (own > 0)
+            Add(Mark().Paint(Border.BackgroundProperty, WeekBar.Own), T("Your goal", "Dein Ziel"), own);
+        if (contract > 0)
+            Add(Mark().Paint(Border.BackgroundProperty, WeekBar.Contract), T("Standard", "Sollzeit"), contract);
+        return new() { Name = "Mix", Spacing = 6, Children = { new WeekBar([.. projects.Select(p => (p.Project.Color, p.Minutes))], own, contract), names } };
+
+        static Border Mark() => new() { Width = 4, Height = 14, CornerRadius = new(2), VerticalAlignment = VerticalAlignment.Center };
     }
 
     private Grid Week()
@@ -389,8 +389,9 @@ internal sealed class MainWindow : Window
         var answer = Look.Label(worked == 0 ? T("No work here yet", "Hier gibt es noch keine Arbeit") : T($"{Long(worked)} worked, ", $"{Long(worked)} gearbeitet, ") + (worked < goal ? _week == 0 ? T($"{Long(goal - worked)} to go", $"noch {Long(goal - worked)}") : T($"{Long(goal - worked)} under your goal", $"{Long(goal - worked)} unter deinem Ziel") : worked == goal ? T("goal reached", "Ziel erreicht") : T($"{Long(worked - goal)} over your goal", $"{Long(worked - goal)} über deinem Ziel")));
         answer.Name = "WeekAnswer";
         top.Children.Add(answer);
-        if (worked > 0)
-            top.Children.Add(Mix(dates, goal - worked));
+        var contract = dates.Sum(_tracker.ContractOn);
+        if (worked + goal + contract > 0)
+            top.Children.Add(Mix(dates, goal, contract));
         return Page(top, Look.Stack(0), CalendarFor(dates));
 
         void Turn(int week)
