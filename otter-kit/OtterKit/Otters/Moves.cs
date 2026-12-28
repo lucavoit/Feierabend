@@ -145,6 +145,9 @@ public static class Moves
 
     public static string Walking(long ms) => ms / 130 % 2 == 0 ? "walk0" : "walk1";
 
+    /// <summary>He brings a parcel. When it is ready he is glad.</summary>
+    public static string Bringing(long ms, bool glad = false) => ms % 3900 < 150 ? "parcel2" : glad && ms % 3900 < 2400 ? "parcel3" : ms % 2700 > 1700 ? "parcel1" : "parcel";
+
     /// <summary>What he does on a day off, and what he wears.</summary>
     public static (string Pose, string? Hat) Off(DayOff day, long ms) => day switch
     {

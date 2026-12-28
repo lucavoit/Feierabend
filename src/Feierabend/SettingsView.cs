@@ -24,7 +24,7 @@ internal sealed class SettingsView : UserControl
     private readonly StackPanel _newContract = new() { Spacing = 8, IsVisible = false };
     private readonly Action _reset;
 
-    public SettingsView(Tracker tracker, DeckLink deck, Action setUp, string section, Action<string> show)
+    public SettingsView(Tracker tracker, DeckLink deck, Action setUp, string section, Action<string> show, Updates? updates = null)
     {
         (_tracker, _deck) = (tracker, deck);
         _reset = () => show(section);
@@ -47,7 +47,7 @@ internal sealed class SettingsView : UserControl
             "DaysOff" => DaysOff(),
             "Reminders" => Reminders(),
             "Display" => Display(),
-            "App" => AppItself(deck, setUp),
+            "App" => AppItself(deck, setUp, updates),
             _ => WorkHours(),
         }]);
         body.MaxWidth = 680;
@@ -318,7 +318,7 @@ internal sealed class SettingsView : UserControl
 
     // App
 
-    private Control[] AppItself(DeckLink deck, Action setUp)
+    private Control[] AppItself(DeckLink deck, Action setUp, Updates? updates)
     {
         var import = Look.Button("Import", T("Import from Toggl", "Aus Toggl importieren"), () => { if (TopLevel.GetTopLevel(this) is Window w) _ = new ImportWindow(_tracker).ShowDialog(w); });
         var autostart = Check("Autostart", T("Start when I sign in", "Beim Anmelden starten"), Autostart.On, on => Autostart.On = on);
@@ -334,7 +334,11 @@ internal sealed class SettingsView : UserControl
             Setting(T("Move over from Toggl", "Von Toggl umsteigen"), import),
             Setting(T("Go through the first start again", "Den ersten Start noch einmal durchgehen"), again),
             Title(T("Your data", "Deine Daten")), Hint(T($"Your times and a backup copy for each of the last {Store.BackupsKept} days are in {Program.DataFolder}", $"Deine Zeiten und je eine Sicherung der letzten {Store.BackupsKept} Tage liegen in {Program.DataFolder}")),
-            Hint($"Feierabend {Program.Version.ToString(3)}"),
+            .. updates is null ? new[] { (Control)Hint($"Feierabend {Program.Version.ToString(3)}") } :
+            [
+                Title(T("New versions", "Neue Versionen")),
+                new UpdateSetting(updates, NewVersions.In(_tracker), (text, on, set) => Check("LookForVersions", text, on, set), (name, text, click) => Look.Button(name, text, click)),
+            ],
         ];
     }
 

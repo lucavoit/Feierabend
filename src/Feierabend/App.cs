@@ -30,6 +30,9 @@ internal sealed class App : Application
     private NativeMenu _menu = null!;
     private readonly Dictionary<NativeMenuItemBase, Action> _clicks = [];
     private WindowIcon _iconOn = null!, _iconOff = null!;
+    private Updates _updates = null!;
+    private NativeMenuItem _newVersion = null!;
+    private readonly CancellationTokenSource _ends = new();
     private NativeMenuItem _clock = null!, _break = null!, _open = null!, _quit = null!, _showMini = null!;
     private int _minute = -1;
     private DateOnly _reminded, _backedUp;
@@ -50,7 +53,12 @@ internal sealed class App : Application
 
     private void Start(IClassicDesktopStyleApplicationLifetime desktop)
     {
-        _store = new(Path.Combine(Program.DataFolder, "feierabend.db"));
+        var database = Path.Combine(Program.DataFolder, "feierabend.db");
+        var known = File.Exists(database);
+        _store = new(database);
+        _updates = new("lucavoit/feierabend", Program.Version, Program.DataFolder, known: known);
+        _updates.Leave += () => Dispatcher.UIThread.Post(() => desktop.Shutdown());
+        _updates.Changed += () => Dispatcher.UIThread.Post(Refresh);
         _tracker = new(_store, Program.Clock);
         _exporter = new(_tracker, _store);
         _api = new(_tracker, _exporter, async work => await Dispatcher.UIThread.InvokeAsync(work));
@@ -66,7 +74,7 @@ internal sealed class App : Application
 
         _clock = Item("", () => { if (_tracker.Status is Status.NotIn or Status.Done) _tracker.ClockIn(); else _tracker.ClockOut(); });
         _break = Item("", () => { if (_tracker.Status == Status.OnBreak) _tracker.EndBreak(); else _tracker.StartBreak(); });
-        _menu = [_open = Item("", ShowWindow), _showMini = Item("", _mini.ShowTimer), new NativeMenuItemSeparator(), _clock, _break, new NativeMenuItemSeparator(), _quit = Item("", () => desktop.Shutdown()), new NativeMenuItemSeparator(), new NativeMenuItem($"Feierabend {Program.Version.ToString(3)}") { IsEnabled = false }];
+        _menu = [_open = Item("", ShowWindow), _showMini = Item("", _mini.ShowTimer), new NativeMenuItemSeparator(), _clock, _break, new NativeMenuItemSeparator(), _quit = Item("", () => desktop.Shutdown()), new NativeMenuItemSeparator(), _newVersion = Item("", () => { ShowWindow(); Dispatcher.UIThread.Post(() => _window?.ShowUpdate(), DispatcherPriority.Background); }), new NativeMenuItem($"Feierabend {Program.Version.ToString(3)}") { IsEnabled = false }];
         if (OperatingSystem.IsLinux())
             _linuxTray = new(OpenMini);
         else
@@ -87,8 +95,10 @@ internal sealed class App : Application
         Refresh();
         _ = _linuxTray?.Start();
         _ = Program.ListenForSecondStart(ShowWindow, () => desktop.Shutdown());
-        desktop.Exit += (_, _) => { _linuxTray?.Dispose(); _deck.Dispose(); _api.Dispose(); _store.Dispose(); };
-        if (desktop.Args?.Contains(Program.TrayOnly) != true)
+        _ = _updates.KeepLookingAsync(_ends.Token);
+        desktop.Exit += (_, _) => { _ends.Cancel(); _linuxTray?.Dispose(); _deck.Dispose(); _api.Dispose(); _store.Dispose(); };
+        // The installer starts only the tray icon, but whoever updated from the window gets it back.
+        if (_updates.OpensWindow() || desktop.Args?.Contains(Program.TrayOnly) != true)
             ShowWindow();
     }
 
@@ -151,7 +161,7 @@ internal sealed class App : Application
     {
         if (_window is null)
         {
-            _window = new(_tracker, _exporter, _api, _deck) { Icon = _iconOn };
+            _window = new(_tracker, _exporter, _api, _deck, _updates) { Icon = _iconOn };
             _window.Closed += (_, _) => _window = null;
         }
         _window.Show();
@@ -203,6 +213,7 @@ internal sealed class App : Application
         _clock.Header = atWork ? T("Clock out", "Ausstempeln") : T("Clock in", "Einstempeln");
         _break.Header = _tracker.Status == Status.OnBreak ? T("End break", "Pause beenden") : T("Take a break", "Pause machen");
         _break.IsEnabled = atWork;
+        (_newVersion.Header, _newVersion.IsVisible) = (_updates.Line(T) ?? "", _updates.Line(T) is not null);
         ShowLinuxTray();
         if (_backedUp != _tracker.Today)
         {

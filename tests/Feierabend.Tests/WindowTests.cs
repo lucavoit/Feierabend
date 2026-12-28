@@ -93,10 +93,10 @@ public sealed class WindowTests
         return w;
     }
 
-    internal static MainWindow OpenWindow(TestTracker t)
+    internal static MainWindow OpenWindow(TestTracker t, OtterKit.Updates? updates = null)
     {
         var exporter = new Exporter(t.Tracker, t.Store);
-        var w = new MainWindow(t.Tracker, exporter, new ApiServer(t.Tracker, exporter, f => Task.FromResult(f())), new(t.Tracker, t.Store, work => Dispatcher.UIThread.Post(work), () => { }, port: 1));
+        var w = new MainWindow(t.Tracker, exporter, new ApiServer(t.Tracker, exporter, f => Task.FromResult(f())), new(t.Tracker, t.Store, work => Dispatcher.UIThread.Post(work), () => { }, port: 1), updates);
         w.Show();
         Settle();
         return w;
