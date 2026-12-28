@@ -52,7 +52,7 @@ internal sealed class App : Application
         _api = new(_tracker, _exporter, _store, async work => await Dispatcher.UIThread.InvokeAsync(work));
         if (_api.Enabled)
             _api.Start();
-        _deck = new(_tracker, _store, work => Dispatcher.UIThread.Post(work), ShowWindow, $"\"{Environment.ProcessPath}\" {Program.TrayOnly}");
+        _deck = new(_tracker, _store, work => Dispatcher.UIThread.Post(work), ShowWindow, Launch.TrayCommand());
         _deck.Start();
         _mini = new(_tracker, ShowWindow);
         _taskbar = new(_tracker, OpenMini);

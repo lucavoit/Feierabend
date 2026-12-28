@@ -29,6 +29,8 @@ return InstallerHost.Run(args, plan =>
             // (Dockhand is on this computer), and the tray icon is shown by the desktop over D-Bus.
             .WithFlatpakPermission("--share=network")
             .WithFlatpakPermission("--talk-name=org.kde.StatusNotifierWatcher")
+            // Starting with the desktop is an entry in ~/.config/autostart, which is outside the sandbox.
+            .WithFlatpakPermission("--filesystem=xdg-config/autostart:create")
             // Without a name of its own on D-Bus the tray icon never shows up. Avalonia builds the name from the process
             // number, which is always 2 in the sandbox, and counts up when a name is refused.
             .WithFlatpakPermission("--own-name=org.kde.StatusNotifierItem-2-0")

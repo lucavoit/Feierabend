@@ -450,7 +450,7 @@ internal sealed class SetupView : UserControl
             change.VerticalAlignment = VerticalAlignment.Center;
             list.Children.Add(new Border { BorderThickness = new(0, 0, 0, 1), Child = line }.Paint(Border.BorderBrushProperty, "Line"));
         }
-        var autostart = new CheckBox { Name = "SetupAutostart", Content = T("Start with Windows, so the timer is there every morning", "Mit Windows starten, damit der Timer jeden Morgen da ist"), IsChecked = _autostart, IsVisible = Autostart.Available };
+        var autostart = new CheckBox { Name = "SetupAutostart", Content = T("Start when I sign in, so the timer is there every morning", "Beim Anmelden starten, damit der Timer jeden Morgen da ist"), IsChecked = _autostart, IsVisible = Autostart.Available };
         autostart.IsCheckedChanged += (_, _) => _autostart = autostart.IsChecked == true;
         list.Children.Add(Look.Stack(4, autostart, Hint(T("While you work, your time runs in the taskbar next to the clock. Click it to switch projects or take a break.", "Während du arbeitest, läuft deine Zeit in der Taskleiste neben der Uhr. Klick darauf, um das Projekt zu wechseln oder Pause zu machen."))));
         list.Children[^1].Margin = new(0, 14, 0, 0);
