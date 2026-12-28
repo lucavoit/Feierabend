@@ -48,6 +48,7 @@ internal sealed class MainWindow : Window
     private bool _heliShown;
     internal DeckLink Deck => _deck;
     private Calendar? _calendar;
+    private readonly Dictionary<string, Zoom> _zooms = [];
     private Scenario? _scenario;
     private string _current = "Today";
     private bool _german = German;
@@ -104,6 +105,22 @@ internal sealed class MainWindow : Window
         Opened += (_, _) => FitScreen();
         KeyDown += (_, e) =>
         {
+            if (e.KeyModifiers.HasFlag(KeyModifiers.Control) && !e.KeyModifiers.HasFlag(KeyModifiers.Alt) && _body.Content == _app && _calendar is { IsEffectivelyVisible: true, View: var days } && TopLevel.GetTopLevel(_calendar) == this)
+            {
+                Action? zoom = e.Key switch
+                {
+                    Key.OemPlus or Key.Add => () => days.Closer(2),
+                    Key.OemMinus or Key.Subtract => () => days.Closer(.5),
+                    Key.D0 or Key.NumPad0 => () => days.Glide(0),
+                    _ => null,
+                };
+                if (zoom is not null)
+                {
+                    zoom();
+                    e.Handled = true;
+                    return;
+                }
+            }
             if (e.Key != Key.Z || e.KeyModifiers != KeyModifiers.Control || e.Source is TextBox || _body.Content != _app)
                 return;
             e.Handled = true;
@@ -372,7 +389,10 @@ internal sealed class MainWindow : Window
             _calendar.Refresh();
             return _calendar;
         }
-        _calendar = new(tracker, dates);
+        // The day and the week are looked at apart
+        if (!_zooms.TryGetValue(_current, out var zoom))
+            _zooms[_current] = zoom = new();
+        _calendar = new(tracker, dates, zoom);
         _calendar.View.Refused += Tell;
         return _calendar;
     }
