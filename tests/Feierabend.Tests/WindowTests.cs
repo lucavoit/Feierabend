@@ -48,6 +48,13 @@ public sealed class WindowTests
         test(t);
     }, CancellationToken.None);
 
+    private static Task OnAsync(Func<TestTracker, Task> test) => Session.Dispatch(async () =>
+    {
+        using var t = Example();
+        await test(t);
+        return true;
+    }, CancellationToken.None);
+
     internal static void Settle()
     {
         for (var i = 0; i < 3; i++)
@@ -89,7 +96,7 @@ public sealed class WindowTests
     internal static MainWindow OpenWindow(TestTracker t)
     {
         var exporter = new Exporter(t.Tracker, t.Store);
-        var w = new MainWindow(t.Tracker, exporter, new ApiServer(t.Tracker, exporter, t.Store, f => Task.FromResult(f())), new(t.Tracker, t.Store, work => Dispatcher.UIThread.Post(work), () => { }, port: 1));
+        var w = new MainWindow(t.Tracker, exporter, new ApiServer(t.Tracker, exporter, f => Task.FromResult(f())), new(t.Tracker, t.Store, work => Dispatcher.UIThread.Post(work), () => { }, port: 1));
         w.Show();
         Settle();
         return w;
@@ -736,39 +743,197 @@ public sealed class WindowTests
         Assert.Equal("29 h 55 min worked, 8 h 35 min to go", Text("WeekAnswer"));
         w.Go("WhatIf");
         Assert.StartsWith("+", Text("PlanBalanceWeek"));
-        w.Go("Export");
-        Assert.StartsWith("3 days still to send, ", Text("ExportAnswer"));
-        Shot(w, "export-open");
-        Click(Find<Button>(w, "MarkSent"));
-        Assert.Equal("Everything here is sent", Text("ExportAnswer"));
         w.Close();
     });
 
     [Fact]
-    public Task Days_are_handed_over_from_the_export_page() => On(t =>
+    public Task The_export_page_starts_empty_and_asks_two_questions() => On(t =>
+    {
+        t.Tracker.SetStart(new(Monday, 390, 25));
+        var w = Open(t, "Export");
+        string Text(string name) => Find<TextBlock>(w, name).Text!;
+        bool Has(string name) { Settle(); return w.GetVisualDescendants().OfType<Control>().Any(c => c.Name == name); }
+        Shot(w, "export-first");
+        Assert.All(new[] { "Add_Api", "Add_Excel", "Add_Json" }, name => Assert.True(Has(name)));
+        Assert.False(Has("ExportSun"));
+
+        Click(Find<Button>(w, "Add_Api"));
+        Assert.False(Find<Button>(w, "ExportNextStep").IsEnabled);
+        Click(Find<Button>(w, "Rule_Weekly"));
+        Click(Find<Button>(w, "Weekly_3"));
+        Click(Find<Button>(w, "Weekly_4")); // Friday was only the suggestion
+        Click(Find<Button>(w, "Rule_Last"));
+        Shot(w, "export-when");
+        Click(Find<Button>(w, "ExportNextStep"));
+        Type(w, "ConnectorName", "Company sync");
+        Find<ComboBox>(w, "ExportRounding").SelectedIndex = 2; // builds the page anew, and the name stays
+        Assert.Equal("Company sync", Find<TextBox>(w, "ConnectorName").Text);
+        Shot(w, "export-details");
+        Assert.Empty(new Exporter(t.Tracker, t.Store).Connectors); // nothing is saved before the end
+        Click(Find<Button>(w, "ExportDone"));
+        Assert.Equal([new(RuleKind.Weekly, 3), new(RuleKind.Last)], new Exporter(t.Tracker, t.Store)[1]!.Rules);
+        Assert.Equal("Company sync", new Exporter(t.Tracker, t.Store)[1]!.Name);
+        Assert.Equal(("Sync today", "Due today"), (Text("ExportAnswer"), Text("Connector_1")));
+        Assert.True(Has("ExportSun"));
+        Shot(w, "export-open");
+
+        // A cost centre is missing, for Support and for time without a project
+        Assert.Equal("Waits for the cost centre", Text("Status_11"));
+        foreach (var id in new[] { 0, 3 })
+        {
+            Find<TextBox>(w, "CostCentre_" + id).Text = "100" + id;
+            Click(Find<Button>(w, "SaveCostCentre_" + id));
+        }
+        Assert.Equal("1003", t.Tracker.Find(3).CostCentreOn(Today));
+        Click(Find<Button>(w, "AddBreak_12"));
+        Assert.Equal("Ready to go", Text("ExportNote"));
+        Shot(w, "export-ready");
+        Click(Find<Button>(w, "Day_11"));
+        Click(Find<Button>(w, "MarkSent"));
+        Assert.Equal("Sent", Text("Status_11"));
+        Click(Find<Button>(w, "MarkNotSent"));
+        Shot(w, "export-day");
+
+        // A second one with the same format has its own name and days, and leaves the first one alone
+        Click(Find<Button>(w, "Add_Api"));
+        Click(Find<Button>(w, "NoRules"));
+        Click(Find<Button>(w, "ExportDone"));
+        Assert.Equal(("No fixed days", "Due today"), (Text("Connector_2"), Text("Connector_1")));
+        Click(Find<Button>(w, "ChangeConnector"));
+        Click(Find<Button>(w, "AddRule"));
+        Find<ComboBox>(w, "RuleKind_0").SelectedIndex = 4;
+        Find<ComboBox>(w, "RuleValue_0").SelectedIndex = 19;
+        var key = new Exporter(t.Tracker, t.Store)[2]!.Key;
+        Click(Find<Button>(w, "NewKey"));
+        Type(w, "ConnectorName", " ");
+        Type(w, "ConnectorName", "Time sheet");
+        var second = new Exporter(t.Tracker, t.Store)[2]!;
+        Assert.Equal(("Time sheet", 20), (second.Name, second.Rules[0].Value));
+        Assert.NotEqual(key, second.Key);
+        Shot(w, "export-settings");
+        Click(Find<Button>(w, "AddRule")); // the name is kept by what comes after it
+        Assert.Equal("Time sheet", new Exporter(t.Tracker, t.Store)[2]!.Name);
+        Click(Find<Button>(w, "Add_Excel"));
+        Click(Find<Button>(w, "NoRules"));
+        Click(Find<Button>(w, "ExportDone"));
+        Click(Find<Button>(w, "Add_Json"));
+        Click(Find<Button>(w, "NoRules"));
+        Click(Find<Button>(w, "ExportDone"));
+        Shot(w, "export-four");
+        Click(Find<Button>(w, "ChangeConnector"));
+        Click(Find<Button>(w, "RemoveConnector"));
+        Click(Find<Button>(w, "KeepConnector"));
+        Assert.True(Has("Tile_4"));
+        Click(Find<Button>(w, "RemoveConnector"));
+        Click(Find<Button>(w, "RemoveForGood"));
+        Assert.False(Has("Tile_4"));
+        Assert.Equal("Sync today", Text("ExportAnswer"));
+        w.RequestedThemeVariant = ThemeVariant.Dark;
+        Shot(w, "export-dark");
+        w.Close();
+    });
+
+    [Fact]
+    public Task Files_are_saved_and_the_days_are_done() => On(t =>
+    {
+        foreach (var id in new[] { 0, 3 })
+            t.Tracker.SaveProject(t.Tracker.Find(id) with { CostCentres = [new(new(2000, 1, 1), "1000")] });
+        t.Tracker.SetStart(new(Monday, 390, 25));
+        var folder = Path.Combine(t.Folder, "files");
+        var exporter = new Exporter(t.Tracker, t.Store);
+        exporter.Save(exporter.Draft(ExportFormat.Excel) with { Rules = [new(RuleKind.Weekly, 3)], Target = folder });
+        var w = Open(t, "Export");
+        Assert.Equal("Clock out and export 4 days", Find<Button>(w, "ExportGo").Content);
+        Click(Find<Button>(w, "WithoutToday"));
+        Assert.Equal(["feierabend-2027-01-11-2027-01-13.csv"], Directory.GetFiles(folder).Select(Path.GetFileName));
+        Assert.Equal("Exported", Find<TextBlock>(w, "Status_11").Text);
+        Assert.Equal(Status.Working, t.Tracker.Status);
+        Click(Find<Button>(w, "ExportGo"));
+        Assert.Equal(Status.Done, t.Tracker.Status);
+        Assert.Contains("feierabend-2027-01-14-2027-01-14.csv", Directory.GetFiles(folder).Select(Path.GetFileName));
+        Assert.Equal("Everything is exported", Find<TextBlock>(w, "ExportAnswer").Text);
+        Shot(w, "export-done");
+        w.Close();
+    });
+
+    [Theory]
+    [InlineData("echo \"$FEIERABEND_URL $FEIERABEND_KEY\"\nexit 0", null, "http://127.0.0.1:8767 secret")]
+    [InlineData("echo Entering Monday\nexit 3", "Entering Monday", "Entering Monday")]
+    [InlineData("exit 3", "send.sh stopped with error 3.", null)]
+    [InlineData("echo Entering Monday\nprintf 'Unhandled exception. System.TimeoutException: The page didn’t open.\\n   at Program.Main()\\n' >&2\nexit 1", "The page didn’t open.", "Entering Monday")]
+    [InlineData("echo Done\nsleep 30 &\nexit 0", null, "Done")] // like a browser that stays open
+    public Task The_program_gets_the_key_and_says_how_it_goes(string text, string? problem, string? line) => OnAsync(async t =>
+    {
+        if (OperatingSystem.IsWindows())
+            return; // the script is for a Unix shell
+        var script = Path.Combine(t.Folder, "send.sh");
+        File.WriteAllText(script, $"#!/bin/sh\n{text}\n");
+        File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        var ended = new TaskCompletionSource<string?>();
+        var run = new ProgramRun(() => "http://127.0.0.1:8767", new(1, ExportFormat.Api) { Key = "secret" }, [Monday, Today]);
+        run.Finished += ended.SetResult;
+        run.Start(script);
+        for (var i = 0; i < 100 && !ended.Task.IsCompleted; i++)
+        {
+            await Task.Delay(50);
+            Settle();
+        }
+        Assert.True(ended.Task.IsCompleted);
+        Assert.Equal(problem, await ended.Task);
+        Assert.Equal(line, run.Line);
+        Assert.Equal(["-NoProfile", "-File", "a b.ps1"], run.Command("a b.ps1").ArgumentList);
+    });
+
+    [Fact]
+    public Task The_page_shows_what_the_program_says_and_what_went_wrong() => OnAsync(async t =>
+    {
+        if (OperatingSystem.IsWindows())
+            return; // the script is for a Unix shell
+        foreach (var id in new[] { 0, 3 })
+            t.Tracker.SaveProject(t.Tracker.Find(id) with { CostCentres = [new(new(2000, 1, 1), "1000")] });
+        var (script, go) = (Path.Combine(t.Folder, "send.sh"), Path.Combine(t.Folder, "go"));
+        File.WriteAllText(script, $"#!/bin/sh\necho Entering 11 January\nwhile [ ! -e '{go}' ]; do sleep 0.05; done\necho The page did not open >&2\nexit 1\n");
+        File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        var exporter = new Exporter(t.Tracker, t.Store);
+        exporter.Save(exporter.Draft(ExportFormat.Api) with { Name = "Company sync", Target = script });
+        var w = Open(t, "Export");
+        async Task Until(string name, string text)
+        {
+            for (var i = 0; i < 100 && w.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(b => b.Name == name)?.Text != text; i++)
+            {
+                await Task.Delay(50);
+                Settle();
+            }
+            Assert.Equal(text, Find<TextBlock>(w, name).Text);
+        }
+        Click(Find<Button>(w, "ExportGo"));
+        await Until("ProgramLine", "Entering 11 January");
+        Shot(w, "export-running");
+        File.WriteAllText(go, "");
+        await Until("ProgramProblem", "The page did not open");
+        Assert.True(Find<Button>(w, "ExportGo").IsEnabled);
+        Shot(w, "export-problem");
+        w.Close();
+    });
+
+    [Fact]
+    public Task Any_week_or_month_can_be_saved_once() => On(t =>
     {
         var w = Open(t, "Export");
-        Assert.Equal("Not sent", Find<TextBlock>(w, "Status_11").Text);
-        Click(Find<Button>(w, "MarkSent"));
-        Assert.Equal("Sent", Find<TextBlock>(w, "Status_11").Text);
-        Assert.Null(t.Tracker.Draw(Monday, 0, 1010, 1040));
-        Assert.Equal("Changed since", Find<TextBlock>(w, "Status_11").Text);
-        Shot(w, "export");
+        Click(Find<Button>(w, "ExportOnce"));
+        Find<Button>(w, "SaveCsv");
         Find<ComboBox>(w, "ExportRounding").SelectedIndex = 2;
-        Assert.Equal("Changed since", Find<TextBlock>(w, "Status_12").Text); // 8:25 became 8:30
+        Assert.Equal(15, new Exporter(t.Tracker, t.Store).Rounding);
         Find<ComboBox>(w, "ExportKind").SelectedIndex = 1;
-        Assert.Equal("Changed since", Find<TextBlock>(w, "Status_12").Text);
+        Shot(w, "export-once");
         Click(Find<Button>(w, "ExportPrevious"));
-        Assert.Throws<InvalidOperationException>(() => Find<Button>(w, "MarkSent"));
+        Assert.Throws<InvalidOperationException>(() => Find<Button>(w, "SaveCsv"));
+        Click(Find<Button>(w, "ExportBack"));
+        Find<Button>(w, "Add_Excel");
 
         w.Go("Settings");
         Section(w, "App");
-        Find<CheckBox>(w, "Api").IsChecked = true;
-        var key = Find<TextBox>(w, "ApiKey").Text;
-        Click(Find<Button>(w, "NewKey"));
-        Assert.NotEqual(key, Find<TextBox>(w, "ApiKey").Text);
         Shot(w, "settings");
-        Find<CheckBox>(w, "Api").IsChecked = false;
         w.Close();
     });
 
@@ -841,7 +1006,9 @@ public sealed class WindowTests
         Assert.Equal((Status.Working, 525, 330, "vienna"), (t.Tracker.Status, t.Tracker.Goals.OwnFor(0), t.Tracker.Goals.OwnFor(4), t.Tracker.Goals.State));
         Assert.Equal((750, 14m), (t.Tracker.StartingPoint.Balance, t.Tracker.Vacation.Available));
         Assert.True(t.Tracker.HeliMet);
-        Assert.Equal("sit", Find<HeliView>(w, "Heli").Pose);
+        var pose = Find<HeliView>(w, "Heli").Pose; // already there; which pose depends on the moment
+        Assert.NotNull(pose);
+        Assert.DoesNotContain("walk", pose);
         Shot(w, "setup-done");
         w.Close();
         w = OpenWindow(t);

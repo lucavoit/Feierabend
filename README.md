@@ -90,7 +90,7 @@ Most rules can be changed in the settings:
   German names in both languages.
 - **Reminders:** the break that is due, and how lively the small rewards are.
 - **Display:** English or German, light or dark, the timers, the hours a day shows and what drawing snaps to.
-- **App:** starting with Windows, your deck, the export interface, the import from Toggl and where your data is.
+- **App:** starting with Windows, your deck, the import from Toggl and where your data is.
 
 The holidays come with the app, and those around Easter are calculated. Nothing is looked up online.
 
@@ -136,10 +136,23 @@ anything from you, and he is drawn only while you can see him. To send him away,
 
 ## Get your hours out
 
-The export page shows your finished days per cost centre. Save them for Excel or as JSON, and mark
-them as sent. If you change a day afterwards, the page tells you.
+On the export page you add a connector for every place your hours go. It has a name and a format: *API* for
+your own program, *Excel/CSV* or *JSON* for a file. Two short questions set it up: on which days you export,
+and a few details. You can have as many as you like, also with the same format. Each has its own days and
+remembers what it was given.
 
-Other programs on your computer can read the same days directly: see [docs/EXPORT.md](docs/EXPORT.md).
+- **Days:** every week, every second week, the first or last workday of the month, a fixed day of the
+  month or every workday, also combined. When such a day is a holiday or a day off, it moves to the
+  workday before or after, or is skipped.
+- **Before you send:** the page shows what is missing, such as a clock-out, a break or a cost centre,
+  and you can fix it right there. A day you change later shows up again.
+- **Reminders:** a small sun next to *Export* says that something is due. When you clock out on an export
+  day, the page opens by itself. You can switch that off under **Settings, Reminders**.
+
+*Just export once* saves any week or month without setting anything up.
+
+Everything stays on your computer. [docs/EXPORT.md](docs/EXPORT.md) explains the connectors in depth, with a
+complete example in C#.
 
 ## Coming from Toggl
 

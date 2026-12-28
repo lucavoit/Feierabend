@@ -31,6 +31,7 @@ public sealed partial class Tracker
         Projects = LoadProjects();
         Goals = LoadGoals();
         RemindOfBreak = store.Setting("remind") != "0";
+        RemindOfExport = store.Setting("remind-export") != "0";
         HalfDays = (store.Setting("half-days-off") ?? "").Split(' ').Where(k => Enum.TryParse<AbsenceKind>(k, out _) && !char.IsDigit(k[0])).Select(Enum.Parse<AbsenceKind>).ToHashSet();
         HeliOn = store.Setting("heli") != "0";
         HeliMet = store.Setting("heli-met") == "1";
@@ -52,6 +53,8 @@ public sealed partial class Tracker
     public IEnumerable<Project> ActiveProjects => Projects.Where(p => !p.Archived);
     public Goals Goals { get; private set; }
     public bool RemindOfBreak { get; private set; }
+    /// <summary>Opens the export page after clocking out on an export day.</summary>
+    public bool RemindOfExport { get; private set; }
     /// <summary>The kinds of days off that can be half a day. Half days that are set already stay.</summary>
     public IReadOnlySet<AbsenceKind> HalfDays { get; private set; }
     /// <summary>Heli lives on the meadow of the day.</summary>
@@ -213,6 +216,20 @@ public sealed partial class Tracker
     {
         Close(day, at);
         day.Left = at;
+    }
+
+    /// <summary>Today as it will be when the goal is reached, with the break that is still missing from now on.</summary>
+    internal Day ExpectedToday()
+    {
+        var day = this[Today].Clone();
+        var (now, end) = (Now, Math.Min(Day.Length, Math.Max(Now, Feierabend)));
+        var missing = Goals.MissingBreak(Math.Max(Worked(Today), OwnOn(Today)), Breaks(Today));
+        End(day, day.RunningBlock is { IsBreak: true } ? now : end);
+        day.Left = end;
+        if (missing > 0 && now + missing < end)
+            day.Put(Project.Break, now, now + missing);
+        day.Tidy();
+        return day;
     }
 
     // A day that was never clocked out
@@ -442,6 +459,13 @@ public sealed partial class Tracker
     {
         _store.SaveSetting("remind", on ? "1" : "0");
         RemindOfBreak = on;
+        Raise(null);
+    }
+
+    public void SetRemindOfExport(bool on)
+    {
+        _store.SaveSetting("remind-export", on ? "1" : "0");
+        RemindOfExport = on;
         Raise(null);
     }
 
