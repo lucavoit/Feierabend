@@ -336,7 +336,7 @@ internal sealed class SettingsView : UserControl
             autostart,
             Check("HeliOn", T("Heli the otter lives on the meadow of your day", "Heli, der Otter, wohnt auf der Wiese deines Tages"), _tracker.HeliOn, _tracker.SetHeli),
             Title("Dockhand"), Hint(T("Keys on your deck to clock in and out, take a break and switch projects. They also show your day, balance and vacation.", "Tasten auf deinem Deck zum Ein- und Ausstempeln, für Pausen und zum Wechseln der Projekte. Sie zeigen auch deinen Tag, Saldo und Urlaub.")), new DeckSettings(deck),
-            Title(T("Together with Dockhand", "Gemeinsam mit Dockhand")), new TogetherSettings(deck),
+            Title(T("Helpmut and Dockmar", "Helpmut und Dockmar")), new TogetherSettings(deck),
             Title(T("More", "Mehr")),
             Setting(T("Move over from Toggl", "Von Toggl umsteigen"), import),
             Setting(T("Go through the first start again", "Den ersten Start noch einmal durchgehen"), again),

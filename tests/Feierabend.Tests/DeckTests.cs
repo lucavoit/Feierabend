@@ -109,10 +109,10 @@ public sealed class DeckTests : IDisposable
         await Until(() => dockhand.Saw(day, "\"dayEnds\":\"2027-"));
         Assert.False(link.IsTogether); // it has the keys, but said nothing about the rest
 
-        dockhand.Emit("""{"event":"together","links":{"end":true,"ride":true,"heli":true},"ride":{"line":"S31","leave":"2027-01-14T16:34:00","departs":"2027-01-14T16:42:00"},"heli":"deck","met":true}""");
+        dockhand.Emit("""{"event":"together","links":{"end":true,"ride":true,"heli":true},"ride":{"line":"S31","leave":"2027-01-14T16:34:00","departs":"2027-01-14T16:42:00"},"heli":"deck","dockmar":"deck","met":true}""");
         await Until(() => link.IsTogether);
         Assert.Equal(("S31", new TimeSpan(16, 42, 0)), (link.Ride!.Line, link.Ride.Departs.TimeOfDay));
-        Assert.True(link is { HeliIsOnDeck: true, HeliIsKnown: true });
+        Assert.True(link is { HeliIsOnDeck: true, DockmarMayVisit: true, DockmarComes: false });
         On(() => link.SetFront(true));
         await Until(() => dockhand.Saw(day, "\"front\":true"));
         On(() => link.Switch(DeckLinks.RideName, false));

@@ -8,21 +8,20 @@ using Avalonia.Threading;
 namespace Feierabend;
 
 /// <summary>
-/// Helpmut at the first start. On the welcome he waves at full size. On the summary he turns into pixels and hops to the
+/// Helpmut at the first start. On the welcome he waves at full size, with Dockmar beside him if Dockhand runs. On the summary he turns into pixels and hops to the
 /// place on the meadow where he lives from then on.
 /// </summary>
 internal sealed class HeliHello : Control
 {
-    private const int WalksIn = 1800;
-    private readonly bool _changes, _known;
+    private readonly bool _changes, _withDockmar;
     private readonly Stopwatch _watch = Stopwatch.StartNew();
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(40) };
 
     /// <param name="changes">He turns into pixels.</param>
-    /// <param name="known">Dockhand introduced him already, so he comes small.</param>
-    public HeliHello(bool changes, bool known)
+    /// <param name="withDockmar">Dockmar is here on a visit: Dockhand runs.</param>
+    public HeliHello(bool changes, bool withDockmar)
     {
-        (_changes, _known, IsHitTestVisible) = (changes, known, false);
+        (_changes, _withDockmar, IsHitTestVisible) = (changes, withDockmar, false);
         _timer.Tick += (_, _) => InvalidateVisual();
         AttachedToVisualTree += (_, _) => _timer.Start();
         DetachedFromVisualTree += (_, _) => _timer.Stop();
@@ -43,21 +42,19 @@ internal sealed class HeliHello : Control
         var (width, height) = (Bounds.Width, Bounds.Height);
         if (!_changes)
         {
-            if (_known) // he comes in from the right, small already
+            var size = _withDockmar ? Math.Min(height / 62, width / 108) : height / 62;
+            if (_withDockmar)
             {
-                var walks = now < WalksIn;
-                OtterArt.Stand(g, walks ? now / 130 % 2 == 0 ? "walk0" : "walk1" : Moves.Idle(now), width / 2 + (walks ? 300 * (1 - now / (double)WalksIn) : 0), height - 14, 3, left: walks);
+                OtterArt.DrawFull(g, now, new(52 * size, height - 58 * size, size), Otter.Dockmar);
+                OtterArt.DrawFull(g, now, new(0, height - 58 * size, size));
                 return;
             }
-            var size = height / 62;
             OtterArt.DrawFull(g, now, new((width - 56 * size) / 2, height - 58 * size, size));
             return;
         }
         var ground = height - 16;
         var to = new OtterSpot(Math.Max(width * .56, 560), ground - 112, 2);
-        if (_known && now < WalksIn)
-            OtterArt.Stand(g, now / 130 % 2 == 0 ? "walk0" : "walk1", to.X + 50 + (width - to.X) * (1 - now / (double)WalksIn), ground, 2, left: true);
-        else if (!_known && now < OtterArt.Arrived)
+        if (now < OtterArt.Arrived)
             OtterArt.DrawChange(g, now, new(to.X - 190, ground - 168, 3), to);
         else
             OtterArt.Stand(g, Moves.Idle(now), to.X + 50, ground, 2);

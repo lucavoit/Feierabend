@@ -43,10 +43,10 @@ internal sealed class RewardPopup : Window
     public static RewardPopup For(Reward reward, Tracker tracker, DeckLink deck)
     {
         var heli = tracker.HeliOn && (reward.EndsDay || Win(reward.Kind) is not null && !deck.HeliIsHere && !deck.HeliIsOnDeck);
-        var popup = new RewardPopup(reward, tracker.Preferences.Liveliness, heli);
+        var popup = new RewardPopup(reward, tracker.Preferences.Liveliness, heli, deck.DockmarMayVisit ? () => deck.DockmarComes : null);
         if (heli)
         {
-            popup.Opened += (_, _) => deck.SetHeliInReward(true, atOnce: reward.Kind == RewardKind.Short);
+            popup.Opened += (_, _) => deck.SetHeliInReward(true, atOnce: reward.Kind == RewardKind.Short, dayEnded: reward.EndsDay);
             popup.Closed += (_, _) => deck.SetHeliInReward(false);
         }
         return popup;
@@ -55,7 +55,8 @@ internal sealed class RewardPopup : Window
     /// <summary>The small win he cheers about, or null for a note without him.</summary>
     public static SmallWin? Win(RewardKind kind) => kind switch { RewardKind.Goal => SmallWin.Goal, RewardKind.BackInPlus => SmallWin.BackInPlus, _ => null };
 
-    public RewardPopup(Reward reward, Liveliness lively, bool heli = false)
+    /// <param name="dockmar">Whether Dockmar has left the deck by now; null if he can't come.</param>
+    public RewardPopup(Reward reward, Liveliness lively, bool heli = false, Func<bool>? dockmar = null)
     {
         Reward = reward;
         Title = T("Feierabend reward", "Belohnung von Feierabend");
@@ -97,7 +98,7 @@ internal sealed class RewardPopup : Window
             if (lively >= Liveliness.Normal && reward.Kind != RewardKind.Short)
                 picture.Children.Add(_sparks = new(lively == Liveliness.Party ? 150 : 50, heli && week));
             if (heli)
-                picture.Children.Add(_party = new(reward.Kind, lively));
+                picture.Children.Add(_party = new(reward.Kind, lively, dockmar));
             var worked = Fact(week ? Long(reward.WorkedThisWeek) : Long(reward.Worked), week ? T("this week", "diese Woche") : T("worked today", "heute gearbeitet"), "Ink", out _);
             var balance = Fact("", T("balance", "Saldo"), reward.Balance > reward.BalanceBefore ? "Good" : "Ink", out _balance);
             _balance.Name = "RewardBalance";

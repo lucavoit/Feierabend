@@ -45,6 +45,25 @@ public sealed class HeliWinsTests
     });
 
     [Fact]
+    public Task Dockmar_joins_the_reward_when_he_can() => Do(() =>
+    {
+        foreach (var kind in new[] { RewardKind.Reached, RewardKind.WeekDone })
+        {
+            var left = false;
+            var w = new RewardPopup(Day(kind), Liveliness.Normal, heli: true, () => left);
+            w.Show();
+            Settle();
+            w.Hold(1.5);
+            left = true;
+            w.Hold(2);
+            Shot(w, $"dockmar-reward-{kind.ToString().ToLowerInvariant()}-walks");
+            w.Hold(4.2);
+            Shot(w, $"dockmar-reward-{kind.ToString().ToLowerInvariant()}");
+            w.Close();
+        }
+    });
+
+    [Fact]
     public void Is_never_disappointed_and_keeps_still_when_it_should_be_calm()
     {
         foreach (var kind in new[] { RewardKind.Reached, RewardKind.Overtime, RewardKind.Short, RewardKind.WeekDone })

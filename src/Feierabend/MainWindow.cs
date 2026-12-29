@@ -166,8 +166,8 @@ internal sealed class MainWindow : Window
         TellFront();
     }
 
-    /// <summary>Heli only comes over from the deck while his meadow, or a page he stands on, is in view.</summary>
-    private void TellFront() => _deck.SetFront(IsActive && _heliShown && _body.Content == _app);
+    /// <summary>Heli stays here while his meadow, or a page he stands on, is in view. Dockmar only comes to the meadow.</summary>
+    private void TellFront() => _deck.SetFront(IsActive && _heliShown && _body.Content == _app, _heli.On == HeliPlace.Meadow);
 
     /// <summary>Heli cheers with you, if he is in the window.</summary>
     public void Cheer(SmallWin win, bool jumps) => _heli.Cheer(win, jumps);

@@ -38,6 +38,11 @@ internal sealed class TogetherSettings : UserControl
     {
         var (on, links) = (_deck.IsTogether, _deck.Links);
         var parts = Look.Stack(10);
+        var about = Look.Label(T("Feierabend and Dockhand help each other: their otters go on visits. Dockmar looks after your keys there.", "Feierabend und Dockhand helfen einander: Ihre Otter besuchen sich. Dockmar kümmert sich dort um deine Tasten."), 14, color: "Dim");
+        about.VerticalAlignment = VerticalAlignment.Center;
+        var pair = new OtterPair(Otter.Helpmut, Otter.Dockmar) { Opacity = on ? 1 : .5, Margin = new(16, 0, 0, 0) };
+        Grid.SetColumn(pair, 1);
+        parts.Children.Add(new Grid { ColumnDefinitions = new("*,Auto"), Children = { about, pair } });
         if (!on)
         {
             var why = Look.Label(_deck.State switch
@@ -52,9 +57,9 @@ internal sealed class TogetherSettings : UserControl
             parts.Children.AddRange([why, get]);
         }
         var switches = Look.Stack(6,
-            One(DeckLinks.EndName, T("When your workday ends", "Wann dein Arbeitstag endet"), T("For the way home key in Dockhand", "Für die Heimweg-Taste in Dockhand"), links.End),
-            One(DeckLinks.RideName, T("Your ride home", "Deine Fahrt nach Hause"), T("Shown under your day", "Steht unter deinem Tag"), links.Ride),
-            One(DeckLinks.HeliName, T("Heli walks between them", "Heli geht hin und her"), T("Off: each app has its own", "Aus: Jede App hat ihren eigenen"), links.Heli));
+            One(DeckLinks.EndName, T("Helpmut tells when your day ends", "Helpmut sagt, wann dein Tag endet"), T("For the way home key in Dockhand", "Für die Heimweg-Taste in Dockhand"), links.End),
+            One(DeckLinks.RideName, T("Dockmar brings your ride home", "Dockmar bringt deine Fahrt nach Hause"), T("Shown under your day", "Steht unter deinem Tag"), links.Ride),
+            One(DeckLinks.HeliName, T("The otters visit each other", "Die Otter besuchen einander"), T("Off: each stays at home", "Aus: Jeder bleibt zu Hause"), links.Heli));
         (switches.Name, switches.IsEnabled, switches.Opacity) = ("TogetherSwitches", on, on ? 1 : .5);
         parts.Children.Add(switches);
         Content = parts;

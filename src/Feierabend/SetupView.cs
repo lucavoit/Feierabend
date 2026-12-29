@@ -36,14 +36,14 @@ internal sealed class SetupView : UserControl
     private bool _autostart;
     private bool _heli;
     /// <summary>Dockhand introduced Helpmut already, so he is short about it and comes small.</summary>
-    private bool _known;
+    private bool _withDockmar;
 
     /// <param name="cancel">Leaves without a change. Null at the real first start, which can only be finished.</param>
     public SetupView(Tracker tracker, DeckLink deck, Action done, Action? cancel = null)
     {
         (_tracker, _done, _cancel) = (tracker, done, cancel);
-        (_heli, _known) = (tracker.HeliOn, deck.HeliIsKnown);
-        if (!_known)
+        (_heli, _withDockmar) = (tracker.HeliOn, deck.DockmarMayVisit);
+        if (!_withDockmar)
             _ = Ask();
         // The first time it is suggested, later it shows what is set.
         _autostart = tracker.NeedsSetup || Autostart.On;
@@ -62,17 +62,17 @@ internal sealed class SetupView : UserControl
 
         async Task Ask()
         {
-            if (await deck.KnowsHeli())
-                Dispatcher.UIThread.Post(() => KnowsHim = true);
+            if (await deck.HasDockmar())
+                Dispatcher.UIThread.Post(() => WithDockmar = true);
         }
     }
 
-    internal bool KnowsHim
+    internal bool WithDockmar
     {
-        get => _known;
+        get => _withDockmar;
         set
         {
-            _known = value;
+            _withDockmar = value;
             if (_step is Welcome or Summary)
                 Build();
         }
@@ -137,14 +137,14 @@ internal sealed class SetupView : UserControl
         texts.Children[^1].Margin = new(0, 14, 0, 0);
         (texts.Width, texts.HorizontalAlignment, texts.VerticalAlignment, texts.Margin) = (400, HorizontalAlignment.Left, VerticalAlignment.Center, new(44, 0, 0, 120));
 
-        var says = _known
-            ? HeliHello.Says(T("Good to see you again!", "Schön, dich wiederzusehen!"), T("You know me from your deck. I’ll keep an eye on your workday, too.", "Du kennst mich von deinem Deck. Ich passe auch auf deinen Arbeitstag auf."), true)
+        var says = _withDockmar
+            ? HeliHello.Says(T("Hi, I’m Helpmut!", "Hallo, ich bin Helpmut!"), T("I live on this meadow, and I’ll keep an eye on your workday. Dockmar from Dockhand visits me here, and I visit him there.", "Ich wohne auf dieser Wiese und passe auf deinen Arbeitstag auf. Dockmar aus Dockhand besucht mich hier, und ich besuche ihn dort."), true)
             : HeliHello.Says(T("Hi, I’m Helpmut!", "Hallo, ich bin Helpmut!"), T("My friends call me Heli. I come from a tribe of very friendly otters, and we love to help. I’ll keep an eye on your workday.", "Meine Freunde nennen mich Heli. Ich komme aus einer Sippe sehr freundlicher Otter, und wir helfen für unser Leben gern. Ich passe auf deinen Arbeitstag auf."), true);
         says.Name = "HeliSays";
         (says.Width, says.HorizontalAlignment, says.VerticalAlignment) = (340, HorizontalAlignment.Right, VerticalAlignment.Bottom);
-        Helpmut = new(false, _known) { Width = 250, Height = 250, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom };
+        Helpmut = new(false, _withDockmar) { Width = _withDockmar ? 400 : 250, Height = 250, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom };
         var page = new Panel { Children = { new Landscape(null, Sun[Welcome]), texts, Helpmut, says } };
-        if (!_known)
+        if (!_withDockmar)
         {
             var tribe = HeliHello.Tribe();
             (tribe.HorizontalAlignment, tribe.VerticalAlignment, tribe.Margin) = (HorizontalAlignment.Left, VerticalAlignment.Bottom, new(36, 0, 0, 10));
@@ -153,8 +153,8 @@ internal sealed class SetupView : UserControl
         var helpmut = Helpmut;
         page.SizeChanged += (_, e) =>
         {
-            var right = Math.Clamp((e.NewSize.Width - 640) * .5, 100, 270);
-            (helpmut.Margin, says.Margin) = (new(0, 0, right, 4), new(0, 0, Math.Max(24, right - 190), _known ? 192 : 252));
+            var right = _withDockmar ? 24 : Math.Clamp((e.NewSize.Width - 640) * .5, 100, 270);
+            (helpmut.Margin, says.Margin) = (new(0, 0, right, 4), new(0, 0, _withDockmar ? 60 : Math.Max(24, right - 190), _withDockmar ? 240 : 252));
         };
         return page;
     }
@@ -536,7 +536,7 @@ internal sealed class SetupView : UserControl
         var frame = Frame(null, T("All set", "Alles bereit"), T("This is how Feierabend counts for you.", "So zählt Feierabend für dich."), list,
             _tracker.Status == Status.NotIn ? [open, Look.Button("SetupClockIn", T("Clock in now", "Jetzt einstempeln"), () => Finish(true), true)] : [open]);
         var picture = (Panel)frame.Children[0];
-        Helpmut = new(true, _known) { IsVisible = _heli };
+        Helpmut = new(true, false) { IsVisible = _heli };
         var says = HeliHello.Says(null, T("I live here, on your meadow. I make myself small, so I’m never in the way.", "Ich wohne hier, auf deiner Wiese. Ich mache mich klein, damit ich nie im Weg bin."), false);
         (says.Name, says.Width, says.HorizontalAlignment, says.VerticalAlignment, says.Margin, says.IsVisible) = ("HeliSays", 300, HorizontalAlignment.Left, VerticalAlignment.Bottom, new(36, 0, 0, 24), _heli);
         picture.Children.AddRange([Helpmut, says]);

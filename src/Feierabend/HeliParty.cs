@@ -7,14 +7,17 @@ namespace Feierabend;
 
 /// <summary>
 /// Heli in the reward for the end of the day. What he does depends on the day, but he is never disappointed. After a full
-/// week his tribe comes along. Like the rest of the reward, everything is worked out from the time since it opened.
+/// week his tribe comes along, and with Dockhand running Dockmar does. Like the rest of the reward, everything is worked out from the time since it opened.
 /// </summary>
-internal sealed class HeliParty(RewardKind kind, Liveliness lively) : Control
+internal sealed class HeliParty(RewardKind kind, Liveliness lively, Func<bool>? dockmar = null) : Control
 {
     private const int Ground = 7, HopMs = 520, TribeWalks = 1100;
     private const double Size = 2;
     private static readonly (double Along, int Turn)[] Places = [(.115, 0), (.295, 1), (.72, 2), (.895, 3)];
+    private static readonly double[] Closer = [.07, .2, .8, .93]; // the tribe, when two stand in the middle
+    private const int DockmarWalks = 1000;
     private long _now;
+    private long? _dockmarAt;
 
     private bool Week => kind == RewardKind.WeekDone;
     private bool Jumps => lively != Liveliness.Calm;
@@ -25,6 +28,8 @@ internal sealed class HeliParty(RewardKind kind, Liveliness lively) : Control
     public void At(double seconds)
     {
         _now = (long)(seconds * 1000);
+        if (dockmar?.Invoke() == true)
+            _dockmarAt ??= Math.Max(_now, Arrives);
         InvalidateVisual();
     }
 
@@ -42,10 +47,12 @@ internal sealed class HeliParty(RewardKind kind, Liveliness lively) : Control
         if (Week)
         {
             for (var i = 0; i < Places.Length; i++)
-                Guest(g, Otter.Tribe[i], Math.Round(width * Places[i].Along), feet - 8, Places[i].Turn);
+                Guest(g, Otter.Tribe[i], Math.Round(width * (dockmar is null ? Places[i].Along : Closer[i])), feet - 8, Places[i].Turn);
         }
         var hat = lively == Liveliness.Party && kind != RewardKind.Short ? Otter.PartyHat : null;
-        var x = Week ? Math.Round(width / 2) - 2 : 92;
+        var x = Week ? Math.Round(width / 2) - (dockmar is null ? 2 : 50) : dockmar is null ? 92 : 64;
+        if (_dockmarAt is { } since && _now >= since)
+            Friend(g, x + 98, feet, hat, _now - since);
         if (_now < Arrives)
         {
             OtterArt.Stand(g, Moves.Walking(kind == RewardKind.Overtime ? _now * 6 / 10 : _now), Math.Round(x - (1 - _now / (double)Arrives) * (x + 70)), feet, Size, hat);
@@ -53,6 +60,19 @@ internal sealed class HeliParty(RewardKind kind, Liveliness lively) : Control
         }
         var act = Does(_now - Arrives);
         OtterArt.Stand(g, act.Pose, x, Math.Round(feet - 34 * act.Up), Size, hat);
+    }
+
+    /// <summary>Dockmar comes in from the right and is glad with him.</summary>
+    private void Friend(DrawingContext g, double x, double feet, string? hat, long ms)
+    {
+        var come = Math.Min(1, ms / (double)DockmarWalks);
+        if (come < 1)
+        {
+            OtterArt.Stand(g, Moves.Walking(ms), Math.Round(x + (1 - come) * (Bounds.Width - x + 70)), feet, Size, hat, left: true, who: Otter.Dockmar);
+            return;
+        }
+        var act = Does(ms - DockmarWalks);
+        OtterArt.Stand(g, act.Pose, x, Math.Round(feet - 34 * act.Up), Size, hat, who: Otter.Dockmar);
     }
 
     /// <summary>One of the tribe walks in from the nearer side and jumps a little after the one before.</summary>
