@@ -26,7 +26,10 @@ public static class Package
     public static bool Fits(string file, PackageKind kind) =>
         RuntimeInformation.OSArchitecture == Architecture.X64 && kind != PackageKind.None && file.EndsWith("." + kind, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>The line that installs a Flatpak. An app can't do that from inside its sandbox.</summary>
+    /// <summary>
+    /// The line that installs a Flatpak and starts the new version, which takes the place of the running one.
+    /// An app can't do that from inside its sandbox, and software apps don't update an installed app from a file.
+    /// </summary>
     public static string FlatpakCommand(string file, string? info = null)
     {
         if (info is null)
@@ -36,6 +39,9 @@ public static class Package
         }
         // For everybody or for one user: the update has to go where the app is.
         var everybody = info.Contains("app-path=/var/lib/flatpak/", StringComparison.Ordinal);
-        return $"flatpak install {(everybody ? "" : "--user ")}{(file.Contains(' ') ? $"\"{file}\"" : file)}";
+        var id = info.Split('\n').FirstOrDefault(l => l.StartsWith("name=", StringComparison.Ordinal))?[5..].Trim();
+        // On its own, so that the app stays when the terminal is closed.
+        var start = id is { Length: > 0 } ? $" && setsid -f flatpak run {id} >/dev/null 2>&1" : "";
+        return $"flatpak install {(everybody ? "--system" : "--user")} -y {(file.Contains(' ') ? $"\"{file}\"" : file)}{start}";
     }
 }

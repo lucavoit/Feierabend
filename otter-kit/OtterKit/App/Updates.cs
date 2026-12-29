@@ -198,6 +198,8 @@ public sealed partial class Updates
             }
             _file = path;
             Go(UpdateStep.Ready, 1);
+            if (Kind == PackageKind.Flatpak)
+                _ = LeaveWhenInstalledAsync();
         }
         catch (Exception e) when (e is HttpRequestException or IOException or UnauthorizedAccessException or OperationCanceledException or InvalidDataException)
         {
@@ -220,6 +222,25 @@ public sealed partial class Updates
 
     /// <summary>The line to copy, for a Flatpak that is ready.</summary>
     public string? Command => Kind == PackageKind.Flatpak && _file is { } file ? Package.FlatpakCommand(file) : null;
+
+    /// <summary>Flatpak puts this file into the old version once a newer one is installed over it.</summary>
+    internal string Replaced { get; init; } = "/app/.updated";
+
+    /// <summary>
+    /// The new version runs in a sandbox of its own and can't always end this one: Dockhand's editor is not the deck.
+    /// So this one goes by itself, before the last part of <see cref="Command"/> has started the new one.
+    /// </summary>
+    private async Task LeaveWhenInstalledAsync()
+    {
+        while (!File.Exists(Replaced))
+        {
+            await Task.Delay(200).ConfigureAwait(false);
+            if (Step != UpdateStep.Ready)
+                return;
+        }
+        Change(s => s with { OpenWindow = true });
+        Leave?.Invoke();
+    }
 
     /// <summary>Installs what was downloaded. For a Flatpak that is the person's part, see <see cref="Command"/>.</summary>
     public async Task InstallAsync()
