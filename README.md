@@ -1,7 +1,7 @@
 <h1 align="right">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/meadow-dark.svg">
-    <img alt="Feierabend. Helpmut, a pixel otter with a red scarf, sits on a meadow in front of a small village" src="docs/images/meadow-light.svg" width="100%">
+    <img alt="Feierabend. Helpmut, a pixel otter with a cardigan, red scarf and slippers, sits on a meadow in front of a small village" src="docs/images/meadow-light.svg" width="100%">
   </picture>
   <br>
   <a href="https://github.com/otterwerk"><picture>
@@ -14,8 +14,9 @@ A small work time tracker for Windows and Linux. *Feierabend* is the German word
 for the day.
 
 **Helpmut**, Heli for short, is the otter who lives on the meadow of your day. His eyes follow your mouse, he has a coffee in
-your break, and he celebrates with you when you reach your goal. He also visits
+your break, and he celebrates with you when you reach your goal. His friend Dockmar lives in
 [Dockhand](https://github.com/otterwerk/dockhand), which puts your everyday things on the keys of a stream deck or on your screen.
+With both apps running the two visit each other: Dockmar brings your ride home, and Helpmut tells him when your day ends.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/today-dark.png">

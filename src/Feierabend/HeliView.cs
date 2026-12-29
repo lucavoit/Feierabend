@@ -18,7 +18,7 @@ internal enum HeliPlace { Meadow, Paper, Week }
 
 /// <summary>
 /// Heli in the window, mostly on the meadow of the day. He breathes, blinks and looks around, and his eyes follow the mouse. While Dockhand runs
-/// he walks between the two apps. There is one of these for as long as the window lives, so he goes on where he was when
+/// he walks over when it is time to go home, and Dockmar visits him here. There is one of these for as long as the window lives, so he goes on where he was when
 /// the page is built anew. It draws only when something about him changed, and rests while nobody can see it.
 /// </summary>
 internal sealed class HeliView : Control, ICustomHitTest
@@ -44,6 +44,9 @@ internal sealed class HeliView : Control, ICustomHitTest
     private HeliPlace _on;
     /// <summary>How far he is from his place, to the right. Null while he is with Dockhand.</summary>
     private double? _way = 0;
+    /// <summary>The same for Dockmar. He is only here on a visit.</summary>
+    private double? _guest;
+    private long _guestAt;
     private long _last;
     private string _seen = "";
 
@@ -84,6 +87,8 @@ internal sealed class HeliView : Control, ICustomHitTest
     /// <summary>For tests and pictures: the last pose, or null while he is away.</summary>
     internal string? Pose { get; private set; }
     internal bool IsWalking => _way is > 0;
+    /// <summary>Dockmar's last pose, or null while he isn't here.</summary>
+    internal string? GuestPose { get; private set; }
 
     private long Now => Moment ?? _watch.ElapsedMilliseconds;
 
@@ -93,7 +98,7 @@ internal sealed class HeliView : Control, ICustomHitTest
         _top = TopLevel.GetTopLevel(this);
         _top?.AddHandler(PointerMovedEvent, OnMouse, RoutingStrategies.Tunnel, handledEventsToo: true);
         if (Now - _last > 1000) // the page was closed meanwhile: he is where he belongs, without a walk
-            _way = Leaves ? null : 0;
+            (_way, _guest) = (Leaves ? null : 0, HasGuest ? 0 : null);
         _last = Now;
         _timer.Start();
         Tick();
@@ -105,7 +110,7 @@ internal sealed class HeliView : Control, ICustomHitTest
         _top?.RemoveHandler(PointerMovedEvent, OnMouse);
         _timer.Stop();
         // The page is often only built anew, which puts him right back.
-        Dispatcher.UIThread.Post(() => { if (TopLevel.GetTopLevel(this) is null) _deck.SetHeliHere(false); }, DispatcherPriority.Background);
+        Dispatcher.UIThread.Post(() => { if (TopLevel.GetTopLevel(this) is null) { _deck.SetHeliHere(false); _deck.SetDockmarHere(false); } }, DispatcherPriority.Background);
     }
 
     protected override void OnSizeChanged(SizeChangedEventArgs e)
@@ -142,8 +147,9 @@ internal sealed class HeliView : Control, ICustomHitTest
         if (_top is Window { WindowState: WindowState.Minimized })
         {
             // Nobody sees him walk, so he is where he should be at once, and never in both apps.
-            _way = Leaves ? null : 0;
+            (_way, _guest) = (Leaves ? null : 0, HasGuest ? 0 : null);
             _deck.SetHeliHere(_way is not null);
+            _deck.SetDockmarHere(_guest is not null);
             _last = Now;
             return;
         }
@@ -160,17 +166,38 @@ internal sealed class HeliView : Control, ICustomHitTest
         else
             _way = Math.Max(0, (_way ?? outside) - step);
         _deck.SetHeliHere(_way is not null);
+        Visit(now, step);
 
         (_hat, _up) = (null, 0);
         Pose = _way is null ? null : _way > 0 ? now / 130 % 2 == 0 ? "walk0" : "walk1" : Standing(now);
-        var seen = $"{Pose} {_way:0} {Visitor(now)?.Along} {(_win is null && _tracker.Off != DayOff.Sick ? 0 : now / 16)}";
+        var seen = $"{Pose} {_way:0} {GuestPose} {_guest:0} {Visitor(now)?.Along} {(_win is null && _tracker.Off != DayOff.Sick ? 0 : now / 16)}";
         if (seen != _seen)
             InvalidateVisual();
         _seen = seen;
         // Every picture of the screen while he moves softly, eight looks a second otherwise.
-        var wait = TimeSpan.FromMilliseconds((_gaze.Busy || _win is not null) && _way == 0 ? 16 : _way > 0 ? 33 : 120);
+        var wait = TimeSpan.FromMilliseconds((_gaze.Busy || _win is not null) && _way == 0 ? 16 : _way > 0 || _guest > 0 ? 33 : 120);
         if (_timer.Interval != wait)
             _timer.Interval = wait;
+    }
+
+    // ---- Dockmar ----
+
+    private bool HasGuest => _deck is { DockmarComes: true, HeliIsInReward: false } && _on == HeliPlace.Meadow;
+
+    /// <summary>Beside Helpmut: left of him, or right of him where the text needs the room.</summary>
+    private double GuestX => Place.X + (Place.X > 560 ? -52 : 52) * Size;
+
+    private void Visit(long now, double step)
+    {
+        var outside = Bounds.Width - GuestX + 70;
+        var before = _guest;
+        _guest = HasGuest ? Math.Max(0, (_guest ?? outside) - step) : _guest is { } way && way + step < outside && _on == HeliPlace.Meadow ? way + step : null;
+        if (_guest == 0 && before != 0)
+            _guestAt = now;
+        _deck.SetDockmarHere(_guest is not null);
+        GuestPose = _guest is null ? null : _guest > 0 ? Moves.Walking(now + 60)
+            : now - _guestAt < 2400 ? Moves.Waving(now - _guestAt) // hello
+            : _tracker.Status == Status.OnBreak ? Moves.Drinking(now + 2100) : Moves.Idle(now + 2700);
     }
 
     private bool Leaves => _deck.HeliIsOnDeck || _deck.HeliIsInReward;
@@ -228,10 +255,8 @@ internal sealed class HeliView : Control, ICustomHitTest
 
     public override void Render(DrawingContext g)
     {
-        if (_way is not { } way || Pose is not { } pose)
-            return;
         var place = Place;
-        if (Visitor(Now) is { } visitor)
+        if (_way is not null && Visitor(Now) is { } visitor)
         {
             var sky = new PixelSheet(SkyPixels, 24);
             Moves.Draw(sky, visitor, 12, Evening);
@@ -243,6 +268,10 @@ internal sealed class HeliView : Control, ICustomHitTest
             Moves.Sparkle(around, win.Win, Now - win.At, 40, 40);
             OtterArt.Draw(g, around, Math.Round(place.X - 40 * Size), Math.Round(place.Y - 80 * Size), Size);
         }
+        if (_guest is { } far && GuestPose is { } does && _on == HeliPlace.Meadow)
+            OtterArt.Stand(g, does, Math.Round(GuestX + far), Math.Round(place.Y), Size, left: far > 0 && HasGuest, who: Otter.Dockmar);
+        if (_way is not { } way || Pose is not { } pose)
+            return;
         // He looks where he walks: in from the right he comes to the left, and out again to the right.
         OtterArt.Stand(g, pose, Math.Round(place.X + way), Math.Round(place.Y - 17 * Size * _up), Size, _hat, left: way > 0 && !Leaves);
         if (way == 0 && _hat is null && _on == HeliPlace.Meadow && _tracker.Off == DayOff.Sick)

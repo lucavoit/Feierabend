@@ -5,7 +5,9 @@ namespace OtterKit;
 
 /// <summary>
 /// The pictures of one otter. Its file (helpmut.txt) holds the colours, poses, the layers of the face and the hats. A file
-/// that starts with "like helpmut" takes all of that from him and only names other colours.
+/// that starts with "like helpmut" takes all of that from him and only names other colours. "brim" says where hats end: the row
+/// when it sits, the row and the column of the middle when it walks. "size" is for pictures of another width: the width and
+/// the middle. "under" says what a colour of his clothes covers: an otter like him has its own fur there.
 /// </summary>
 public sealed class Otter
 {
@@ -24,9 +26,15 @@ public sealed class Otter
     private readonly Dictionary<char, uint> _colors = [];
     private readonly Dictionary<string, string[]> _poses = [], _face = [], _hats = [];
     private readonly ConcurrentDictionary<(string, string?, bool), PixelSheet> _made = new();
+    private readonly (int Row, int WalkRow, int WalkMiddle) _brim = (11, 7, 49);
+    private readonly (int Width, int Middle)? _size;
+    private readonly List<(char Letter, char Under)> _clothes;
 
     /// <summary>Helpmut, called Heli. His home is Feierabend, and he visits Dockhand.</summary>
     public static Otter Helpmut { get; } = Named("helpmut");
+
+    /// <summary>Dockmar, who works at the harbor. His home is Dockhand, and he visits Feierabend.</summary>
+    public static Otter Dockmar { get; } = Named("dockmar");
 
     /// <summary>The others of his tribe. Frido, with the teal scarf, comes first.</summary>
     public static IReadOnlyList<Otter> Tribe { get; } = [Named("frido"), Named("grey"), Named("dark"), Named("sand")];
@@ -35,6 +43,9 @@ public sealed class Otter
 
     public string Name { get; }
 
+    /// <summary>The same otter further away, 38 rows high, for a key where two of them stand. It only has the poses for that.</summary>
+    public Otter Small => Named(Name + "-small");
+
     private Otter(string name)
     {
         Name = name;
@@ -42,6 +53,7 @@ public sealed class Otter
         using var reader = new StreamReader(stream);
         List<string>? rows = null;
         Action? done = null;
+        List<(char Letter, char Under)> clothes = [], bare = [];
         while (reader.ReadLine() is { } line)
         {
             var words = line.Split(' ');
@@ -57,7 +69,24 @@ public sealed class Otter
                 var other = Named(words[1]);
                 foreach (var (letter, color) in other._colors)
                     _colors[letter] = color;
+                bare = other._clothes;
                 (_poses, _face, _hats) = (other._poses, other._face, other._hats);
+                continue;
+            }
+            if (words[0] == "brim")
+            {
+                var at = words[1..].Select(n => int.Parse(n, CultureInfo.InvariantCulture)).ToArray();
+                _brim = (at[0], at[1], at[2]);
+                continue;
+            }
+            if (words[0] == "under")
+            {
+                clothes.Add((words[1][0], words[2][0]));
+                continue;
+            }
+            if (words[0] == "size")
+            {
+                _size = (int.Parse(words[1], CultureInfo.InvariantCulture), int.Parse(words[2], CultureInfo.InvariantCulture));
                 continue;
             }
             if (words[0] == "color")
@@ -70,6 +99,9 @@ public sealed class Otter
             done = () => into[picture] = [.. list.Select(r => r.PadRight(wide, '.'))]; // rows end with their last pixel
         }
         done?.Invoke();
+        _clothes = clothes;
+        foreach (var (letter, under) in bare) // it doesn't borrow his clothes
+            _colors[letter] = _colors[under];
     }
 
     public IReadOnlyCollection<string> Poses => _poses.Keys;
@@ -89,7 +121,7 @@ public sealed class Otter
     {
         var wide = WidthOf(pose);
         var stands = wide == ArmsOut ? 33 : 25;
-        middle = Walks(pose) || Lies(pose) ? wide / 2 : left ? wide - stands : stands;
+        middle = _size is { } own ? left ? wide - own.Middle : own.Middle : Walks(pose) || Lies(pose) ? wide / 2 : left ? wide - stands : stands;
         if (_made.Count > 160) // he can look in many directions
             _made.Clear();
         return _made.GetOrAdd((pose, hat, left), key =>
@@ -107,19 +139,19 @@ public sealed class Otter
             }
             Art(rows, 0, 0);
             if (hat is not null && !Lies(pose) && _hats.GetValueOrDefault(hat) is { } worn)
-                Art(worn, (Walks(pose) ? 49 : wide == ArmsOut ? 32 : 24) - worn[0].Length / 2, (Walks(pose) ? 7 : 11 + Bob(pose)) - worn.Length);
+                Art(worn, (Walks(pose) ? _brim.WalkMiddle : _size?.Middle ?? (wide == ArmsOut ? 32 : 24)) - worn[0].Length / 2, (Walks(pose) ? _brim.WalkRow : _brim.Row + Bob(pose)) - worn.Length);
             return sheet;
         });
     }
 
     /// <summary>How much lower the head sits, so that a hat goes along.</summary>
-    private static int Bob(string pose) => pose switch { "breath" or "laugh" or "juice2" or "stretch" or "stretch2" => 1, "yawn" => -1, _ => 0 };
+    private static int Bob(string pose) => pose switch { "breath" or "paperd" or "parcel1" or "laugh" or "juice2" or "stretch" or "stretch2" => 1, "yawn" => -1, _ => 0 };
 
     private string[] Looking(string pose)
     {
         var at = pose[1..].Split(',').Select(n => int.Parse(n, CultureInfo.InvariantCulture)).ToArray();
         var (hx, hy) = (at[0], at[1]);
-        const int rows = 31; // his head
+        var rows = _face["cream"].Length; // the head
         var bare = _face["bare"];
         var made = bare.Select(r => r.ToCharArray()).ToArray();
         void Lay(string layer, int dx, int dy)
@@ -127,7 +159,7 @@ public sealed class Otter
             var art = _face[layer];
             for (var j = 0; j < art.Length; j++)
                 for (var i = 0; i < art[j].Length; i++)
-                    if (art[j][i] != '.' && j + dy is >= 0 and < rows && i + dx is >= 0 and < Width && bare[j + dy][i + dx] == 'f')
+                    if (art[j][i] != '.' && j + dy >= 0 && j + dy < rows && i + dx is >= 0 and < Width && bare[j + dy][i + dx] == 'f')
                         made[j + dy][i + dx] = art[j][i];
         }
         Lay("cream", hx, Math.Min(hy, 1));

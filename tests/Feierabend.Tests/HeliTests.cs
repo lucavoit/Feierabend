@@ -14,7 +14,7 @@ namespace Feierabend.Tests;
 /// <summary>Heli on the meadow, and what the windows show while Dockhand runs.</summary>
 public sealed class HeliTests
 {
-    private static JsonObject News(string heli) => (JsonObject)JsonNode.Parse($$"""{"event":"together","links":{"end":true,"ride":true,"heli":true},"ride":{"line":"S31","leave":"2027-01-14T16:34:00","departs":"2027-01-14T16:42:00"},"heli":"{{heli}}","met":true}""")!;
+    private static JsonObject News(string heli, string dockmar = "deck") => (JsonObject)JsonNode.Parse($$"""{"event":"together","links":{"end":true,"ride":true,"heli":true},"ride":{"line":"S31","leave":"2027-01-14T16:34:00","departs":"2027-01-14T16:42:00"},"heli":"{{heli}}","dockmar":"{{dockmar}}","met":true}""")!;
 
     private static Task On(Action<TestTracker, MainWindow, HeliView> test) => Session.Dispatch(() =>
     {
@@ -84,6 +84,40 @@ public sealed class HeliTests
     });
 
     [Fact]
+    public Task Dockmar_brings_the_ride_home_and_comes_for_a_coffee() => On((t, w, heli) =>
+    {
+        var deck = w.Deck;
+        heli.Moment = 100_000;
+        heli.Tick();
+        deck.HandleTogether(News("app"));
+        deck.SetFront(true, meadow: true);
+        Assert.False(deck.Invites); // far too early for the ride
+        t.At("16:20");
+        Assert.True(deck.Invites);
+        deck.SetFront(true, meadow: false);
+        Assert.False(deck.Invites);
+        deck.SetFront(true, meadow: true);
+
+        deck.HandleTogether(News("app", "app"));
+        Pass(heli, 1000);
+        Assert.StartsWith("walk", heli.GuestPose);
+        Assert.True(deck.DockmarIsHere);
+        Pass(heli, 9000);
+        Shot(w, "dockmar-brings-ride");
+        t.Tracker.StartBreak();
+        Settle();
+        Pass(heli, 3000);
+        Shot(w, "dockmar-coffee");
+        Assert.True(deck.Invites);
+
+        deck.HandleTogether(News("app"));
+        Pass(heli, 9000);
+        Assert.Null(heli.GuestPose);
+        Assert.False(deck.DockmarIsHere);
+        Assert.NotNull(heli.Pose); // it is Helpmut's meadow
+    });
+
+    [Fact]
     public Task The_switches_work_while_Dockhand_runs() => On((t, w, _) =>
     {
         w.Deck.HandleTogether(News("app"));
@@ -105,16 +139,17 @@ public sealed class HeliTests
     });
 
     [Fact]
-    public Task A_guest_of_the_deck_is_greeted_as_a_friend() => Session.Dispatch(() =>
+    public Task With_Dockhand_Dockmar_stands_beside_him() => Session.Dispatch(() =>
     {
         using var t = new TestTracker();
         var w = OpenWindow(t);
-        w.GetVisualDescendants().OfType<SetupView>().Single().KnowsHim = true;
+        Shot(w, "setup-welcome");
+        w.GetVisualDescendants().OfType<SetupView>().Single().WithDockmar = true;
         Settle();
-        Assert.Contains(Find<Panel>(w, "HeliSays").GetVisualDescendants().OfType<TextBlock>(), l => l.Text == "Good to see you again!");
-        w.GetVisualDescendants().OfType<SetupView>().Single().Helpmut!.Moment = 2000;
+        Assert.Contains(Find<Panel>(w, "HeliSays").GetVisualDescendants().OfType<TextBlock>(), l => l.Text!.Contains("Dockmar from Dockhand"));
+        w.GetVisualDescendants().OfType<SetupView>().Single().Helpmut!.Moment = 1200; // both wave
         w.GetVisualDescendants().OfType<HeliHello>().Single().InvalidateVisual();
-        Shot(w, "setup-known");
+        Shot(w, "setup-both");
         w.Close();
     }, CancellationToken.None);
 }

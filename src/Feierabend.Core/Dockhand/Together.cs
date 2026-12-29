@@ -12,14 +12,14 @@ public sealed record DeckLinks(bool End = true, bool Ride = true, bool Heli = tr
 /// <summary>The ride home that fits the end of the day, in local time.</summary>
 public sealed record RideHome(string Line, DateTime Leave, DateTime Departs);
 
-/// <summary>The connection to Dockhand beyond the keys: the end of the workday, the ride home and where Heli is.</summary>
+/// <summary>The connection to Dockhand beyond the keys: the end of the workday, the ride home and where the two otters are: Helpmut lives here, Dockmar in Dockhand.</summary>
 public sealed partial class DeckLink
 {
     private const string DayPath = "together";
-    private bool _front;
+    private bool _front, _meadow;
     private (OtterKit.SmallWin Win, bool Calm)? _cheer;
 
-    /// <summary>He can be seen here, also while he still walks out.</summary>
+    /// <summary>Helpmut can be seen here, also while he still walks out.</summary>
     public bool HeliIsHere { get; private set; }
 
     /// <summary>He is in the reward for the end of the day, so he is neither on the deck nor on his meadow.</summary>
@@ -41,17 +41,37 @@ public sealed partial class DeckLink
     /// <summary>True while Heli is on the deck and not here.</summary>
     public bool HeliIsOnDeck { get; private set; }
 
-    /// <summary>Dockhand introduced Helpmut already.</summary>
-    public bool HeliIsKnown { get; private set; }
+    /// <summary>Dockmar is on his way here or here already.</summary>
+    public bool DockmarComes { get; private set; }
+
+    /// <summary>He can be seen here, also while he still walks out.</summary>
+    public bool DockmarIsHere { get; private set; }
+
+    /// <summary>This Dockhand has Dockmar, and the two may visit each other.</summary>
+    public bool DockmarMayVisit { get; private set; }
+
+    /// <summary>The reward for the end of the day is open. He comes along to it.</summary>
+    private bool _dayEnded;
+
+    /// <summary>How long before you have to leave he brings the ride home.</summary>
+    private static readonly TimeSpan BeforeLeaving = TimeSpan.FromMinutes(15);
 
     public event Action? TogetherChanged;
 
-    /// <summary>The meadow is in view, in the window that is in use: Heli may come over.</summary>
-    public void SetFront(bool front)
+    /// <summary>The window is in use and Helpmut is in view. On his meadow there is also room for Dockmar.</summary>
+    public void SetFront(bool front, bool meadow = false)
     {
-        if (_front == front)
+        if ((_front, _meadow) == (front, meadow))
             return;
-        _front = front;
+        (_front, _meadow) = (front, meadow);
+        TellDay();
+    }
+
+    public void SetDockmarHere(bool here)
+    {
+        if (DockmarIsHere == here)
+            return;
+        DockmarIsHere = here;
         TellDay();
     }
 
@@ -63,9 +83,9 @@ public sealed partial class DeckLink
         TellDay();
     }
 
-    public void SetHeliInReward(bool inReward, bool atOnce = false)
+    public void SetHeliInReward(bool inReward, bool atOnce = false, bool dayEnded = false)
     {
-        (HeliIsInReward, HeliHurries) = (inReward, atOnce);
+        (HeliIsInReward, HeliHurries, _dayEnded) = (inReward, atOnce, dayEnded);
         TellDay();
     }
 
@@ -76,14 +96,14 @@ public sealed partial class DeckLink
         TellDay();
     }
 
-    /// <summary>Asks Dockhand, if it runs, whether it introduced Helpmut. That needs no permission.</summary>
-    public async Task<bool> KnowsHeli()
+    /// <summary>Asks whether Dockhand runs and has Dockmar. That needs no permission.</summary>
+    public async Task<bool> HasDockmar()
     {
         try
         {
             using var soon = new CancellationTokenSource(TimeSpan.FromSeconds(2));
             var answer = JsonNode.Parse(await Call(HttpMethod.Get, "", null, null, soon.Token).ConfigureAwait(false)) as JsonObject;
-            return answer?["helpmut"] is JsonValue met && met.TryGetValue<bool>(out var known) && known;
+            return answer?["dockmar"] is JsonValue has && has.TryGetValue<bool>(out var there) && there;
         }
         catch (Exception e) when (e is HttpRequestException or IOException or System.Text.Json.JsonException or OperationCanceledException or RefusedException or ObjectDisposedException)
         {
@@ -100,10 +120,17 @@ public sealed partial class DeckLink
     private void TellDay()
     {
         if (_outbox is not null)
-            Send(DayPath, DayFor(_tracker, Links, _front && _tracker.HeliOn, heliLeft: !HeliIsHere, HeliIsInReward, _cheer));
+            Send(DayPath, DayFor(_tracker, Links, _front && _tracker.HeliOn, heliLeft: !HeliIsHere, HeliIsInReward, _cheer, Invites, DockmarIsHere));
     }
 
-    internal static JsonObject DayFor(Tracker t, DeckLinks links, bool front, bool heliLeft, bool inReward = false, (OtterKit.SmallWin Win, bool Calm)? cheer = null)
+    /// <summary>
+    /// When Dockmar comes over: in a break, with the ride home shortly before you have to leave, and to the reward at the end
+    /// of the day. The window has to be in use, or he would be missing on the deck for nothing.
+    /// </summary>
+    internal bool Invites => _tracker.HeliOn && DockmarMayVisit && (_dayEnded || _front && _meadow
+        && (_tracker.Status == Status.OnBreak || _tracker.Status == Status.Working && Ride is { } ride && _tracker.Clock >= ride.Leave - BeforeLeaving));
+
+    internal static JsonObject DayFor(Tracker t, DeckLinks links, bool front, bool heliLeft, bool inReward = false, (OtterKit.SmallWin Win, bool Calm)? cheer = null, bool invites = false, bool dockmarHere = false)
     {
         var working = t.Status is Status.Working or Status.OnBreak;
         var day = new JsonObject
@@ -115,9 +142,12 @@ public sealed partial class DeckLink
             ["front"] = front || inReward,
             ["heliLeft"] = heliLeft && !inReward,
             ["met"] = t.HeliMet,
+            ["dockmarLeft"] = !dockmarHere,
         };
         if (inReward)
             day["inReward"] = true;
+        if (invites)
+            day["invites"] = true;
         if (t.Off is { } off)
             day["dayOff"] = off switch { OtterKit.DayOff.Vacation => "vacation", OtterKit.DayOff.Sick => "sick", _ => "rest" };
         if (cheer is { } c)
@@ -138,7 +168,8 @@ public sealed partial class DeckLink
         _store.SaveSetting("dockhand-links", string.Join(' ', new[] { _links.End, _links.Ride, _links.Heli }.Select(l => l ? "1" : "0")));
         Ride = _links.Ride && At(e["ride"], "leave") is { } leave && At(e["ride"], "departs") is { } departs && DeckKeys.Text(e["ride"] as JsonObject, "line") is { } line ? new(line, leave, departs) : null;
         HeliIsOnDeck = _links.Heli && DeckKeys.Text(e, "heli") == "deck";
-        HeliIsKnown = e["met"] is JsonValue met && met.TryGetValue<bool>(out var known) && known;
+        DockmarMayVisit = _links.Heli && e["dockmar"] is not null;
+        DockmarComes = DockmarMayVisit && DeckKeys.Text(e, "dockmar") == "app";
         IsTogether = true;
         TellDay(); // the end of the day is only sent while its switch is on
         TogetherChanged?.Invoke();
@@ -148,7 +179,7 @@ public sealed partial class DeckLink
     {
         if (!IsTogether)
             return;
-        (IsTogether, Ride, HeliIsOnDeck) = (false, null, false); // he is here on his own again
+        (IsTogether, Ride, HeliIsOnDeck, DockmarComes, DockmarMayVisit) = (false, null, false, false, false); // Helpmut is here on his own again
         TogetherChanged?.Invoke();
     }
 
