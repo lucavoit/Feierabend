@@ -102,7 +102,7 @@ internal sealed class App : Application
         var known = File.Exists(database);
         if (!Open(desktop, database))
             return false;
-        _updates = new("lucavoit/feierabend", Program.Version, Program.DataFolder, known: known);
+        _updates = new("otterwerk/feierabend", Program.Version, Program.DataFolder, known: known);
         _updates.Leave += () => Dispatcher.UIThread.Post(() => desktop.Shutdown());
         _updates.Changed += () => Dispatcher.UIThread.Post(Refresh);
         _exporter = new(_tracker, _store);

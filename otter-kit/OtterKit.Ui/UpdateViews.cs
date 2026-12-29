@@ -63,7 +63,7 @@ public abstract class UpdateView : Panel
     }
 
     /// <summary>A button in the app's colours, whatever theme the app has. Its part has a name of its own, as themes colour a PART_ContentPresenter.</summary>
-    protected static Button Plain(string name, Control content, Action click, IBrush back, IBrush over, IBrush? edge, CornerRadius corner, Thickness padding)
+    protected internal static Button Plain(string name, Control content, Action click, IBrush back, IBrush over, IBrush? edge, CornerRadius corner, Thickness padding)
     {
         var box = new Border { Background = back, BorderBrush = edge ?? back, BorderThickness = new(1), CornerRadius = corner, Padding = padding };
         var button = new Button

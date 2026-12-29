@@ -4,9 +4,9 @@ using InstallKit;
 // The times are in each user's own folder, so neither an update nor uninstalling touches them.
 return InstallerHost.Run(args, plan =>
     plan.App(AppBuilder.Create("Feierabend")
-        .WithPublisher("lucavoit", "57569295+lucavoit@users.noreply.github.com")
+        .WithPublisher("Otterwerk", "madebyotters@gmail.com")
         .WithDescription("Tracks your work time and tells you when it is Feierabend.")
-        .WithAppId("io.github.lucavoit.Feierabend") // never change this: Flatpak would see another app
+        .WithAppId("io.github.otterwerk.Feierabend") // never change this: Flatpak would see another app
         .WithMainExecutable("Feierabend")
         .WithIcon("icon.png")
         .Content(c => c.Payload("Feierabend"))

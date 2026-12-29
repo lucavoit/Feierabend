@@ -3,6 +3,15 @@
   <img alt="Feierabend. Helpmut, a pixel otter with a red scarf, sits on a meadow in front of a small village" src="docs/images/meadow-light.svg" width="100%">
 </picture>
 
+<p align="center">
+  <a href="https://github.com/otterwerk"><picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/otterwerk-dark.svg">
+    <img alt="Otterwerk's sleeping otter" src="docs/brand/otterwerk-light.svg" height="36">
+  </picture></a>
+  <br>
+  An <a href="https://github.com/otterwerk">Otterwerk</a> app. Made by otters, with love.
+</p>
+
 # Feierabend
 
 A small work time tracker for Windows and Linux. *Feierabend* is the German word for the moment work is over
@@ -10,7 +19,7 @@ for the day.
 
 **Helpmut**, Heli for short, is the otter who lives on the meadow of your day. His eyes follow your mouse, he has a coffee in
 your break, and he celebrates with you when you reach your goal. He also visits
-[Dockhand](https://github.com/lucavoit/dockhand), which runs a stream deck without the maker's software.
+[Dockhand](https://github.com/otterwerk/dockhand), which puts your everyday things on the keys of a stream deck or on your screen.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/today-dark.png">
@@ -19,7 +28,7 @@ your break, and he celebrates with you when you reach your goal. He also visits
 
 ## Install it
 
-Get the newest version from the [releases](https://github.com/lucavoit/feierabend/releases): the `.msi` for Windows, or a
+Get the newest version from the [releases](https://github.com/otterwerk/feierabend/releases): the `.msi` for Windows, or a
 Flatpak, AppImage, `.deb` or `.rpm` for Linux. The Windows installer isn't signed, so Windows warns about it: click
 *More info*, then *Run anyway*. [All steps](docs/INSTALL.md)
 

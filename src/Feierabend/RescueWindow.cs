@@ -9,7 +9,7 @@ namespace Feierabend;
 /// <summary>Opens in place of the app when its data can't be read. It says why, and offers a way on.</summary>
 internal sealed class RescueWindow : Window
 {
-    private const string Newest = "https://github.com/lucavoit/Feierabend/releases/latest";
+    private const string Newest = "https://github.com/otterwerk/Feierabend/releases/latest";
     private readonly TextBlock _problem = Look.Label("", 14, FontWeight.Medium, "Hot");
 
     /// <param name="start">Starts the app again. This window closes when it returns true.</param>

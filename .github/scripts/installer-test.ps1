@@ -37,7 +37,7 @@ function Entry { Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersi
 # Whether the version of $Msi, such as 0.1.1.msi, is installed. Windows lists it as 0.1.1.0.
 function IsNew { ([version](Entry).DisplayVersion).ToString(3) -eq [IO.Path]::GetFileNameWithoutExtension($Msi) }
 
-$exe = "$env:ProgramFiles\lucavoit\Feierabend\Feierabend.exe"
+$exe = "$env:ProgramFiles\Otterwerk\Feierabend\Feierabend.exe"
 
 if ($Part -eq 'install') {
     # As if a test build had been set to start with Windows before.

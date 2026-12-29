@@ -127,6 +127,8 @@ public sealed class NewVersionTests
         Shot(w, "update-settings");
         Find<CheckBox>(w, "LookForVersions").IsChecked = false;
         Assert.False(updates.On);
+        Find<Button>(w, "MadeByOtters").BringIntoView();
+        WindowTests.Shot(w, "settings-made-by");
         Click(Find<Button>(w, "LookNow"));
         await Until(() => Words(w).Contains("Feierabend 1.2.0, 1.3.0 is here"));
         w.Close();

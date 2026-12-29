@@ -7,7 +7,7 @@ internal static class Autostart
 {
     private const string Key = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
-    internal static LinuxAutostart Linux { get; } = new("feierabend", "Feierabend", "io.github.lucavoit.Feierabend", Launch.TrayCommand);
+    internal static LinuxAutostart Linux { get; } = new("feierabend", "Feierabend", "io.github.otterwerk.Feierabend", Launch.TrayCommand);
 
     public static bool Available => OperatingSystem.IsWindows() || OperatingSystem.IsLinux();
 

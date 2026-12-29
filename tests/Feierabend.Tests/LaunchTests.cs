@@ -7,6 +7,6 @@ public sealed class LaunchTests
     {
         Assert.Equal(Path.Combine("/h", ".config", "autostart", "feierabend.desktop"), Autostart.Linux.EntryPath("/h"));
         Assert.EndsWith(" --tray", Launch.TrayCommand());
-        Assert.Contains($"Name=Feierabend\nExec={Launch.TrayCommand()}\nIcon=io.github.lucavoit.Feierabend\n", Autostart.Linux.Entry());
+        Assert.Contains($"Name=Feierabend\nExec={Launch.TrayCommand()}\nIcon=io.github.otterwerk.Feierabend\n", Autostart.Linux.Entry());
     }
 }
