@@ -60,7 +60,7 @@ internal sealed class ExportState
 internal sealed class ExportView : UserControl
 {
     private static readonly int[] Steps = [0, 5, 15, 30];
-    private const string Guide = "https://github.com/lucavoit/feierabend/blob/main/docs/EXPORT.md";
+    private const string Guide = "https://github.com/madebyotters/feierabend/blob/main/docs/EXPORT.md";
     private const string CalendarIcon = "M4,6h16v14H4ZM4,10h16M8,3v4M16,3v4";
 
     internal static readonly IReadOnlyDictionary<ExportFormat, (string Color, string Icon)> Looks = new Dictionary<ExportFormat, (string, string)>

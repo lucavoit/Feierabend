@@ -1,6 +1,6 @@
 # With Dockhand on a stream deck
 
-With [Dockhand](https://github.com/lucavoit/dockhand) you can use Feierabend from a stream deck. Turn on
+With [Dockhand](https://github.com/madebyotters/dockhand) you can use Feierabend from a stream deck. Turn on
 *Control Feierabend from my deck* under **Settings, App** and choose *Yes* when Dockhand asks.
 Then drag the keys from *Feierabend* in Dockhand's editor onto your deck:
 
