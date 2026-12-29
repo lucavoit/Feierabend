@@ -20,6 +20,9 @@ internal sealed class ProjectsView : UserControl
     /// <summary>The group whose name is being typed.</summary>
     private static string? _renaming;
 
+    /// <summary>For when the page is left with a name half typed.</summary>
+    internal static void Reset() => _renaming = null;
+
     public ProjectsView(Tracker tracker)
     {
         _tracker = tracker;
@@ -102,15 +105,22 @@ internal sealed class ProjectsView : UserControl
         return name;
     }
 
-    private TextBox NameBox(ProjectGroup group)
+    private StackPanel NameBox(ProjectGroup group)
     {
+        var taken = Look.Label("", 14, FontWeight.Medium, "Hot");
+        (taken.Name, taken.IsVisible) = ("GroupTaken", false);
         var box = new TextBox { Name = "GroupName", Text = group.Name, MaxLength = 60, Width = 260, HorizontalAlignment = HorizontalAlignment.Left }.Say(T("Name of the group", "Name der Gruppe"));
         void End(bool save)
         {
             if (_renaming is null)
                 return;
-            _renaming = null;
             var name = box.Text?.Trim() ?? "";
+            if (save && _tracker.IsTaken(group.Id, name))
+            {
+                (taken.Text, taken.IsVisible) = (T($"Another group is called {name}. Choose another name.", $"Eine andere Gruppe heißt schon {name}. Nimm einen anderen Namen."), true);
+                return;
+            }
+            _renaming = null;
             if (!save || name == group.Name || !_tracker.RenameGroup(group.Id, name))
                 ShowList();
         }
@@ -121,7 +131,7 @@ internal sealed class ProjectsView : UserControl
                 End(e.Key == Key.Enter);
         };
         box.AttachedToVisualTree += (_, _) => Dispatcher.UIThread.Post(() => { box.Focus(); box.SelectAll(); box.BringIntoView(); });
-        return box;
+        return Look.Stack(4, box, taken);
     }
 
     private WrapPanel Tiles(IEnumerable<Project> projects) => new WrapPanel { ItemSpacing = 14, LineSpacing = 14 }.With(projects.Select(Tile));
@@ -239,10 +249,14 @@ internal sealed class ProjectsView : UserControl
     /// <summary>The form for a project, or for a new one.</summary>
     private void ShowProject(Project? known)
     {
+        _renaming = null;
         var (fresh, general) = (known is null, known?.Id == Project.General);
         var p = known ?? new(-1, "", Look.Palette.MinBy(c => _tracker.ActiveProjects.Count(o => o.Color == c))!, false, []);
         var pre = fresh ? "New" : "Edit";
         var name = new TextBox { Name = pre + "Name", Text = p.Name, MaxLength = 80, IsEnabled = !general };
+        var unnamed = Look.Label(T("The project needs a name.", "Das Projekt braucht einen Namen."), 14, FontWeight.Medium, "Hot");
+        (unnamed.Name, unnamed.IsVisible) = ("NoName", false);
+        name.TextChanged += (_, _) => unnamed.IsVisible = unnamed.IsVisible && string.IsNullOrWhiteSpace(name.Text);
         var current = p.CostCentreOn(_tracker.Today);
         var code = new TextBox { Name = pre + "Code", Text = current ?? "", MaxLength = 40, PlaceholderText = T("None yet", "Noch keine") };
         var from = Look.DateField("EditCodeFrom", _tracker.Today);
@@ -299,6 +313,7 @@ internal sealed class ProjectsView : UserControl
         {
             if (string.IsNullOrWhiteSpace(name.Text))
             {
+                unnamed.IsVisible = true;
                 name.Focus();
                 return;
             }
@@ -325,7 +340,7 @@ internal sealed class ProjectsView : UserControl
         var buttons = Look.Side(Look.Button(fresh ? "AddProject" : "SaveProject", fresh ? T("Add project", "Projekt anlegen") : T("Save", "Speichern"), Save, true), Look.Button("CancelProject", T("Cancel", "Abbrechen"), ShowList));
         if (!general && !fresh)
             buttons.Children.Add(Look.Button("ArchiveProject", p.Archived ? T("Use again", "Wieder verwenden") : T("Archive", "Archivieren"), () => _tracker.SaveProject(p with { Archived = !p.Archived })));
-        var body = Look.Stack(14, Look.Heading(fresh ? T("New project", "Neues Projekt") : p.Name, 24), Field("Name", name),
+        var body = Look.Stack(14, Look.Heading(fresh ? T("New project", "Neues Projekt") : p.Name, 24), Field("Name", Look.Stack(4, name, unnamed)),
             Field(T("Colour", "Farbe"), ProjectLook.Colors(color, c => { color = c; ShowIcon(); })),
             Field(T("Icon", "Symbol"), new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { mark, choose, iconName } }));
         if (!general)

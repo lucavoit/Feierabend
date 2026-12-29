@@ -236,7 +236,10 @@ internal sealed class MainWindow : Window
         if (PageOf(page) == "Calendar")
             _tracker.ShowsCalendar(page);
         if (page != _current)
+        {
             BalanceView.Reset();
+            ProjectsView.Reset();
+        }
         _export.Close(); // a click on Export leads back to its days
         _current = page;
         _week = 0;

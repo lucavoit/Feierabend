@@ -399,7 +399,7 @@ public sealed partial class Tracker
 
     public bool CanUndo => _undo.Count > 0;
 
-    /// <summary>Takes back the last change to a day, a day off or the balance.</summary>
+    /// <summary>Takes back the last change to a day, a day off or the balance, or brings back a group.</summary>
     public void Undo()
     {
         if (!_undo.TryPop(out var undo))
@@ -459,17 +459,33 @@ public sealed partial class Tracker
     /// <summary>False when another group has this name.</summary>
     public bool RenameGroup(int id, string name)
     {
-        if (string.IsNullOrWhiteSpace(name) || (GroupNamed(name) is { } known && known.Id != id))
+        if (string.IsNullOrWhiteSpace(name) || IsTaken(id, name))
             return false;
         _store.RenameGroup(id, name.Trim());
         ProjectsChanged();
         return true;
     }
 
+    /// <summary>True when another group has this name.</summary>
+    public bool IsTaken(int id, string name) => GroupNamed(name) is { } known && known.Id != id;
+
+    /// <summary>Its projects stay. Undo brings the group back with them.</summary>
     public void RemoveGroup(int id)
     {
+        if (Groups.FirstOrDefault(g => g.Id == id) is not { } group)
+            return;
+        var members = Projects.Where(p => p.Group == id).Select(p => p.Id).ToList();
         _store.RemoveGroup(id);
-        ProjectsChanged();
+        _undo.Push(() =>
+        {
+            // A group that got the name in the meantime takes them in.
+            var back = GroupNamed(group.Name)?.Id ?? _store.AddGroup(group.Name);
+            foreach (var p in Projects.Where(p => p.Group is null && members.Contains(p.Id)))
+                _store.SaveProject(p with { Group = back });
+            (Projects, Groups) = (LoadProjects(), _store.LoadGroups());
+        });
+        (Projects, Groups) = (LoadProjects(), _store.LoadGroups());
+        Raise(T("Group removed", "Gruppe entfernt"));
     }
 
     private ProjectGroup? GroupNamed(string name) => Groups.FirstOrDefault(g => string.Equals(g.Name, name.Trim(), StringComparison.CurrentCultureIgnoreCase));

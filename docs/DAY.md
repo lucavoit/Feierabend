@@ -65,6 +65,7 @@ you close the app.
 Every project has a colour, and an icon if you like: one of 6,000, or a picture of your own. Click the small square
 on the *Projects* page to change them. *Add group* keeps projects together, for example everything for one customer. Drag a
 project onto a group, or choose the group in the project itself. An import from Toggl turns your clients there into groups.
+*Remove group* keeps the projects, and *Undo* or `Ctrl+Z` brings the group back with them.
 
 In the small timer, type a few letters of a project or a group to find it. The arrow keys move, Enter starts. A name that
 doesn't exist yet can be added there.
