@@ -1,15 +1,13 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/meadow-dark.svg">
-  <img alt="Feierabend. Helpmut, a pixel otter with a red scarf, sits on a meadow in front of a small village" src="docs/images/meadow-light.svg" width="100%">
-</picture>
-
-<p align="center">
-  <a href="https://github.com/otterwerk"><picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/otterwerk-dark.svg">
-    <img alt="Otterwerk's sleeping otter" src="docs/brand/otterwerk-light.svg" height="36">
-  </picture></a>
+<p align="right">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/meadow-dark.svg">
+    <img alt="Feierabend. Helpmut, a pixel otter with a red scarf, sits on a meadow in front of a small village" src="docs/images/meadow-light.svg" width="100%">
+  </picture>
   <br>
-  An <a href="https://github.com/otterwerk">Otterwerk</a> app. Made by otters, with love.
+  <a href="https://github.com/otterwerk"><picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/otterwerk-line-dark.svg">
+    <img alt="An Otterwerk app. Made by otters, with love." src="docs/brand/otterwerk-line-light.svg" height="42">
+  </picture></a>
 </p>
 
 # Feierabend
