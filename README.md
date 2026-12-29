@@ -1,7 +1,7 @@
 <h1 align="right">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/meadow-dark.svg">
-    <img alt="Feierabend. Helpmut, a pixel otter with a red scarf, sits on a meadow in front of a small village" src="docs/images/meadow-light.svg" width="100%">
+    <img alt="Feierabend. Helpmut, a pixel otter with a cardigan, red scarf and slippers, sits on a meadow in front of a small village" src="docs/images/meadow-light.svg" width="100%">
   </picture>
   <br>
   <a href="https://github.com/otterwerk"><picture>

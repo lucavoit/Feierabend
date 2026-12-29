@@ -7,7 +7,7 @@ namespace OtterKit;
 /// The pictures of one otter. Its file (helpmut.txt) holds the colours, poses, the layers of the face and the hats. A file
 /// that starts with "like helpmut" takes all of that from him and only names other colours. "brim" says where hats end: the row
 /// when it sits, the row and the column of the middle when it walks. "size" is for pictures of another width: the width and
-/// the middle.
+/// the middle. "under" says what a colour of his clothes covers: an otter like him has its own fur there.
 /// </summary>
 public sealed class Otter
 {
@@ -28,6 +28,7 @@ public sealed class Otter
     private readonly ConcurrentDictionary<(string, string?, bool), PixelSheet> _made = new();
     private readonly (int Row, int WalkRow, int WalkMiddle) _brim = (11, 7, 49);
     private readonly (int Width, int Middle)? _size;
+    private readonly List<(char Letter, char Under)> _clothes;
 
     /// <summary>Helpmut, called Heli. His home is Feierabend, and he visits Dockhand.</summary>
     public static Otter Helpmut { get; } = Named("helpmut");
@@ -52,6 +53,7 @@ public sealed class Otter
         using var reader = new StreamReader(stream);
         List<string>? rows = null;
         Action? done = null;
+        List<(char Letter, char Under)> clothes = [], bare = [];
         while (reader.ReadLine() is { } line)
         {
             var words = line.Split(' ');
@@ -67,6 +69,7 @@ public sealed class Otter
                 var other = Named(words[1]);
                 foreach (var (letter, color) in other._colors)
                     _colors[letter] = color;
+                bare = other._clothes;
                 (_poses, _face, _hats) = (other._poses, other._face, other._hats);
                 continue;
             }
@@ -74,6 +77,11 @@ public sealed class Otter
             {
                 var at = words[1..].Select(n => int.Parse(n, CultureInfo.InvariantCulture)).ToArray();
                 _brim = (at[0], at[1], at[2]);
+                continue;
+            }
+            if (words[0] == "under")
+            {
+                clothes.Add((words[1][0], words[2][0]));
                 continue;
             }
             if (words[0] == "size")
@@ -91,6 +99,9 @@ public sealed class Otter
             done = () => into[picture] = [.. list.Select(r => r.PadRight(wide, '.'))]; // rows end with their last pixel
         }
         done?.Invoke();
+        _clothes = clothes;
+        foreach (var (letter, under) in bare) // it doesn't borrow his clothes
+            _colors[letter] = _colors[under];
     }
 
     public IReadOnlyCollection<string> Poses => _poses.Keys;
