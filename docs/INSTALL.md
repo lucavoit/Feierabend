@@ -2,7 +2,7 @@
 
 ## Windows
 
-Download `Feierabend-…-x64.msi` from the [releases](https://github.com/madebyotters/feierabend/releases) and
+Download `Feierabend-…-x64.msi` from the [releases](https://github.com/otterwerk/feierabend/releases) and
 open it. Windows warns about it because the installer isn't signed: click *More info*, then *Run anyway*.
 
 ## Linux

@@ -10,7 +10,7 @@ namespace Feierabend;
 /// <summary>What Feierabend and Dockhand share. Dockhand's settings have the same three switches, and there is only one of each.</summary>
 internal sealed class TogetherSettings : UserControl
 {
-    private const string DockhandPage = "https://github.com/madebyotters/dockhand/releases";
+    private const string DockhandPage = "https://github.com/otterwerk/dockhand/releases";
     private readonly DeckLink _deck;
 
     public TogetherSettings(DeckLink deck)
