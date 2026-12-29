@@ -347,6 +347,7 @@ internal sealed class SettingsView : UserControl
                 Title(T("New versions", "Neue Versionen")),
                 new UpdateSetting(updates, NewVersions.In(_tracker), (text, on, set) => Check("LookForVersions", text, on, set), (name, text, click) => Look.Button(name, text, click)),
             ],
+            new MadeByOtters(NewVersions.In(_tracker)),
         ];
     }
 
