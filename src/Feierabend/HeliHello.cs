@@ -46,7 +46,7 @@ internal sealed class HeliHello : Control
             if (_withDockmar)
             {
                 OtterArt.DrawFull(g, now, new(52 * size, height - 58 * size, size), Otter.Dockmar);
-                OtterArt.DrawFull(g, now, new(0, height - 58 * size, size));
+                OtterArt.DrawFull(g, now, new(0, height - 58 * size, size), stands: true);
                 return;
             }
             OtterArt.DrawFull(g, now, new((width - 56 * size) / 2, height - 58 * size, size));

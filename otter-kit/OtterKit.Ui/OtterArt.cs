@@ -94,9 +94,12 @@ public static class OtterArt
             context.DrawImage(Picture(name), FullAt(at));
     }
 
-    /// <summary>At full size he breathes, blinks and waves now and then.</summary>
-    public static void DrawFull(DrawingContext context, long ms, OtterSpot at, Otter? who = null) =>
-        DrawFull(context, Full(who, ms % 5200 is > 700 and < 1700 ? "wave" : ms % 2600 > 2440 ? "blink" : "sit"), at with { Y = at.Y + Math.Sin(ms / 900.0) * 1.2 });
+    /// <summary>At full size he breathes, blinks and waves now and then. <paramref name="stands"/>: Helpmut is on his feet, for beside an otter who always is.</summary>
+    public static void DrawFull(DrawingContext context, long ms, OtterSpot at, Otter? who = null, bool stands = false) =>
+        DrawFull(context, (stands ? OnFeet(who, ms) : null) ?? Full(who, ms % 5200 is > 700 and < 1700 ? "wave" : ms % 2600 > 2440 ? "blink" : "sit"), at with { Y = at.Y + Math.Sin(ms / 900.0) * 1.2 });
+
+    private static string? OnFeet(Otter? who, long ms) => (who ?? Otter.Helpmut) != Otter.Helpmut ? null
+        : ms % 5200 is > 700 and < 1700 ? "helpmut-standwave" : ms % 2600 > 2440 ? "helpmut-standblink" : "helpmut-stand";
 
     private static string Full(Otter? who, string pose) => $"{(who ?? Otter.Helpmut).Name}-{pose}";
 

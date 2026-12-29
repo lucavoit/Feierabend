@@ -143,6 +143,7 @@ public sealed class HeliTests
     {
         using var t = new TestTracker();
         var w = OpenWindow(t);
+        Shot(w, "setup-welcome");
         w.GetVisualDescendants().OfType<SetupView>().Single().WithDockmar = true;
         Settle();
         Assert.Contains(Find<Panel>(w, "HeliSays").GetVisualDescendants().OfType<TextBlock>(), l => l.Text!.Contains("Dockmar from Dockhand"));
