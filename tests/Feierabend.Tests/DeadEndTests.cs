@@ -196,9 +196,9 @@ public sealed class DeadEndTests
     });
 
     [Fact]
-    public void The_week_bar_has_no_marks_without_room()
+    public Task The_week_bar_has_no_marks_without_room() => On(_ =>
     {
         foreach (var width in new[] { 0, 1, 3.9 })
             Assert.Equal((null, null), new WeekBar([("#111111", 60)], 480, 460).Marks(width));
-    }
+    });
 }
