@@ -661,16 +661,18 @@ internal sealed class Calendar : Panel
             }
             var round = new RoundedRect(box, Math.Min(8, box.Height / 3));
             var pause = s.Project == Project.Break;
-            var ink = pause || s.Project == Project.General ? C("Ink") : Look.White;
+            var project = pause ? null : Tracker.Find(s.Project);
+            var plain = project is null || !ProjectLook.Colored(project);
+            var ink = plain ? C("Ink") : ProjectLook.On(project!.Color);
             if (!pause)
-                g.DrawRectangle(s.Project == Project.General ? C("Filled") : Look.Paint(Tracker.Find(s.Project).Color), null, round);
+                g.DrawRectangle(plain ? C("Filled") : Look.Paint(project!.Color), null, round);
             else if (pointed || s.Running)
                 g.DrawRectangle(C("Bg"), new Pen(C("Line")), round);
             else
                 return; // a break is a gap
 
             var times = $"{Clock(s.From)}–{(s.Running ? T("now", "jetzt") : Clock(s.To))}";
-            var name = Write(pause ? T("Break", "Pause") : Tracker.Find(s.Project).Name, 13, ink, FontWeight.Normal, box.Width - 12);
+            var name = Write(project?.Name ?? T("Break", "Pause"), 13, ink, FontWeight.Normal, box.Width - 12);
             var two = box.Height >= name.Height * 2 + 8;
             if (pointed && !two)
                 name = Write(times, 13, ink, FontWeight.Normal, box.Width - 12);
@@ -687,7 +689,10 @@ internal sealed class Calendar : Panel
                 return;
             }
             var top = TextTop(box, name.Height * (pointed && two ? 2 : 1), 4);
-            g.DrawText(name, new(box.X + 8, top));
+            var iconAt = new Rect(box.X + 7, top + (name.Height - 14) / 2, 14, 14);
+            var shift = project is not null && box.Width >= 60 && (!pointed || two) && ProjectLook.Draw(g, Tracker, project, iconAt, ink) ? 19 : 0;
+            name.MaxTextWidth = Math.Max(1, name.MaxTextWidth - shift);
+            g.DrawText(name, new(box.X + 8 + shift, top));
             if (pointed && two)
                 g.DrawText(Write(times, 13, ink, FontWeight.Normal, box.Width - 12), new(box.X + 8, top + name.Height));
         }

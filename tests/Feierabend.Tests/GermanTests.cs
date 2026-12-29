@@ -162,7 +162,12 @@ public sealed class GermanTests
         Read(w, "project");
         Press("CancelProject");
         Press("NewProject");
+        Press("FormNewGroup");
         Read(w, "project-new");
+        Press("CancelProject");
+        Press("NewGroup");
+        Read(w, "groups-new");
+        t.Tracker.RemoveGroup(1);
         Page("Month");
         Press("Day_18");
         Press("Day_19");

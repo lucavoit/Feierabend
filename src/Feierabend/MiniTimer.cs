@@ -1,8 +1,10 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Feierabend.Core;
 using static Feierabend.Core.TimeText;
 using static Feierabend.Core.Texts;
@@ -19,7 +21,9 @@ internal sealed class MiniTimer : Window
     private readonly Action _openApp;
     private TextBlock? _elapsed, _seconds;
     private int _minute = -1;
-    private bool _pinned, _moved;
+    private bool _pinned, _moved, _searching;
+    private string _query = "";
+    private int _at;
     private long _hiddenAt = -1000;
 
     public MiniTimer(Tracker tracker, Action openApp)
@@ -38,6 +42,12 @@ internal sealed class MiniTimer : Window
         Deactivated += (_, _) => { if (!_pinned) HideTimer(); };
         SizeChanged += (_, _) => Place();
         KeyDown += (_, e) => { if (e.Key == Key.Escape) HideTimer(); };
+        // Typing searches right away.
+        TextInput += (_, e) =>
+        {
+            if (!_searching && _tracker.Status != Status.OnBreak && !string.IsNullOrWhiteSpace(e.Text))
+                Search(e.Text);
+        };
         Closing += (_, e) =>
         {
             if (e.CloseReason != WindowCloseReason.WindowClosing)
@@ -74,6 +84,7 @@ internal sealed class MiniTimer : Window
     private void HideTimer()
     {
         _hiddenAt = Environment.TickCount64;
+        (_searching, _query) = (false, "");
         Hide();
     }
 
@@ -90,7 +101,7 @@ internal sealed class MiniTimer : Window
 
     public void Tick()
     {
-        if (_minute != _tracker.Now)
+        if (_minute != _tracker.Now && !_searching) // nothing moves while somebody types
             Build();
         else
             ShowElapsed();
@@ -112,19 +123,8 @@ internal sealed class MiniTimer : Window
         var body = Look.Stack(0, Running());
         if (Notice() is { } notice)
             body.Children.Add(new Border { Padding = new(18, 10), Child = Look.Label(notice, 14, FontWeight.Medium) }.Paint(Border.BackgroundProperty, "Soft"));
-        if (_tracker.Status != Status.OnBreak && _tracker.MiniLayout > MiniLayout.Small)
-        {
-            var perProject = _tracker[_tracker.Today].PerProject(_tracker.Now);
-            var list = Look.Stack(0, _tracker.ActiveProjects.Where(p => p.Id != _tracker.Running).Select(p =>
-            {
-                var play = Look.Icon(Look.PlayIcon, 12, Look.Go);
-                play.Paint(Avalonia.Controls.Shapes.Shape.FillProperty, "Hot");
-                var name = Look.Label(p.Name);
-                (name.TextWrapping, name.TextTrimming) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
-                return Look.Row("Mini_" + p.Id, Look.Line(Look.Dot(p.Color), name, Look.Label(Duration(perProject.GetValueOrDefault(p.Id)), color: "Dim"), play), () => _tracker.Start(p.Id));
-            }));
-            body.Children.Add(new ScrollViewer { MaxHeight = 46 * 7, Padding = new(6, 4), Content = list });
-        }
+        if (_tracker.Status != Status.OnBreak && (_searching || _tracker.MiniLayout > MiniLayout.Small))
+            body.Children.Add(Projects());
         if (_tracker.MiniLayout == MiniLayout.Large)
         {
             var (balance, vacation) = (Vital("MiniBalance", T("Balance now", "Saldo jetzt"), Signed(_tracker.Balance), Look.Sign(_tracker.Balance)), Vital("MiniVacation", T("Vacation available", "Urlaub verfügbar"), Words.Days(_tracker.Vacation.Available)));
@@ -143,8 +143,136 @@ internal sealed class MiniTimer : Window
         Content = new Border { Margin = new(12), CornerRadius = new(14), ClipToBounds = true, BorderThickness = new(1), Child = body, BoxShadow = BoxShadows.Parse("0 4 10 0 #50000000") }
             .Paint(Border.BackgroundProperty, "Bg").Paint(Border.BorderBrushProperty, "Line");
         ShowElapsed();
-        if (focused is not null)
+        if (focused is not null && (focused != "MiniSearch" || _searching)) // the focus in the search opens the list
             this.Restore(focused);
+    }
+
+    /// <summary>Opens the whole list, with this text to begin with.</summary>
+    private void Search(string text)
+    {
+        (_searching, _query, _at) = (true, text, 0);
+        Build();
+        this.Restore("MiniSearch");
+    }
+
+    private void CloseList()
+    {
+        (_searching, _query) = (false, "");
+        Build();
+    }
+
+    /// <summary>A search, and below it the projects used last. While searching, all of them in their groups.</summary>
+    private StackPanel Projects()
+    {
+        var rows = new List<Button>();
+        var list = Look.Stack(0);
+        var scroll = new ScrollViewer { MaxHeight = _searching ? 400 : 46 * 5 + 30, Padding = new(6, 0, 6, 4), Content = list };
+        var search = new TextBox { Name = "MiniSearch", Text = _query, CaretIndex = _query.Length, MaxLength = 80, PlaceholderText = T("Search projects", "Projekte suchen"), InnerLeftContent = new Border { Padding = new(10, 0, 0, 0), Child = IconArt.Draw(KitIcons.Find("search")!, 16, Look.Used) } }.Say(T("Search projects", "Projekte suchen"));
+        search.GotFocus += (_, _) =>
+        {
+            if (!_searching)
+                Search("");
+            else
+                Dispatcher.UIThread.Post(() => search.CaretIndex = search.Text?.Length ?? 0);
+        };
+        search.TextChanged += (_, _) =>
+        {
+            if ((search.Text ?? "") == _query)
+                return;
+            (_query, _at) = (search.Text ?? "", 0);
+            Fill();
+        };
+        search.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Key is Key.Down or Key.Up && rows.Count > 0)
+            {
+                _at = (_at + (e.Key == Key.Down ? 1 : -1) + rows.Count) % rows.Count;
+                Point();
+            }
+            else if (e.Key == Key.Enter && rows.Count > 0)
+                rows[_at].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            else if (e.Key == Key.Escape && _searching)
+                CloseList();
+            else
+                return;
+            e.Handled = true;
+        }, RoutingStrategies.Tunnel);
+        Fill();
+        return Look.Stack(2, new Border { Padding = new(14, 12, 14, 4), Child = search }, scroll);
+
+        void Fill()
+        {
+            rows.Clear();
+            list.Children.Clear();
+            var minutes = _tracker[_tracker.Today].PerProject(_tracker.Now);
+            if (!_searching)
+            {
+                var others = _tracker.ActiveProjects.Where(p => p.Id != _tracker.Running).ToList();
+                if (others.Count > 5)
+                {
+                    list.Children.Add(ProjectLook.GroupLabel(T("Last used", "Zuletzt verwendet")));
+                    others = [.. _tracker.LastUsed(3)];
+                }
+                others.ForEach(p => Add(Row(p, minutes.GetValueOrDefault(p.Id))));
+                return;
+            }
+            var words = _query.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var found = _tracker.ActiveProjects.Where(p => words.All(w => $"{p.Name} {_tracker.Groups.FirstOrDefault(g => g.Id == p.Group)?.Name}".Contains(w, StringComparison.CurrentCultureIgnoreCase)));
+            foreach (var (group, projects) in _tracker.Grouped(found))
+            {
+                if (group is not null)
+                    list.Children.Add(ProjectLook.GroupLabel(group.Name));
+                foreach (var p in projects)
+                    Add(Row(p, minutes.GetValueOrDefault(p.Id)));
+            }
+            var name = _query.Trim();
+            if (name.Length > 0 && !_tracker.Projects.Any(p => string.Equals(p.Name, name, StringComparison.CurrentCultureIgnoreCase)))
+                Add(Look.Row("MiniAdd", Look.Line(IconArt.Draw(KitIcons.Find("plus")!, 24, Look.Used), Look.Label(T($"Add “{name}” and start it", $"„{name}“ anlegen und starten"))), () =>
+                {
+                    (_searching, _query) = (false, "");
+                    _tracker.Start(_tracker.AddProject(name, Look.Palette.MinBy(c => _tracker.ActiveProjects.Count(p => p.Color == c))!, null));
+                }));
+            Point();
+        }
+
+        void Add(Button row)
+        {
+            row.MinHeight = _searching ? 40 : 46;
+            row.Focusable = !_searching; // the focus stays in the search, where the arrow keys work
+            rows.Add(row);
+            list.Children.Add(row);
+        }
+
+        void Point()
+        {
+            _at = Math.Clamp(_at, 0, Math.Max(0, rows.Count - 1));
+            foreach (var row in rows)
+                if (row == rows[_at])
+                    row.Paint(BackgroundProperty, "Side");
+                else
+                    row.Background = Brushes.Transparent;
+            if (rows.Count > 0 && _at == 0)
+                scroll.Offset = default;
+            else if (rows.Count > 0)
+                rows[_at].BringIntoView();
+        }
+    }
+
+    private Button Row(Project p, int minutes)
+    {
+        var play = Look.Icon(Look.PlayIcon, 12, Look.Go);
+        play.Paint(Avalonia.Controls.Shapes.Shape.FillProperty, "Hot");
+        play.Opacity = p.Id == _tracker.Running ? 0 : 1;
+        var name = Look.Label(p.Name);
+        (name.TextWrapping, name.TextTrimming) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
+        return Look.Row("Mini_" + p.Id, Look.Line(ProjectLook.Mark(_tracker, p), name, Look.Label(minutes > 0 || !_searching ? Duration(minutes) : "", color: "Dim"), play), () =>
+        {
+            (_searching, _query) = (false, "");
+            if (p.Id == _tracker.Running)
+                Build();
+            else
+                _tracker.Start(p.Id);
+        });
     }
 
     private static StackPanel Vital(string name, string caption, string value, string color = "Ink")
@@ -175,18 +303,35 @@ internal sealed class MiniTimer : Window
         if (status == Status.NotIn && _tracker.Now >= 12 * 60)
             title = T("Ready when you are", "Bereit, wenn du es bist");
 
-        var colored = project is { Id: not Project.General };
-        var ink = colored ? "White" : "Ink";
+        var colored = project is not null && ProjectLook.Colored(project);
+        var ink = !colored ? "Ink" : ProjectLook.On(project!.Color) == Look.White ? "White" : "NavOn"; // NavOn is dark in both modes
         var name = Look.Label(title, 17, FontWeight.Medium, ink);
         (name.TextWrapping, name.TextTrimming) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
+        if (project?.Group is { } group)
+            caption = _tracker.Groups.First(g => g.Id == group).Name;
         var texts = Look.Stack(1, Look.Label(caption, 13, color: ink), name);
         texts.VerticalAlignment = VerticalAlignment.Center;
+
+        // The project opens the list. On a break there is nothing to switch.
+        Control who = texts;
+        if (status != Status.OnBreak)
+        {
+            var content = new Grid { ColumnDefinitions = new("Auto,*"), ColumnSpacing = 12, Children = { texts } };
+            if (project is { Icon.Length: > 0 })
+                content.Children.Add(ProjectLook.Mark(_tracker, project, 34));
+            Grid.SetColumn(texts, 1);
+            var open = Look.Button("MiniProject", content, () => { if (_searching) CloseList(); else Search(""); }).Say(T("Choose a project", "Projekt wählen"));
+            (open.Padding, open.Margin, open.CornerRadius, open.HorizontalContentAlignment) = (new(8, 4), new(-8, -4, 0, -4), new(10), HorizontalAlignment.Left);
+            Look.Fill(open, Brushes.Transparent, null);
+            open.Resources["ButtonBackgroundPointerOver"] = open.Resources["ButtonBackgroundPressed"] = Look.Paint("#24808080");
+            who = open;
+        }
 
         var button = Look.Button("MiniMain", Look.Icon(icon, 13, status == Status.Working ? Look.Go : Look.White), click).Say(label);
         (button.Width, button.Height, button.CornerRadius, button.Padding) = (44, 44, new(22), new(0));
         Look.Fill(button, status == Status.Working ? Look.White : Look.Go, Look.White);
 
-        var row = new Grid { ColumnDefinitions = new("*,Auto,Auto"), ColumnSpacing = 12, Children = { texts, button } };
+        var row = new Grid { ColumnDefinitions = new("*,Auto,Auto"), ColumnSpacing = 12, Children = { who, button } };
         Grid.SetColumn(button, 2);
         (_elapsed, _seconds) = (null, null);
         if (status is Status.Working or Status.OnBreak)

@@ -28,7 +28,7 @@ public sealed partial class Tracker
         _time = time ?? TimeProvider.System;
         Preferences = LoadPreferences();
         Texts.Use(Preferences.Language);
-        Projects = LoadProjects();
+        (Projects, Groups) = (LoadProjects(), store.LoadGroups());
         Goals = LoadGoals();
         RemindOfBreak = store.Setting("remind") != "0";
         RemindOfExport = store.Setting("remind-export") != "0";
@@ -51,6 +51,7 @@ public sealed partial class Tracker
     public event Action<string?>? Changed;
 
     public IReadOnlyList<Project> Projects { get; private set; }
+    public IReadOnlyList<ProjectGroup> Groups { get; private set; }
     public IEnumerable<Project> ActiveProjects => Projects.Where(p => !p.Archived);
     public Goals Goals { get; private set; }
     public bool RemindOfBreak { get; private set; }
@@ -430,12 +431,11 @@ public sealed partial class Tracker
 
     // Projects and settings
 
-    public int AddProject(string name, string color, string? costCentre)
+    public int AddProject(string name, string color, string? costCentre, string icon = "", int? group = null)
     {
         var id = _store.AddProject(name, color);
-        if (!string.IsNullOrWhiteSpace(costCentre))
-            // Counts for days tracked before the project was entered, too.
-            _store.SaveProject(new(id, name, color, false, [new(new(2000, 1, 1), costCentre.Trim())]));
+        // The cost centre counts for days tracked before the project was entered, too.
+        _store.SaveProject(new(id, name, color, false, string.IsNullOrWhiteSpace(costCentre) ? [] : [new(new(2000, 1, 1), costCentre.Trim())], icon, group));
         ProjectsChanged();
         return id;
     }
@@ -446,12 +446,65 @@ public sealed partial class Tracker
         ProjectsChanged();
     }
 
+    /// <summary>The id of the group with this name, which is added when there is none.</summary>
+    public int AddGroup(string name)
+    {
+        if (GroupNamed(name) is { } known)
+            return known.Id;
+        var id = _store.AddGroup(name.Trim());
+        ProjectsChanged();
+        return id;
+    }
+
+    /// <summary>False when another group has this name.</summary>
+    public bool RenameGroup(int id, string name)
+    {
+        if (string.IsNullOrWhiteSpace(name) || (GroupNamed(name) is { } known && known.Id != id))
+            return false;
+        _store.RenameGroup(id, name.Trim());
+        ProjectsChanged();
+        return true;
+    }
+
+    public void RemoveGroup(int id)
+    {
+        _store.RemoveGroup(id);
+        ProjectsChanged();
+    }
+
+    private ProjectGroup? GroupNamed(string name) => Groups.FirstOrDefault(g => string.Equals(g.Name, name.Trim(), StringComparison.CurrentCultureIgnoreCase));
+
+    /// <summary>First the projects without a group, then every group that has some, or all groups when <paramref name="empty"/> is set.</summary>
+    public IEnumerable<(ProjectGroup? Group, IReadOnlyList<Project> Projects)> Grouped(IEnumerable<Project> projects, bool empty = false)
+    {
+        var all = projects.ToLookup(p => p.Group);
+        return Groups.Select(g => ((ProjectGroup?)g, (IReadOnlyList<Project>)[.. all[g.Id]])).Prepend((null, [.. all[null]])).Where(g => empty || g.Item2.Count > 0);
+    }
+
+    /// <summary>The projects to switch to without searching: the ones used last, filled up with others.</summary>
+    public IReadOnlyList<Project> LastUsed(int count)
+    {
+        var used = this[Today].Segments(Now).Reverse()
+            .Concat(_store.LoadDays(Today.AddDays(-30), Today.AddDays(-1)).OrderByDescending(d => d.Date).SelectMany(d => d.Segments(d.LastKnown).Reverse())).Select(s => s.Project);
+        return [.. used.Concat(Projects.Select(p => p.Id)).Distinct().Where(id => id != Project.Break && id != Running).Select(Find).Where(p => !p.Archived).Take(count)];
+    }
+
+    /// <summary>Keeps a small PNG and gives the icon that stands for it. It only stays when a project gets it next.</summary>
+    public string AddPicture(byte[] png)
+    {
+        var key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(png))[..16];
+        _store.SavePicture(key, png);
+        return Project.PicturePrefix + key;
+    }
+
+    public byte[]? Picture(string icon) => icon.StartsWith(Project.PicturePrefix, StringComparison.Ordinal) ? _store.Picture(icon[Project.PicturePrefix.Length..]) : null;
+
     /// <summary>General is the only project the app names itself, so its name follows the language.</summary>
     private IReadOnlyList<Project> LoadProjects() => [.. _store.LoadProjects().Select(p => p.Id == Project.General ? p with { Name = T("General", "Allgemein") } : p)];
 
     private void ProjectsChanged()
     {
-        Projects = LoadProjects();
+        (Projects, Groups) = (LoadProjects(), _store.LoadGroups());
         Raise(null);
     }
 

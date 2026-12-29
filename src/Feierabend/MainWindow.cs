@@ -451,7 +451,13 @@ internal sealed class MainWindow : Window
             notes.Children.Add(BreakNote(today));
 
         var perProject = _tracker[today].PerProject(_tracker.Now);
-        var list = Look.Stack(4, _tracker.ActiveProjects.Select(p => (Control)ProjectRow(p, perProject.GetValueOrDefault(p.Id))));
+        var list = Look.Stack(4);
+        foreach (var (group, projects) in _tracker.Grouped(_tracker.ActiveProjects))
+        {
+            if (group is not null)
+                list.Children.Add(ProjectLook.GroupLabel(group.Name));
+            list.Children.AddRange(projects.Select(p => ProjectRow(p, perProject.GetValueOrDefault(p.Id))));
+        }
         if (_tracker.ActiveProjects.All(p => p.Id == Project.General))
             list.Children.Add(Look.Button("FirstProject", T("Add your first project", "Leg dein erstes Projekt an"), () => Go("Projects")));
         var calendar = CalendarFor([today]);
@@ -485,7 +491,7 @@ internal sealed class MainWindow : Window
         var name = Look.Label(p.Id == Project.General ? T("General, no project", "Allgemein, kein Projekt") : p.Name);
         (name.TextWrapping, name.TextTrimming) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
         var icon = Look.Icon(on ? "M0,8H4V20H0ZM7,0H11V20H7ZM14,5H18V20H14Z" : Look.PlayIcon, on ? 15 : 11, null).Paint(Avalonia.Controls.Shapes.Shape.FillProperty, on ? "Ink" : "Dim");
-        var parts = new Grid { ColumnDefinitions = new("Auto,*,Auto,18"), ColumnSpacing = 14, Children = { Look.Dot(p.Color), name, Look.Label(minutes > 0 ? Duration(minutes) : ""), icon } };
+        var parts = new Grid { ColumnDefinitions = new("Auto,*,Auto,18"), ColumnSpacing = 12, Children = { ProjectLook.Mark(_tracker, p), name, Look.Label(minutes > 0 ? Duration(minutes) : ""), icon } };
         for (var i = 0; i < 4; i++)
             Grid.SetColumn(parts.Children[i], i);
         var row = Look.Row("Start_" + p.Id, parts, () => _tracker.Start(p.Id));
