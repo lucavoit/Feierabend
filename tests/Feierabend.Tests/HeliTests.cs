@@ -146,7 +146,7 @@ public sealed class HeliTests
         w.GetVisualDescendants().OfType<SetupView>().Single().WithDockmar = true;
         Settle();
         Assert.Contains(Find<Panel>(w, "HeliSays").GetVisualDescendants().OfType<TextBlock>(), l => l.Text!.Contains("Dockmar from Dockhand"));
-        w.GetVisualDescendants().OfType<SetupView>().Single().Helpmut!.Moment = 2000;
+        w.GetVisualDescendants().OfType<SetupView>().Single().Helpmut!.Moment = 1200; // both wave
         w.GetVisualDescendants().OfType<HeliHello>().Single().InvalidateVisual();
         Shot(w, "setup-both");
         w.Close();
