@@ -14,20 +14,28 @@ namespace Feierabend;
 /// <summary>
 /// Days next to each other, drawn like a calendar. Drag on a free spot or on General time to add an entry, drag a
 /// block to move it, drag its edge to change its length, click it to edit it.
+/// Ctrl and the wheel zoom in where the mouse is, until an entry of a few minutes can be read.
 /// Keyboard: arrow keys choose a block, Enter edits it.
 /// </summary>
 internal sealed class Calendar : Panel
 {
     private readonly Face _face;
     private readonly Border _anchor = new() { IsHitTestVisible = false };
+    private readonly ZoomButtons _buttons;
+    /// <summary>Shows which part of the day is in sight, in the margin of the page.</summary>
+    private readonly Border _position = new Border { Name = "ZoomPosition", IsHitTestVisible = false, CornerRadius = new(2), Opacity = .5 }.Paint(Border.BackgroundProperty, "Dim");
     /// <summary>The days that lack a break, with the button that adds it.</summary>
     private readonly Dictionary<int, Button> _breaks = [];
 
-    public Calendar(Tracker tracker, IReadOnlyList<DateOnly> dates)
+    public Calendar(Tracker tracker, IReadOnlyList<DateOnly> dates, Zoom? zoom = null)
     {
-        _face = new(tracker, dates) { Name = "Calendar" };
+        _face = new(tracker, dates, zoom ?? new()) { Name = "Calendar" };
         _face.Edit += OpenEditor;
+        _face.Zoomed += InvalidateArrange;
+        _buttons = new(() => _face.Glide(0), () => _face.Closer(2), () => _face.Closer(.5));
         Children.Add(_face);
+        Children.Add(_position);
+        Children.Add(_buttons);
         Children.Add(new Canvas { Children = { _anchor }, IsHitTestVisible = false });
         OfferBreaks();
     }
@@ -37,6 +45,7 @@ internal sealed class Calendar : Panel
     public void Refresh()
     {
         _face.Refresh();
+        InvalidateArrange(); // the hours may have changed, and with them what is in sight
         OfferBreaks();
     }
 
@@ -69,6 +78,11 @@ internal sealed class Calendar : Panel
     protected override Size ArrangeOverride(Size size)
     {
         base.ArrangeOverride(size);
+        _buttons.Show(_face.Whole, _face.Closest);
+        var (from, part) = _face.InSight;
+        var body = Math.Max(0, size.Height - Face.Header - Face.Below);
+        _position.IsVisible = !_face.Whole;
+        _position.Arrange(new(size.Width + 5, Face.Header + from * body, 4, Math.Max(12, part * body)));
         foreach (var (day, button) in _breaks)
         {
             var (column, wide) = (_face.Column(day), button.DesiredSize.Width);
@@ -91,9 +105,13 @@ internal sealed class Calendar : Panel
 
     internal sealed class Face : Control
     {
-        private const double Header = 52, Gutter = 46, Edge = 6;
+        internal const double Header = 52, Below = 8;
+        private const double Gutter = 46, Edge = 6;
+        private readonly Zoom _zoom;
+        private int _glide;
         private readonly IReadOnlyList<DateOnly> _dates;
-        private int Snap => Tracker.Preferences.Step;
+        /// <summary>Close up, single minutes can be drawn.</summary>
+        private int Snap => Scale >= Zoom.Fine ? 1 : Tracker.Preferences.Step;
         private Drag? _drag;
         private (int Day, int From)? _chosen;
         private int _lastProject;
@@ -108,7 +126,7 @@ internal sealed class Calendar : Panel
         public event Action<DateOnly, Segment, Rect>? Edit;
 
         private enum Part { Free, Body, Top, Bottom }
-        private sealed record Drag(int Day, Part Part, Segment? Block, Point At, int Minute)
+        private sealed record Drag(int Day, Part Part, Segment? Block, Point At, int Minute, int Grab)
         {
             public bool Moving { get; init; }
             public int Target { get; init; } = Day;
@@ -126,9 +144,9 @@ internal sealed class Calendar : Panel
             protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Calendar;
         }
 
-        public Face(Tracker tracker, IReadOnlyList<DateOnly> dates)
+        public Face(Tracker tracker, IReadOnlyList<DateOnly> dates, Zoom zoom)
         {
-            (Tracker, _dates) = (tracker, dates);
+            (Tracker, _dates, _zoom) = (tracker, dates, zoom);
             Focusable = true;
             ClipToBounds = true;
             _lastProject = tracker.Running is { } running && running != Project.General ? running : tracker.ActiveProjects.FirstOrDefault(p => p.Id != Project.General)?.Id ?? Project.General;
@@ -153,14 +171,100 @@ internal sealed class Calendar : Panel
 
         internal double Y(int minute)
         {
-            var (from, to) = Hours();
-            return Header + (minute - from) * (Bounds.Height - Header - 8) / (to - from);
+            return Header + (minute - Top) * Scale;
+        }
+
+        // Zoom
+
+        /// <summary>What there is to see of a day, below the names of the days.</summary>
+        private double Body => Math.Max(1, Bounds.Height - Header - Below);
+        private double Fit => Hours() is var (from, to) ? Body / (to - from) : 1;
+        /// <summary>Pixels per minute.</summary>
+        internal double Scale => Math.Max(Fit, _zoom.Scale);
+        /// <summary>The minute at the top. A window that got bigger may show more than was scrolled to.</summary>
+        private double Top => Hours() is var (from, to) ? Math.Clamp(_zoom.Top, from, Math.Max(from, to - Body / Scale)) : 0;
+        public bool Whole => _zoom.Scale <= Fit;
+        public bool Closest => Scale >= Zoom.Closest - .01;
+        /// <summary>The part of the day that is in sight, both from 0 to 1.</summary>
+        internal (double From, double Part) InSight => Hours() is var (from, to) ? ((Top - from) / (to - from), Fit / Scale) : (0, 1);
+        public event Action? Zoomed;
+
+        /// <summary>The time at this height stays where it is.</summary>
+        private void ZoomTo(double scale, double y)
+        {
+            var minute = Top + (y - Header) / Scale;
+            scale = Math.Min(Zoom.Closest, scale);
+            _zoom.Scale = scale <= Fit * 1.02 ? 0 : scale;
+            ScrollTo(minute - (y - Header) / Scale);
+        }
+
+        private bool ScrollTo(double top)
+        {
+            var before = Top;
+            _zoom.Top = top;
+            _zoom.Top = Top; // within the day
+            InvalidateVisual();
+            Zoomed?.Invoke();
+            return Top != before;
+        }
+
+        public void Closer(double factor) => Glide(Scale * factor);
+
+        /// <summary>A button zooms around the middle, in a short move, so you see where you end up. 0 is the whole day.</summary>
+        public void Glide(double scale)
+        {
+            var (mine, from, to) = (++_glide, Scale, Math.Clamp(scale, Fit, Math.Max(Fit, Zoom.Closest)));
+            TimeSpan? start = null;
+            if (TopLevel.GetTopLevel(this) is { } top)
+                top.RequestAnimationFrame(Step);
+            else
+                ZoomTo(to, Header + Body / 2);
+
+            void Step(TimeSpan now)
+            {
+                if (mine != _glide)
+                    return;
+                var part = Math.Min(1, (now - (start ??= now)) / TimeSpan.FromMilliseconds(200));
+                ZoomTo(from * Math.Pow(to / from, part * (2 - part)), Header + Body / 2);
+                if (part < 1)
+                    TopLevel.GetTopLevel(this)?.RequestAnimationFrame(Step);
+            }
+        }
+
+        protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
+        {
+            base.OnPointerWheelChanged(e);
+            if (e.KeyModifiers.HasFlag(KeyModifiers.Control))
+            {
+                _glide++;
+                ZoomTo(Scale * Math.Exp(e.Delta.Y * .22), Math.Clamp(e.GetPosition(this).Y, Header, Header + Body));
+                e.Handled = true;
+            }
+            else if (!Whole) // at the end of the day the page goes on
+                e.Handled = ScrollTo(Top - e.Delta.Y * 60 / Scale);
+            if (e.Handled && _drag is null)
+                Over(Hit(e.GetPosition(this)) is { Block: { } b } on ? (on.Day, b.From) : null);
+        }
+
+        /// <summary>Brings an entry chosen with the keyboard into sight.</summary>
+        private void Reveal(Segment s)
+        {
+            var room = Body / Scale;
+            if (s.From < Top || s.From + Math.Min(s.Minutes, 20 / Scale) > Top + room)
+                ScrollTo(s.From - room / 4);
+        }
+
+        /// <summary>The part of an entry that isn't scrolled away.</summary>
+        private Rect Seen(Rect box)
+        {
+            var top = Math.Clamp(box.Y, Header, Header + Body);
+            return new(box.X, top, box.Width, Math.Max(1, Math.Min(box.Bottom, Header + Body) - top));
         }
 
         private int MinuteAt(double y, bool snap = true)
         {
             var (from, to) = Hours();
-            var minute = from + (y - Header) * (to - from) / (Bounds.Height - Header - 8);
+            var minute = Top + (y - Header) / Scale;
             return Math.Clamp(snap ? (int)Math.Round(minute / Snap) * Snap : (int)minute, from, to);
         }
 
@@ -218,7 +322,7 @@ internal sealed class Calendar : Panel
                 return;
             Focus();
             _chosen = hit.Block is { } b ? (hit.Day, b.From) : null;
-            _drag = new(hit.Day, hit.Part, hit.Block, p.Position, MinuteAt(p.Position.Y));
+            _drag = new(hit.Day, hit.Part, hit.Block, p.Position, MinuteAt(p.Position.Y), MinuteAt(p.Position.Y, false));
             e.Pointer.Capture(this);
             e.Handled = true;
         }
@@ -258,7 +362,7 @@ internal sealed class Calendar : Panel
                         return; // it ends now, so only its start can change
                     var target = DayAt(p.X) is { } d && !Locked(_dates[d]) ? d : drag.Target;
                     var (first, last) = Hours();
-                    var from = b.From + (int)Math.Round((MinuteAt(p.Y, false) - MinuteAt(drag.At.Y, false)) / (double)Snap) * Snap;
+                    var from = b.From + (int)Math.Round((MinuteAt(p.Y, false) - drag.Grab) / (double)Snap) * Snap;
                     from = Math.Max(first, Math.Min(from, Math.Min(last, Limit(target)) - b.Minutes));
                     drag = drag with { Target = target, From = from, To = from + b.Minutes };
                     break;
@@ -303,10 +407,11 @@ internal sealed class Calendar : Panel
             if (!drag.Moving)
             {
                 if (drag.Block is { } clicked)
-                    Edit?.Invoke(date, clicked, Box(drag.Day, clicked.From, clicked.To));
+                    Edit?.Invoke(date, clicked, Seen(Box(drag.Day, clicked.From, clicked.To)));
                 else
                 {
-                    var to = Math.Min(Math.Min(drag.Minute, Limit(drag.Day)) + 60, Limit(drag.Day));
+                    // Close up, an hour would reach far out of sight
+                    var to = Math.Min(Math.Min(drag.Minute, Limit(drag.Day)) + (Scale >= Zoom.Fine ? 10 : 60), Limit(drag.Day));
                     Add(drag.Day, Math.Min(drag.Minute, to), to);
                 }
                 return;
@@ -335,7 +440,7 @@ internal sealed class Calendar : Panel
                 return;
             var project = Tracker.Find(_lastProject).Archived ? Project.General : _lastProject;
             if (Report(Tracker.Draw(_dates[day], project, from, to)))
-                Edit?.Invoke(_dates[day], new(project, from, to, false), Box(day, from, to));
+                Edit?.Invoke(_dates[day], new(project, from, to, false), Seen(Box(day, from, to)));
         }
 
         /// <summary>Raised with the reason when a change isn't possible.</summary>
@@ -370,6 +475,7 @@ internal sealed class Calendar : Panel
                 case Key.Down or Key.Up when all.Count > 0:
                     index = index < 0 ? 0 : Math.Clamp(index + (e.Key == Key.Down ? 1 : -1), 0, all.Count - 1);
                     _chosen = (all[index].Day, all[index].Block.From);
+                    Reveal(all[index].Block);
                     break;
                 case Key.Left or Key.Right when all.Count > 0:
                     var step = e.Key == Key.Right ? 1 : -1;
@@ -379,10 +485,11 @@ internal sealed class Calendar : Panel
                     if (day < 0 || day >= _dates.Count)
                         return;
                     _chosen = (day, Segments(day)[0].From);
+                    Reveal(Segments(day)[0]);
                     break;
                 case Key.Enter when index >= 0:
                     var (at, b) = all[index];
-                    Edit?.Invoke(_dates[at], b, Box(at, b.From, b.To));
+                    Edit?.Invoke(_dates[at], b, Seen(Box(at, b.From, b.To)));
                     break;
                 case Key.Delete when index >= 0 && Tracker.CanDelete(_dates[all[index].Day], all[index].Block):
                     Tracker.Delete(_dates[all[index].Day], all[index].Block);
@@ -396,6 +503,8 @@ internal sealed class Calendar : Panel
 
         // Drawing
 
+        private static readonly int[] Steps = [5, 10, 15, 30, 60, 120];
+
         public override void Render(DrawingContext g)
         {
             g.FillRectangle(Brushes.Transparent, new(Bounds.Size)); // so free spots get the mouse
@@ -403,15 +512,18 @@ internal sealed class Calendar : Panel
                 return;
             IBrush C(string name) => Look.Brush(this, name);
             var (first, last) = Hours();
+            var whole = Whole;
+            // The closer, the finer the times at the left
+            var every = whole ? 120 : Steps.First(s => s * Scale >= 44 || s == Steps[^1]);
 
             for (var i = 0; i < _dates.Count; i++)
                 DrawColumn(g, i, C);
-            for (var m = first; m <= last; m += 120)
+            for (var m = first; m <= last; m += every)
             {
-                {
-                    var t = Write($"{m / 60}:00", 12, C("Dim"));
-                    g.DrawText(t, new(Gutter - 8 - t.Width, Y(m) - t.Height / 2));
-                }
+                if (Y(m) < Header - 1 || Y(m) > Header + Body + 1)
+                    continue;
+                var t = Write($"{m / 60}:{m % 60:00}", 12, C("Dim"));
+                g.DrawText(t, new(Gutter - 8 - t.Width, Y(m) - t.Height / 2));
             }
 
             void DrawColumn(DrawingContext g, int i, Func<string, IBrush> C)
@@ -433,7 +545,12 @@ internal sealed class Calendar : Panel
                     g.DrawRectangle(C(style is { } st ? st.Color + "Bg" : "Side"), null, new RoundedRect(box, 8));
                     if (style is not null)
                         DrawStripes(g, box, new Pen(C(style.Value.Color), 1));
+                    // Without the whole day in sight, lines tell where you are
+                    for (var m = first + every; !whole && m < last; m += every)
+                        if (Y(m) > Header + 1 && Y(m) < Header + Body - 1)
+                            g.FillRectangle(C("Line"), new(box.X, Y(m), box.Width, 1));
                 }
+                using var _ = whole ? default : g.PushClip(new RoundedRect(box.Inflate(new Thickness(2, 0)), 8));
 
                 foreach (var s in Shown(i))
                 {
@@ -450,7 +567,7 @@ internal sealed class Calendar : Panel
                     g.DrawRectangle(C("Bg"), new Pen(C("Hot"), 1.5, new DashStyle([3, 3], 0)), new RoundedRect(gap.Deflate(1), 6));
                     var text = Write(T("Away", "Weg"), 13, C("Hot"), FontWeight.Normal, gap.Width - 12);
                     if (gap.Height >= text.Height)
-                        g.DrawText(text, new(gap.X + 8, gap.Y + Math.Min(5, (gap.Height - text.Height) / 2)));
+                        g.DrawText(text, new(gap.X + 8, TextTop(gap, text.Height, 5)));
                 }
 
                 if (today)
@@ -468,7 +585,7 @@ internal sealed class Calendar : Panel
                     using (g.PushOpacity(.92))
                         g.DrawRectangle(C("Bg"), new Pen(color, 2), new RoundedRect(ghost, 6));
                     var label = Write($"{Clock(drag.From)}–{Clock(drag.To)}", 13, C("Ink"), FontWeight.Medium);
-                    g.DrawText(label, new(ghost.X + 6, ghost.Height > 22 ? ghost.Y + 3 : ghost.Y - label.Height - 2));
+                    g.DrawText(label, new(ghost.X + 6, ghost.Height > 22 ? TextTop(ghost, label.Height, 3) : ghost.Y - label.Height - 2));
                 }
             }
         }
@@ -530,7 +647,7 @@ internal sealed class Calendar : Panel
                 g.DrawRectangle(C(plan ? "Planned" : "Clocked"), plan ? new Pen(C("Clocked"), 1.5, new DashStyle([3, 3], 0)) : null, round);
                 var text = Write($"{Clock(from)}–{Clock(to % Day.Length)}", 13, plan ? C("Ink") : Look.White, FontWeight.Normal, r.Width - 12);
                 if (pointed && r.Height >= text.Height + 4)
-                    g.DrawText(text, new(r.X + 6, r.Height < text.Height + 8 ? r.Y + (r.Height - text.Height) / 2 : r.Y + 4));
+                    g.DrawText(text, new(r.X + 6, TextTop(r, text.Height, 4)));
             }
         }
 
@@ -563,16 +680,21 @@ internal sealed class Calendar : Panel
                     return;
                 // Too low for a text, so it goes above
                 name = Write(times, 13, C("Ink"));
-                var tag = new Rect(box.X, box.Y - name.Height - 6, name.Width + 12, name.Height + 4);
+                var above = box.Y - name.Height - 6;
+                var tag = new Rect(box.X, above < Header && !Whole ? box.Bottom + 2 : above, name.Width + 12, name.Height + 4);
                 g.DrawRectangle(C("Bg"), new Pen(C("Line")), new RoundedRect(tag, 5));
                 g.DrawText(name, new(tag.X + 6, tag.Y + 2));
                 return;
             }
-            var top = box.Height < name.Height + 8 ? box.Y + (box.Height - name.Height) / 2 : box.Y + 4;
+            var top = TextTop(box, name.Height * (pointed && two ? 2 : 1), 4);
             g.DrawText(name, new(box.X + 8, top));
             if (pointed && two)
                 g.DrawText(Write(times, 13, ink, FontWeight.Normal, box.Width - 12), new(box.X + 8, top + name.Height));
         }
+
+        /// <summary>At the top of a block, or in the middle of a low one. The text of a block that starts further up stays in sight.</summary>
+        private static double TextTop(Rect box, double height, double space) =>
+            box.Height < height + 2 * space ? box.Y + (box.Height - height) / 2 : Math.Min(Math.Max(box.Y, Header) + space, box.Bottom - height - space);
 
         /// <summary>The rest of the day until Feierabend, with the sun going down on it.</summary>
         private static void DrawFeierabend(DrawingContext g, Rect column, double from, double to)

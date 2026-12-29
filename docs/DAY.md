@@ -21,6 +21,10 @@ Forgot something? Open the week and draw it in: drag on a free spot to add time,
 it, drag its edge to change its length, and click it to edit it. Point at a
 block to see its times. A day that lacks a break says so next to its hours. `Ctrl+Z` takes back the last change.
 
+Short entries are easier to see up close. Hold `Ctrl` and turn the mouse wheel to zoom in where the mouse is,
+until a call of two minutes has room for its name. Then the wheel scrolls through the day, and dragging goes by single
+minutes. The − and + in the corner do the same, as do `Ctrl` with `+` and `-`. *Whole day* or `Ctrl+0` takes you back.
+
 The pin in the small timer keeps it open on top of other windows.
 
 <picture>

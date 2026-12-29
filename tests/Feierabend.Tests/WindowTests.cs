@@ -171,6 +171,117 @@ public sealed class WindowTests
         bar.Close();
     });
 
+    /// <summary>Calls of a few minutes, on Tuesday and on Thursday from 9:06 to 9:21.</summary>
+    private static void AddTiny(TestTracker t)
+    {
+        void Draw(int day, int project, int from, int to) => Assert.Null(t.Tracker.Draw(Monday.AddDays(day), project, from, to));
+        Draw(1, 3, 680, 684); Draw(1, 2, 691, 696);
+        Draw(3, 3, 546, 549); Draw(3, 2, 554, 556); Draw(3, 3, 556, 561);
+    }
+
+    private static void Wheel(Window w, Point at, double by, int times = 1, RawInputModifiers keys = RawInputModifiers.Control)
+    {
+        w.MouseMove(at);
+        for (var i = 0; i < times; i++)
+            w.MouseWheel(at, new(0, by), keys);
+        Settle();
+    }
+
+    /// <summary>The buttons move there in a moment.</summary>
+    private static async Task Glided()
+    {
+        for (var i = 0; i < 30; i++)
+        {
+            await Task.Delay(10);
+            Settle();
+        }
+    }
+
+    [Fact]
+    public Task Ctrl_and_the_wheel_zoom_in_until_tiny_entries_can_be_read_and_changed() => On(t =>
+    {
+        AddTiny(t);
+        var w = Open(t, "Week");
+        var face = Find<Calendar.Face>(w, "Calendar");
+        Assert.True(face.Whole);
+        Assert.False(Find<Button>(w, "WholeDay").IsVisible);
+        Assert.False(Find<Button>(w, "ZoomOut").IsEnabled);
+        Shot(w, "zoom-whole");
+        var spot = At(w, 3, 547);
+        Wheel(w, spot, 1, 20);
+        Assert.Equal(spot.Y, At(w, 3, 547).Y, 1.0); // what is under the mouse stays there
+        Assert.Equal(Zoom.Closest, face.Scale, 3);
+        Assert.True(Find<Button>(w, "WholeDay").IsVisible);
+        Assert.False(Find<Button>(w, "ZoomIn").IsEnabled);
+        w.MouseMove(new(5, 5));
+        Shot(w, "zoom-close");
+        w.RequestedThemeVariant = ThemeVariant.Dark;
+        Shot(w, "zoom-close-dark");
+        w.RequestedThemeVariant = ThemeVariant.Light;
+        Settle();
+
+        // Close up, an entry is changed by single minutes: the call from 9:16 to 9:21 ends at 9:23
+        var end = At(w, 3, 561);
+        Drag(w, new(end.X, end.Y - 2), new(end.X, At(w, 3, 563).Y - 1));
+        Assert.Contains(t.Tracker[Today].Segments(t.Tracker.Now), s => s is { Project: 3, From: 556, To: 563 });
+
+        // The plain wheel scrolls, and stops at the ends of the day
+        var before = face.Y(547);
+        Wheel(w, spot, -1, keys: RawInputModifiers.None);
+        Assert.Equal(before - 60, face.Y(547), 1.0);
+        Wheel(w, spot, 1, 400, RawInputModifiers.None);
+        Assert.Equal(Calendar.Face.Header, face.Y(360), 1.0);
+        Wheel(w, spot, -1, 400, RawInputModifiers.None);
+        Assert.Equal(face.Bounds.Height - Calendar.Face.Below, face.Y(21 * 60), 1.0);
+
+        // All the way out is the whole day again
+        Wheel(w, spot, -1, 20);
+        Assert.True(face.Whole);
+        Assert.Equal(Calendar.Face.Header, face.Y(360), 1.0);
+        w.Close();
+    });
+
+    [Fact]
+    public Task The_zoom_stays_with_its_page_and_has_buttons_and_keys() => OnAsync(async t =>
+    {
+        AddTiny(t);
+        var w = Open(t, "Week");
+        Calendar.Face Face() => Find<Calendar.Face>(w, "Calendar");
+        var fit = Face().Scale;
+        Click(Find<Button>(w, "ZoomIn"));
+        await Glided();
+        Assert.Equal(fit * 2, Face().Scale, 3);
+        Click(Find<Button>(w, "PreviousWeek"));
+        Assert.Equal(fit * 2, Face().Scale, 3);
+        w.Go("Today");
+        Assert.True(Face().Whole);
+        var spot = At(w, 0, 552);
+        Wheel(w, spot, 1, 12);
+        Shot(w, "zoom-today");
+        w.Go("Week");
+        Assert.Equal(fit * 2, Face().Scale, 3);
+
+        w.KeyPress(Key.D0, RawInputModifiers.Control, PhysicalKey.Digit0, "0");
+        await Glided();
+        Assert.True(Face().Whole);
+        w.KeyPress(Key.OemPlus, RawInputModifiers.Control, PhysicalKey.Equal, "+");
+        await Glided();
+        Assert.Equal(fit * 2, Face().Scale, 3);
+        w.KeyPress(Key.OemMinus, RawInputModifiers.Control, PhysicalKey.Minus, "-");
+        await Glided();
+        Assert.True(Face().Whole);
+
+        // An entry chosen with the arrow keys comes into sight
+        Wheel(w, At(w, 0, 1200), 1, 20);
+        Face().Focus();
+        w.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+        Assert.InRange(Face().Y(480), Calendar.Face.Header, Face().Bounds.Height);
+        Click(Find<Button>(w, "WholeDay"));
+        await Glided();
+        Assert.True(Face().Whole);
+        w.Close();
+    });
+
     /// <summary>Writes the example week for the test on the desktop (.github/scripts/desktop-test.ps1) when that asks for it.</summary>
     [Fact]
     public void Example_for_the_desktop_test()
