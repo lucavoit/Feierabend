@@ -1,4 +1,4 @@
-<p align="right">
+<h1 align="right">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/meadow-dark.svg">
     <img alt="Feierabend. Helpmut, a pixel otter with a red scarf, sits on a meadow in front of a small village" src="docs/images/meadow-light.svg" width="100%">
@@ -8,9 +8,7 @@
     <source media="(prefers-color-scheme: dark)" srcset="docs/brand/otterwerk-line-dark.svg">
     <img alt="An Otterwerk app. Made by otters, with love." src="docs/brand/otterwerk-line-light.svg" height="42">
   </picture></a>
-</p>
-
-# Feierabend
+</h1>
 
 A small work time tracker for Windows and Linux. *Feierabend* is the German word for the moment work is over
 for the day.
