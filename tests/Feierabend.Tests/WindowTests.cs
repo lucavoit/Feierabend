@@ -1139,6 +1139,8 @@ public sealed class WindowTests
         Find<ComboBox>(w, "RuleValue_0").SelectedIndex = 19;
         var key = new Exporter(t.Tracker, t.Store)[2]!.Key;
         Click(Find<Button>(w, "NewKey"));
+        Assert.Equal(key, new Exporter(t.Tracker, t.Store)[2]!.Key); // it asks once more
+        Click(Find<Button>(w, "NewKey"));
         Type(w, "ConnectorName", " ");
         Type(w, "ConnectorName", "Time sheet");
         var second = new Exporter(t.Tracker, t.Store)[2]!;

@@ -167,6 +167,8 @@ internal sealed class WeekBar : Control
     /// <summary>The middle of both marks. They stand next to each other when the goals are the same.</summary>
     internal (double? Own, double? Contract) Marks(double width)
     {
+        if (width < Mark)
+            return (null, null); // no room yet, before the page has its size
         double? At(int goal) => goal > 0 ? Math.Clamp(goal * width / Full, Mark / 2, width - Mark / 2) : null;
         var (own, contract) = (At(_own), At(_contract));
         if (own is not { } o || contract is not { } c || Math.Abs(o - c) >= Mark + Gap)

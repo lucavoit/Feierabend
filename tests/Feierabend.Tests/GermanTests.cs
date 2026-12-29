@@ -100,7 +100,8 @@ public sealed class GermanTests
         t.Tracker.SetAbsence(new(2027, 1, 8), new(2027, 1, 8), new(AbsenceKind.TimeOff, false));
         t.Tracker.SetAbsence(new(2027, 1, 22), new(2027, 1, 22), new(AbsenceKind.Vacation, true));
         t.Tracker.SetHalfDays(AbsenceKind.Vacation, true);
-        t.Tracker.AddCorrection(new(2027, 1, 12), -60, "");
+        for (var i = 0; i < 9; i++)
+            t.Tracker.AddCorrection(new(2027, 1, 12), i == 0 ? -60 : 1, "");
         var found = new HashSet<string>();
         var names = t.Tracker.Projects.Skip(1).Select(p => p.Name).Concat(Holidays.All.Select(h => h.Name)).Concat(Holidays.States.Select(s => s.Name)).ToList();
         var w = WindowTests.OpenWindow(t);
@@ -151,6 +152,13 @@ public sealed class GermanTests
             Read(w, "export-day-" + format);
             Press("ChangeConnector");
             Read(w, "export-settings-" + format);
+            if (format == "Api")
+            {
+                Press("NewKey");
+                Read(w, "export-key-sure");
+                Press("NewKey");
+                Read(w, "export-key-new");
+            }
             Press("RemoveConnector");
             Read(w, "export-remove-" + format);
         }
@@ -174,11 +182,20 @@ public sealed class GermanTests
         Read(w, "balance-picked");
         Press("PickNone");
         Read(w, "balance-none");
+        Press("AllCorrections");
+        Read(w, "balance-all");
         Press("PickClear");
         Press("AddAbsence");
         Read(((Control)BalanceView.Current!.Content!), "");
         BalanceView.Current!.Hide();
         Press("Correct");
+        WindowTests.Settle();
+        T Correction<T>(string name) where T : Control => ((Control)BalanceView.Current!.Content!).GetVisualDescendants().OfType<T>().First(c => c.Name == name);
+        WindowTests.Click(Correction<Button>("CorrectionSave"));
+        Read(((Control)BalanceView.Current!.Content!), "");
+        Correction<TextBox>("CorrectionHours").Text = "2";
+        Correction<CalendarDatePicker>("CorrectionDate").SelectedDate = new(2020, 1, 1);
+        WindowTests.Click(Correction<Button>("CorrectionSave"));
         Read(((Control)BalanceView.Current!.Content!), "");
         BalanceView.Current!.Hide();
         Press("ShowYear");
