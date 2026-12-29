@@ -36,7 +36,8 @@ Three short questions set Feierabend up:
 2. **Where do you stand today?** Your hour balance and the vacation days you have left.
 3. **What do you work on?** Your projects and their cost centres, typed in or copied from Toggl.
 
-Nothing is saved until the end. You can skip it, change every answer in the settings, and go through it
+Nothing is saved until the end. If you close the window, it goes on at the same step when you open it again, until
+you quit Feierabend. You can skip it, change every answer in the settings, and go through it
 again under **Settings, App**.
 
 ## Coming from Toggl
@@ -47,3 +48,7 @@ Feierabend are left alone.
 ## Your data
 
 Your times, projects and settings are stored on your computer, with a backup copy per day. There is no account.
+
+If the data can't be read, a window says why when Feierabend starts, and offers the newest backup that works. The
+damaged file is kept beside it, with `.damaged` at the end of its name. If a backup can't be written, say on a full
+disk, Feierabend says so and tries again an hour later.

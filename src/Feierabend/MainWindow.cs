@@ -100,7 +100,7 @@ internal sealed class MainWindow : Window
         deck.TogetherChanged += Tick; // the ride home
         Activated += (_, _) => TellFront();
         Deactivated += (_, _) => TellFront();
-        Closed += (_, _) => { if (Shown == this) Shown = null; tracker.Changed -= OnChanged; deck.TogetherChanged -= Tick; deck.SetFront(false); _toastTimer.Stop(); _scenario?.Dispose(); };
+        Closed += (_, _) => { if (Shown == this) Shown = null; tracker.Changed -= OnChanged; deck.TogetherChanged -= Tick; deck.SetFront(false); _toastTimer.Stop(); _scenario?.Dispose(); _body.Content = null; };
         ActualThemeVariantChanged += (_, _) => Build();
         Opened += (_, _) => FitScreen();
         KeyDown += (_, e) =>
@@ -132,16 +132,36 @@ internal sealed class MainWindow : Window
             SetUp();
     }
 
+    /// <summary>The first start with the answers so far, for when its window is closed and opened again.</summary>
+    private static (Tracker Tracker, SetupView View)? _unfinished;
+
     /// <summary>The first start. It can be repeated from the settings.</summary>
     internal void SetUp()
     {
-        _body.Content = new SetupView(_tracker, _deck, () =>
+        void Leave(string page)
         {
             _body.Content = _app;
             _toastBox.IsVisible = false;
-            Go("Today");
+            Go(page);
             _whatsNew?.Again();
-        });
+        }
+        void Done()
+        {
+            _unfinished = null;
+            Leave("Today");
+        }
+        if (!_tracker.NeedsSetup)
+            _body.Content = new SetupView(_tracker, _deck, Done, () => Leave("Settings"));
+        else if (_unfinished is { } known && known.Tracker == _tracker)
+        {
+            _body.Content = known.View;
+            known.View.Resume(Done);
+        }
+        else
+        {
+            _unfinished = (_tracker, new(_tracker, _deck, Done));
+            _body.Content = _unfinished.Value.View;
+        }
         _whatsNew?.Again();
         TellFront();
     }

@@ -49,7 +49,8 @@ internal static class Program
             return 0;
         }
         using var single = new Mutex(true, @"Local\Feierabend", out var first);
-        if (!first && !(RunningAppLeaves() && TakeOver(single)))
+        using var file = OnlyOne(single, first);
+        if (file is null)
             return 0;
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log(e.ExceptionObject);
 #pragma warning disable AVALONIA_X11_CSD // The title bar needs it on Linux. Without it the window has the normal one of the desktop.
@@ -57,10 +58,63 @@ internal static class Program
 #pragma warning restore AVALONIA_X11_CSD
     }
 
-    private static void Log(object error)
+    internal static void Log(object error)
     {
-        Directory.CreateDirectory(DataFolder);
-        File.AppendAllText(Path.Combine(DataFolder, "error.log"), $"{DateTime.Now:s} {error}\n");
+        try
+        {
+            Directory.CreateDirectory(DataFolder);
+            File.AppendAllText(Path.Combine(DataFolder, "error.log"), $"{DateTime.Now:s} {error}\n");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // What can't be written down, say on a full disk, must not end the app.
+        }
+    }
+
+    /// <summary>What this process holds while it is the only one, or null if another one runs and stays.</summary>
+    private static IDisposable? OnlyOne(Mutex single, bool first)
+    {
+        if (first && Lock(DataFolder) is { } free)
+            return free;
+        if (!RunningAppLeaves() || !(first || TakeOver(single)))
+            return null;
+        for (var i = 0; i < 100; i++)
+        {
+            if (Lock(DataFolder) is { } mine)
+                return mine;
+            Thread.Sleep(100);
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// On Linux .NET's mutex only counts within one session, and an app that starts at sign-in is in another one than
+    /// an app that you click. So there it is a locked file beside the data. Null while another process has it.
+    /// </summary>
+    internal static IDisposable? Lock(string folder)
+    {
+        if (!OperatingSystem.IsLinux())
+            return new MemoryStream();
+        try
+        {
+            Directory.CreateDirectory(folder);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return new MemoryStream(); // then the data can't be opened either, and a window says so
+        }
+        try
+        {
+            return new FileStream(Path.Combine(folder, "running.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return new MemoryStream();
+        }
+        catch (IOException)
+        {
+            return null;
+        }
     }
 
     /// <summary>The app runs once per user. Starting it again opens the window of the one that runs, unless this one is newer:

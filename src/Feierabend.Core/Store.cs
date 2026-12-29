@@ -13,6 +13,19 @@ public sealed class Store : IDisposable
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(file))!);
         _db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = file, Pooling = false }.ToString());
+        try
+        {
+            Open();
+        }
+        catch
+        {
+            _db.Dispose(); // or the file can't be put aside on Windows
+            throw;
+        }
+    }
+
+    private void Open()
+    {
         _db.Open();
         Run("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
         var version = Convert.ToInt32(Scalar("PRAGMA user_version"), CultureInfo.InvariantCulture);
@@ -71,6 +84,13 @@ public sealed class Store : IDisposable
                 PRAGMA user_version = 5;
                 COMMIT;
                 """);
+    }
+
+    /// <summary>Throws when the file is damaged somewhere. A few milliseconds, since the data is small.</summary>
+    public void Check()
+    {
+        if (Scalar("PRAGMA quick_check(1)") is not "ok")
+            throw new SqliteException("The data is damaged.", 11);
     }
 
     /// <summary>A copy in memory that is gone when it is disposed of.</summary>
@@ -236,7 +256,11 @@ public sealed class Store : IDisposable
         var file = Path.Combine(folder, $"feierabend-{Text(today)}.db");
         if (File.Exists(file))
             return;
-        Run("VACUUM INTO $f", ("$f", file));
+        // Under its final name only once it is whole, or half a copy on a full disk would count as the backup of the day.
+        var half = file + ".new";
+        File.Delete(half);
+        Run("VACUUM INTO $f", ("$f", half));
+        File.Move(half, file);
         foreach (var old in Directory.GetFiles(folder, "feierabend-????-??-??.db").OrderDescending(StringComparer.Ordinal).Skip(BackupsKept))
             File.Delete(old);
     }
