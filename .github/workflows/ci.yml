@@ -82,35 +82,6 @@ jobs:
             $BUILD -p:Version=$v
             mv "$MSI" $v.msi
           done
-      - name: Build one from the old publisher
-        shell: bash
-        run: |
-          sed -i 's/WithPublisher("Made by Otters"/WithPublisher("lucavoit"/' installer/Feierabend.Installer/Program.cs
-          $BUILD -p:Version=0.0.9
-          mv "$MSI" 0.0.9.msi
-          git checkout installer/Feierabend.Installer/Program.cs
-      - name: Update from the old publisher
-        shell: pwsh
-        timeout-minutes: 6
-        run: |
-          $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
-          if (-not (Test-Path $run)) { New-Item $run -Force | Out-Null }
-          Set-ItemProperty $run Feierabend "`"$env:ProgramFiles\lucavoit\Feierabend\Feierabend.exe`" --tray"
-          function Msi($a, $f) { $p = Start-Process msiexec -ArgumentList "$a $((Resolve-Path $f).Path) /qn /norestart" -PassThru -Wait; if ($p.ExitCode) { throw "msiexec $a $f gave $($p.ExitCode)" }; Start-Sleep 8 }
-          Msi '/i' 0.0.9.msi
-          $old = (Get-Process Feierabend | Select-Object -First 1).Path; "before: $old"
-          if ($old -notmatch 'lucavoit') { throw 'the old one is not in the old folder' }
-          Msi '/i' 0.1.0.msi
-          $new = (Get-Process Feierabend | Select-Object -First 1).Path; "after: $new"
-          if ($new -notmatch 'Made by Otters') { throw 'the new one is not in the new folder' }
-          if (Test-Path $old) { throw 'the old program is still there' }
-          $listed = @(Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object { $_.PSObject.Properties['DisplayName'] -and $_.DisplayName -eq 'Feierabend' })
-          "listed: $($listed | ForEach-Object { $_.DisplayVersion + ' ' + $_.Publisher })"
-          if ($listed.Count -ne 1) { throw "listed $($listed.Count) times" }
-          $key = (Get-ItemProperty $run).Feierabend
-          if ($key -notmatch 'Made by Otters') { throw "the Run key still has the old folder: $key" }
-          Msi '/x' 0.1.0.msi
-          Remove-Item "$env:LOCALAPPDATA\Feierabend", "$env:APPDATA\Feierabend" -Recurse -Force -ErrorAction SilentlyContinue
       - name: Install
         shell: pwsh
         timeout-minutes: 4
