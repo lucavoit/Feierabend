@@ -227,6 +227,22 @@ public sealed class GermanTests
         Read(w, "setup-summary");
         w.Close();
 
+        var place = Directory.CreateTempSubdirectory("feierabend-").FullName;
+        void Rescue(Exception error, string shot)
+        {
+            var rescue = new RescueWindow(error, Path.Combine(place, "feierabend.db"), () => true);
+            rescue.Show();
+            Read(rescue, "rescue-" + shot);
+            rescue.Close();
+        }
+        Rescue(new InvalidOperationException(), "newer");
+        Rescue(new IOException("…"), "closed");
+        Rescue(new FormatException(), "fresh");
+        t.Store.Backup(Path.Combine(place, "backups"), t.Tracker.Today);
+        Rescue(new FormatException(), "backup");
+        Texts.Use(language); // the backup was tried out, which has its own
+        Directory.Delete(place, true);
+
         var presence = new Presence(t.Tracker, t.Store);
         void Question(QuestionKind kind, int from, int to, params string[] press)
         {

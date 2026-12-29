@@ -42,6 +42,11 @@ internal sealed class App : Application
     private NativeMenuItem _clock = null!, _break = null!, _open = null!, _quit = null!, _showMini = null!;
     private int _minute = -1;
     private DateOnly _reminded, _backedUp;
+    private DateTime _backupAgain;
+    private bool _tellBackup;
+    private RescueWindow? _rescue;
+    /// <summary>Why there is no backup of today, or null. The settings show it.</summary>
+    internal static string? BackupProblem { get; private set; }
     private Status _status;
 
     public override void Initialize()
@@ -53,19 +58,53 @@ internal sealed class App : Application
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        {
             Start(desktop);
+            _ = Program.ListenForSecondStart(ShowWindow, () => desktop.Shutdown());
+        }
         base.OnFrameworkInitializationCompleted();
     }
 
-    private void Start(IClassicDesktopStyleApplicationLifetime desktop)
+    /// <summary>Opens the data. If that fails, a window says why and what to do, and this returns false.</summary>
+    private bool Open(IClassicDesktopStyleApplicationLifetime desktop, string database)
+    {
+        Store? store = null;
+        try
+        {
+            store = new(database);
+            store.Check();
+            (_tracker, _store) = (new(store, Program.Clock), store);
+            return true;
+        }
+        catch (Exception e)
+        {
+            store?.Dispose();
+            Program.Log(e);
+            var old = _rescue;
+            var rescue = _rescue = new(e, database, () => Start(desktop)) { Icon = new(AssetLoader.Open(new("avares://Feierabend/Assets/tray-off.png"))) };
+            rescue.Closed += (_, _) =>
+            {
+                if (_rescue != rescue)
+                    return;
+                _rescue = null;
+                if (_tracker is null) // closed without a way on
+                    desktop.Shutdown();
+            };
+            // After the framework is up, or its first window can't be shown yet.
+            Dispatcher.UIThread.Post(() => { rescue.Show(); old?.Close(); });
+            return false;
+        }
+    }
+
+    private bool Start(IClassicDesktopStyleApplicationLifetime desktop)
     {
         var database = Path.Combine(Program.DataFolder, "feierabend.db");
         var known = File.Exists(database);
-        _store = new(database);
+        if (!Open(desktop, database))
+            return false;
         _updates = new("lucavoit/feierabend", Program.Version, Program.DataFolder, known: known);
         _updates.Leave += () => Dispatcher.UIThread.Post(() => desktop.Shutdown());
         _updates.Changed += () => Dispatcher.UIThread.Post(Refresh);
-        _tracker = new(_store, Program.Clock);
         _exporter = new(_tracker, _store);
         _api = new(_tracker, _exporter, async work => await Dispatcher.UIThread.InvokeAsync(work));
         _api.Follow();
@@ -111,7 +150,6 @@ internal sealed class App : Application
         _presence.Return();
         _ = _lock.Start();
         _ = _linuxTray?.Start();
-        _ = Program.ListenForSecondStart(ShowWindow, () => desktop.Shutdown());
         _ = _updates.KeepLookingAsync(_ends.Token);
         // Linux ends apps with this signal when someone signs out. Then too the time is kept.
         if (OperatingSystem.IsLinux())
@@ -120,6 +158,7 @@ internal sealed class App : Application
         // The installer starts only the tray icon, but whoever updated from the window gets it back.
         if (_updates.OpensWindow() || desktop.Args?.Contains(Program.TrayOnly) != true)
             ShowWindow();
+        return true;
     }
 
     private void OpenMini()
@@ -196,6 +235,11 @@ internal sealed class App : Application
 
     private void ShowWindow()
     {
+        if (_tracker is null) // its data can't be read
+        {
+            _rescue?.Activate();
+            return;
+        }
         if (_window is null)
         {
             _window = new(_tracker, _exporter, _api, _deck, _presence, _updates) { Icon = _iconOn };
@@ -205,6 +249,11 @@ internal sealed class App : Application
         if (_window.WindowState == WindowState.Minimized)
             _window.WindowState = WindowState.Normal;
         _window.Activate();
+        if (_tellBackup && BackupProblem is not null && !_tracker.NeedsSetup)
+        {
+            _tellBackup = false;
+            _window.Tell(T("The backup of today didn’t work. Feierabend tries again in an hour.", "Die heutige Sicherung hat nicht geklappt. Feierabend versucht es in einer Stunde noch einmal."));
+        }
     }
 
     /// <summary>Every second for the timers that are visible, everything else once a minute.</summary>
@@ -255,10 +304,24 @@ internal sealed class App : Application
         _break.IsEnabled = atWork;
         (_newVersion.Header, _newVersion.IsVisible) = (_updates.Line(T) ?? "", _updates.Line(T) is not null);
         ShowLinuxTray();
-        if (_backedUp != _tracker.Today)
+        Backup();
+    }
+
+    /// <summary>Once a day. A backup that fails must not stop the app, so it is tried again an hour later.</summary>
+    private void Backup()
+    {
+        if (_backedUp == _tracker.Today || _tracker.Clock < _backupAgain)
+            return;
+        try
         {
-            _backedUp = _tracker.Today;
-            _store.Backup(Path.Combine(Program.DataFolder, "backups"), _backedUp);
+            _store.Backup(Path.Combine(Program.DataFolder, "backups"), _tracker.Today);
+            (_backedUp, BackupProblem) = (_tracker.Today, null);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)
+        {
+            Program.Log(e);
+            _tellBackup = BackupProblem is null;
+            (_backupAgain, BackupProblem) = (_tracker.Clock.AddHours(1), e.Message);
         }
     }
 }

@@ -341,6 +341,7 @@ internal sealed class SettingsView : UserControl
             Setting(T("Move over from Toggl", "Von Toggl umsteigen"), import),
             Setting(T("Go through the first start again", "Den ersten Start noch einmal durchgehen"), again),
             Title(T("Your data", "Deine Daten")), Hint(T($"Your times and a backup copy for each of the last {Store.BackupsKept} days are in {Program.DataFolder}", $"Deine Zeiten und je eine Sicherung der letzten {Store.BackupsKept} Tage liegen in {Program.DataFolder}")),
+            .. App.BackupProblem is { } problem ? new[] { (Control)Look.Label(T($"The last backup didn’t work: {problem}", $"Die letzte Sicherung hat nicht geklappt: {problem}"), 14, color: "Hot") } : [],
             .. updates is null ? new[] { (Control)Hint($"Feierabend {Program.Version.ToString(3)}") } :
             [
                 Title(T("New versions", "Neue Versionen")),

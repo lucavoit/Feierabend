@@ -26,7 +26,8 @@ internal sealed class SetupView : UserControl
 
     private readonly Tracker _tracker;
     private readonly Setup _setup;
-    private readonly Action _done;
+    private readonly Action? _cancel;
+    private Action _done;
     private readonly ContentControl _preview = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch };
     private int _step;
     /// <summary>1 for overtime, -1 for missing hours, 0 for a start at zero.</summary>
@@ -37,9 +38,10 @@ internal sealed class SetupView : UserControl
     /// <summary>Dockhand introduced Helpmut already, so he is short about it and comes small.</summary>
     private bool _known;
 
-    public SetupView(Tracker tracker, DeckLink deck, Action done)
+    /// <param name="cancel">Leaves without a change. Null at the real first start, which can only be finished.</param>
+    public SetupView(Tracker tracker, DeckLink deck, Action done, Action? cancel = null)
     {
-        (_tracker, _done) = (tracker, done);
+        (_tracker, _done, _cancel) = (tracker, done, cancel);
         (_heli, _known) = (tracker.HeliOn, deck.HeliIsKnown);
         if (!_known)
             _ = Ask();
@@ -79,6 +81,20 @@ internal sealed class SetupView : UserControl
     /// <summary>Helpmut in the step on show, for tests.</summary>
     internal HeliHello? Helpmut { get; private set; }
 
+    /// <summary>Goes on in a new window, at the step where the old one was closed.</summary>
+    internal void Resume(Action done)
+    {
+        _done = done;
+        Build();
+    }
+
+    private Button? CancelButton(bool onPicture)
+    {
+        if (_cancel is null)
+            return null;
+        return onPicture ? OnPicture("SetupCancel", T("Cancel", "Abbrechen"), _cancel, false) : Look.Button("SetupCancel", T("Cancel", "Abbrechen"), _cancel);
+    }
+
     private void Show(int step)
     {
         _step = step;
@@ -117,7 +133,7 @@ internal sealed class SetupView : UserControl
         var texts = Look.Stack(12,
             Look.Heading(T("Know when it’s time to go home", "Wissen, wann Feierabend ist"), 42, "White"),
             Look.Label(T("Three short questions, about a minute. You can change every answer later in the settings.", "Drei kurze Fragen, etwa eine Minute. Jede Antwort kannst du später in den Einstellungen ändern."), 18, FontWeight.Normal, "White"),
-            Look.Side(start, OnPicture("SetupSkip", T("Skip, use the usual values", "Überspringen, übliche Werte nehmen"), () => Show(Summary), false)));
+            Buttons(start, OnPicture("SetupSkip", T("Skip, use the usual values", "Überspringen, übliche Werte nehmen"), () => Show(Summary), false), CancelButton(true)));
         texts.Children[^1].Margin = new(0, 14, 0, 0);
         (texts.Width, texts.HorizontalAlignment, texts.VerticalAlignment, texts.Margin) = (400, HorizontalAlignment.Left, VerticalAlignment.Center, new(44, 0, 0, 120));
 
@@ -175,15 +191,17 @@ internal sealed class SetupView : UserControl
         Grid.SetRow(scroll, 1);
 
         var back = Look.Button("SetupBack", T("Back", "Zurück"), () => Show(_step == Summary ? Projects : _step - 1));
-        back.HorizontalAlignment = HorizontalAlignment.Left;
+        var left = Buttons(back, CancelButton(false));
         var right = Look.Side(buttons);
         Grid.SetColumn(right, 1);
-        foreach (var b in buttons.Append(back))
+        foreach (var b in buttons.Concat(left.Children))
             (b.MinHeight, b.MinWidth) = (42, 96);
-        var foot = new Border { BorderThickness = new(0, 1, 0, 0), Padding = new(36, 14), Child = new Grid { ColumnDefinitions = new("*,Auto"), Children = { back, right } } }.Paint(Border.BorderBrushProperty, "Line");
+        var foot = new Border { BorderThickness = new(0, 1, 0, 0), Padding = new(36, 14), Child = new Grid { ColumnDefinitions = new("*,Auto"), Children = { left, right } } }.Paint(Border.BorderBrushProperty, "Line");
         Grid.SetRow(foot, 2);
         return new() { RowDefinitions = new("Auto,*,Auto"), Children = { top, scroll, foot } };
     }
+
+    private static WrapPanel Buttons(params Control?[] buttons) => Look.Side(buttons.OfType<Control>());
 
     private static StackPanel Field(string title, params Control?[] parts) => Look.Stack(8, [Look.Label(title, 16, FontWeight.Medium), .. parts.OfType<Control>()]);
 
@@ -224,6 +242,8 @@ internal sealed class SetupView : UserControl
 
     private void ReadHours()
     {
+        if (_setup.Weekdays.Count == 0) // all of them can be switched off in the settings
+            _setup.SetHours(Goals.Default.Contract, Goals.Default.Contract);
         var days = _setup.Weekdays;
         _standard = [.. _setup.Goals.Contract.Select(m => m > 0 ? m : _setup.Goals.Contract[days[0]])];
         _own = [.. Enumerable.Range(0, 7).Select(d => days.Contains(d) ? _setup.Goals.OwnFor(d) : _standard[d])];
