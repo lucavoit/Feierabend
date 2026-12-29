@@ -189,6 +189,7 @@ public sealed class ConnectorTests : IDisposable
             var c = db.CreateCommand();
             c.CommandText = """
                 DROP TABLE sent_to; DROP TABLE no_break; DROP TABLE connector;
+                ALTER TABLE project DROP COLUMN project_group; ALTER TABLE project DROP COLUMN icon; DROP TABLE project_group; DROP TABLE picture;
                 CREATE TABLE sent (date TEXT PRIMARY KEY, revision TEXT NOT NULL); INSERT INTO sent VALUES ('2027-01-11', 'abc');
                 INSERT INTO setting (key, value) VALUES ('api', '1'), ('api-key', 'old key'); PRAGMA user_version = 3;
                 """;

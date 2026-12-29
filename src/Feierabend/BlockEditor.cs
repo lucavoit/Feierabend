@@ -153,12 +153,22 @@ internal static class BlockEditor
 
     private static ScrollViewer Projects(Tracker tracker, int? current, Action<int> pick)
     {
-        var rows = tracker.Projects.Where(p => !p.Archived || p.Id == current)
-            .Select(p => Look.Row("Pick_" + p.Id, Look.Line(Look.Dot(p.Color), Look.Label(p.Name, weight: p.Id == current ? FontWeight.Medium : FontWeight.Normal)), () => pick(p.Id), p.Id == current)).ToList();
-        var pause = new Border { Width = 13, Height = 13, CornerRadius = new(4), BorderThickness = new(2), VerticalAlignment = VerticalAlignment.Center }.Paint(Border.BorderBrushProperty, "Dim");
-        rows.Add(Look.Row("Pick_break", Look.Line(pause, Look.Label(T("Break", "Pause"))), () => pick(Project.Break), current == Project.Break));
-        foreach (var r in rows)
-            r.MinHeight = 38;
-        return new() { MaxHeight = 280, Content = Look.Stack(0, rows) };
+        var list = Look.Stack(0);
+        foreach (var (group, projects) in tracker.Grouped(tracker.Projects.Where(p => !p.Archived || p.Id == current)))
+        {
+            if (group is not null)
+                list.Children.Add(ProjectLook.GroupLabel(group.Name));
+            foreach (var p in projects)
+                Add(Look.Row("Pick_" + p.Id, Look.Line(ProjectLook.Mark(tracker, p), Look.Label(p.Name, weight: p.Id == current ? FontWeight.Medium : FontWeight.Normal)), () => pick(p.Id), p.Id == current));
+        }
+        var pause = new Border { Width = 13, Height = 13, Margin = new(5.5, 0), CornerRadius = new(4), BorderThickness = new(2), VerticalAlignment = VerticalAlignment.Center }.Paint(Border.BorderBrushProperty, "Dim");
+        Add(Look.Row("Pick_break", Look.Line(pause, Look.Label(T("Break", "Pause"))), () => pick(Project.Break), current == Project.Break));
+        return new() { MaxHeight = 280, Content = list };
+
+        void Add(Button row)
+        {
+            row.MinHeight = 38;
+            list.Children.Add(row);
+        }
     }
 }

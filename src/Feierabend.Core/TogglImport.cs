@@ -8,18 +8,25 @@ using static Feierabend.Core.Texts;
 
 namespace Feierabend.Core;
 
-public sealed record TogglEntry(string? Project, DateTime Start, DateTime Stop);
+/// <param name="Client">Who the project is for in Toggl. It becomes the group.</param>
+public sealed record TogglEntry(string? Project, DateTime Start, DateTime Stop, string? Client = null, string? Color = null);
 
 /// <summary>What an import would do. Nothing is saved until <see cref="TogglImport.Apply"/>.</summary>
-public sealed record ImportPlan(IReadOnlyList<Day> Days, IReadOnlyList<string> NewProjects, int Skipped, IReadOnlyList<TogglEntry> Entries);
+public sealed record ImportPlan(IReadOnlyList<Day> Days, IReadOnlyList<string> NewProjects, int Skipped, IReadOnlyList<TogglEntry> Entries)
+{
+    /// <summary>Projects here that get the group they have in Toggl.</summary>
+    public IReadOnlyList<(string Project, string Group)> Groups { get; init; } = [];
+}
 
 /// <summary>
 /// Copies time entries from Toggl. A day goes from its first to its last entry, and the gaps in between become breaks,
 /// so the hours of a day stay what they were in Toggl. Toggl is only read, and the token is not kept.
 /// </summary>
-public sealed class TogglImport(Tracker tracker, HttpClient http, TimeZoneInfo zone)
+public sealed partial class TogglImport(Tracker tracker, HttpClient http, TimeZoneInfo zone)
 {
     private const string Api = "https://api.track.toggl.com";
+    [System.Text.RegularExpressions.GeneratedRegex("^#[0-9a-fA-F]{6}$")]
+    private static partial System.Text.RegularExpressions.Regex Hex();
     private const int PageSize = 500, MaxPages = 25; // free accounts get 30 requests an hour
 
     public async Task<IReadOnlyList<TogglEntry>> Download(string token, DateOnly from, DateOnly to, CancellationToken ct = default)
@@ -27,7 +34,7 @@ public sealed class TogglImport(Tracker tracker, HttpClient http, TimeZoneInfo z
         var (me, _) = await Call(token, HttpMethod.Get, "/api/v9/me", null, ct);
         var (user, workspace) = (me.GetProperty("id").GetInt64(), me.GetProperty("default_workspace_id").GetInt64());
         var (list, _) = await Call(token, HttpMethod.Get, "/api/v9/me/projects?include_archived=true", null, ct);
-        var projects = list.ValueKind == JsonValueKind.Array ? list.EnumerateArray().ToDictionary(p => p.GetProperty("id").GetInt64(), p => p.GetProperty("name").GetString()!) : [];
+        var projects = list.ValueKind == JsonValueKind.Array ? list.EnumerateArray().ToDictionary(p => p.GetProperty("id").GetInt64(), p => (Name: p.GetProperty("name").GetString()!, Client: Word(p, "client_name"), Color: Word(p, "color"))) : [];
 
         var result = new List<TogglEntry>();
         // The reports take at most a year at a time.
@@ -47,10 +54,10 @@ public sealed class TogglImport(Tracker tracker, HttpClient http, TimeZoneInfo z
                     break;
                 foreach (var row in rows.EnumerateArray())
                 {
-                    var project = row.TryGetProperty("project_id", out var p) && p.ValueKind == JsonValueKind.Number ? projects.GetValueOrDefault(p.GetInt64(), T("Unknown Toggl project", "Unbekanntes Toggl-Projekt")) : null;
+                    (string Name, string? Client, string? Color)? project = row.TryGetProperty("project_id", out var p) && p.ValueKind == JsonValueKind.Number ? projects.GetValueOrDefault(p.GetInt64(), (T("Unknown Toggl project", "Unbekanntes Toggl-Projekt"), null, null)) : null;
                     foreach (var e in row.GetProperty("time_entries").EnumerateArray())
                         if (e.TryGetProperty("stop", out var stop) && stop.ValueKind == JsonValueKind.String) // not the running one
-                            result.Add(new(project, Local(e.GetProperty("start").GetDateTimeOffset()), Local(stop.GetDateTimeOffset())));
+                            result.Add(new(project?.Name, Local(e.GetProperty("start").GetDateTimeOffset()), Local(stop.GetDateTimeOffset()), project?.Client, project?.Color));
                 }
                 var next = false;
                 foreach (var (header, field) in new[] { ("X-Next-ID", "first_id"), ("X-Next-Row-Number", "first_row_number"), ("X-Next-Timestamp", "first_timestamp") })
@@ -66,6 +73,7 @@ public sealed class TogglImport(Tracker tracker, HttpClient http, TimeZoneInfo z
         return result;
     }
 
+    private static string? Word(JsonElement of, string name) => of.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String && v.GetString() is { } s && !string.IsNullOrWhiteSpace(s) ? s.Trim() : null;
     private DateTime Local(DateTimeOffset time) => TimeZoneInfo.ConvertTime(time, zone).DateTime;
     private static string Text(DateOnly d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
@@ -114,14 +122,25 @@ public sealed class TogglImport(Tracker tracker, HttpClient http, TimeZoneInfo z
         var fresh = entries.Select(e => e.Project).OfType<string>().Distinct(StringComparer.CurrentCultureIgnoreCase).Where(p => !known.ContainsKey(p)).Order(StringComparer.CurrentCultureIgnoreCase).ToList();
         var days = Build(entries, known);
         var add = days.Where(d => d.Date < tracker.Today && tracker[d.Date].IsEmpty).ToList();
-        return new(add, fresh, days.Count - add.Count, entries);
+        return new(add, fresh, days.Count - add.Count, entries) { Groups = GroupsOf(entries) };
     }
 
     public int Apply(ImportPlan plan, IReadOnlyList<string> colors)
     {
-        for (var i = 0; i < plan.NewProjects.Count; i++)
-            tracker.AddProject(plan.NewProjects[i], colors[(tracker.Projects.Count - 1) % colors.Count], null);
+        var toggl = plan.Entries.Where(e => e.Project is not null).DistinctBy(e => e.Project, StringComparer.CurrentCultureIgnoreCase).ToList();
+        foreach (var e in toggl.Where(e => plan.NewProjects.Contains(e.Project!, StringComparer.CurrentCultureIgnoreCase)))
+            tracker.AddProject(e.Project!, e.Color is { } c && Hex().IsMatch(c) ? c.ToUpperInvariant() : colors[(tracker.Projects.Count - 1) % colors.Count], null);
+        foreach (var (name, group) in GroupsOf(plan.Entries))
+            tracker.SaveProject(tracker.Find(Known()[name]) with { Group = tracker.AddGroup(group) });
         return tracker.AddDays(T("Toggl entries imported", "Einträge aus Toggl importiert"), Build(plan.Entries, Known()));
+    }
+
+    /// <summary>Projects from an earlier import get their group, too. One that was chosen here stays.</summary>
+    private List<(string Project, string Group)> GroupsOf(IReadOnlyList<TogglEntry> entries)
+    {
+        var known = Known();
+        return [.. entries.Where(e => e is { Project: not null, Client: not null }).DistinctBy(e => e.Project, StringComparer.CurrentCultureIgnoreCase)
+            .Where(e => known.TryGetValue(e.Project!, out var id) && id != Project.General && tracker.Find(id).Group is null).Select(e => (e.Project!, e.Client!))];
     }
 
     private Dictionary<string, int> Known()

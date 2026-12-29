@@ -214,7 +214,7 @@ public sealed class ExportTests : IDisposable
             if (path.EndsWith("/me", StringComparison.Ordinal))
                 response.Content = new StringContent("{\"id\":7,\"default_workspace_id\":42}");
             else if (path.EndsWith("/projects", StringComparison.Ordinal))
-                response.Content = new StringContent("[{\"id\":1,\"name\":\"b\"},{\"id\":2,\"name\":\"New one\"}]");
+                response.Content = new StringContent("[{\"id\":1,\"name\":\"b\",\"client_name\":\"Alpenhof\",\"color\":\"#0b83d9\"},{\"id\":2,\"name\":\"New one\",\"client_name\":\"Alpenhof\",\"color\":\"#c9806b\"}]");
             else
             {
                 Assert.Equal("/reports/api/v3/workspace/42/search/time_entries", path);
@@ -253,7 +253,12 @@ public sealed class ExportTests : IDisposable
         Assert.Equal(2, import.Apply(plan, ["#C2452A"]));
         Assert.Equal("08:00-12:00 B, 12:00-12:30 break, 12:30-14:00 G, 14:00-16:00 New one", _t.Show(new(2027, 1, 11)));
         Assert.Equal("22:00-24:00 New one", _t.Show(new(2027, 1, 12)));
-        Assert.Equal(0, import.Apply(import.Plan(plan.Entries), ["#C2452A"])); // a second time adds nothing
+        Assert.Equal(["B", "New one"], _t.Tracker.Projects.Where(p => p.Group is not null).Select(p => p.Name)); // clients become groups
+        Assert.Equal(("Alpenhof", "#C9806B", "#2F6F9F"), (Assert.Single(_t.Tracker.Groups).Name, _t.Tracker.Projects.Single(p => p.Name == "New one").Color, _t.Tracker.Find(_b).Color));
+        _t.Tracker.SaveProject(_t.Tracker.Find(_b) with { Group = null });
+        Assert.Equal([("b", "Alpenhof")], import.Plan(plan.Entries).Groups); // an import from before there were groups
+        Assert.Equal(0, import.Apply(import.Plan(plan.Entries), ["#C2452A"])); // a second time adds no days
+        Assert.Empty(import.Plan(plan.Entries).Groups);
         _t.Tracker.Undo();
         Assert.True(_t.Tracker[new(2027, 1, 11)].IsEmpty);
     }

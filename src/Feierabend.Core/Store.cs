@@ -16,7 +16,7 @@ public sealed class Store : IDisposable
         _db.Open();
         Run("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
         var version = Convert.ToInt32(Scalar("PRAGMA user_version"), CultureInfo.InvariantCulture);
-        if (version > 4)
+        if (version > 5)
             throw new InvalidOperationException("This data was written by a newer version of Feierabend. Please update the app.");
         if (version < 1)
             Run("""
@@ -58,6 +58,17 @@ public sealed class Store : IDisposable
                 -- days that are right without a break
                 CREATE TABLE no_break (date TEXT PRIMARY KEY);
                 PRAGMA user_version = 4;
+                COMMIT;
+                """);
+        if (version < 5)
+            Run("""
+                BEGIN;
+                CREATE TABLE project_group (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
+                ALTER TABLE project ADD COLUMN icon TEXT NOT NULL DEFAULT '';
+                ALTER TABLE project ADD COLUMN project_group INTEGER REFERENCES project_group(id) ON DELETE SET NULL;
+                -- pictures of your own, small PNGs; the key is what is after "picture:" in an icon
+                CREATE TABLE picture (key TEXT PRIMARY KEY, png BLOB NOT NULL);
+                PRAGMA user_version = 5;
                 COMMIT;
                 """);
     }
@@ -139,8 +150,8 @@ public sealed class Store : IDisposable
     public IReadOnlyList<Project> LoadProjects()
     {
         var centres = Rows("SELECT project, valid_from, code FROM cost_centre ORDER BY valid_from", r => (Project: r.GetInt32(0), Centre: new CostCentre(Date(r.GetString(1)), r.GetString(2))));
-        return Rows("SELECT id, name, color, archived FROM project ORDER BY id <> 0, name COLLATE NOCASE",
-            r => new Project(r.GetInt32(0), r.GetString(1), r.GetString(2), r.GetBoolean(3), [.. centres.Where(c => c.Project == r.GetInt32(0)).Select(c => c.Centre)]));
+        return Rows("SELECT id, name, color, archived, icon, project_group FROM project ORDER BY id <> 0, name COLLATE NOCASE",
+            r => new Project(r.GetInt32(0), r.GetString(1), r.GetString(2), r.GetBoolean(3), [.. centres.Where(c => c.Project == r.GetInt32(0)).Select(c => c.Centre)], r.GetString(4), Number(r, 5)));
     }
 
     public int AddProject(string name, string color) =>
@@ -149,12 +160,24 @@ public sealed class Store : IDisposable
     public void SaveProject(Project p)
     {
         using var change = _db.BeginTransaction();
-        Run("UPDATE project SET name = $n, color = $c, archived = $a WHERE id = $i", ("$n", p.Name), ("$c", p.Color), ("$a", p.Archived), ("$i", p.Id));
+        Run("UPDATE project SET name = $n, color = $c, archived = $a, icon = $s, project_group = $g WHERE id = $i",
+            ("$n", p.Name), ("$c", p.Color), ("$a", p.Archived), ("$s", p.Icon), ("$g", (object?)p.Group ?? DBNull.Value), ("$i", p.Id));
+        Run("DELETE FROM picture WHERE $x || key NOT IN (SELECT icon FROM project)", ("$x", Project.PicturePrefix));
         Run("DELETE FROM cost_centre WHERE project = $i", ("$i", p.Id));
         foreach (var c in p.CostCentres)
             Run("INSERT INTO cost_centre (project, valid_from, code) VALUES ($i, $f, $c)", ("$i", p.Id), ("$f", Text(c.From)), ("$c", c.Code));
         change.Commit();
     }
+
+    public IReadOnlyList<ProjectGroup> LoadGroups() => Rows("SELECT id, name FROM project_group ORDER BY name COLLATE NOCASE", r => new ProjectGroup(r.GetInt32(0), r.GetString(1)));
+    public int AddGroup(string name) => Convert.ToInt32(Scalar("INSERT INTO project_group (name) VALUES ($n) RETURNING id", ("$n", name)), CultureInfo.InvariantCulture);
+    public void RenameGroup(int id, string name) => Run("UPDATE project_group SET name = $n WHERE id = $i", ("$n", name), ("$i", id));
+    /// <summary>Its projects stay and are in no group then.</summary>
+    public void RemoveGroup(int id) => Run("DELETE FROM project_group WHERE id = $i", ("$i", id));
+
+    public byte[]? Picture(string key) => Scalar("SELECT png FROM picture WHERE key = $k", ("$k", key)) as byte[];
+    /// <summary>It is kept as long as a project uses it.</summary>
+    public void SavePicture(string key, byte[] png) => Run("INSERT OR IGNORE INTO picture (key, png) VALUES ($k, $p)", ("$k", key), ("$p", png));
 
     public List<(int Id, string Settings)> LoadConnectors() => Rows("SELECT id, settings FROM connector ORDER BY id", r => (r.GetInt32(0), r.GetString(1)));
 
