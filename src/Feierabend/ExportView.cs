@@ -45,13 +45,15 @@ internal sealed class ExportState
     public string? Name { get; set; }
     /// <summary>Asks once more before a connector is removed.</summary>
     public bool Removing { get; set; }
+    /// <summary>A new key was made, and the program that had the old one needs it.</summary>
+    public bool NewKey { get; set; }
     /// <summary>The program of the user that is sending right now.</summary>
     public ProgramRun? Run { get; set; }
     /// <summary>What went wrong the last time, until the next try.</summary>
     public (int Connector, string Text)? Problem { get; set; }
 
     /// <summary>Back to the days of a connector.</summary>
-    public void Close() => (Draft, Name, Details, Settings, Once, Open, Removing) = (null, null, false, false, false, null, false);
+    public void Close() => (Draft, Name, Details, Settings, Once, Open, Removing, NewKey) = (null, null, false, false, false, null, false, false);
 }
 
 /// <summary>The connectors on top, and below them the days of one, its settings or the few questions that set it up.</summary>
@@ -437,8 +439,22 @@ internal sealed class ExportView : UserControl
                     copy.Content = T("Copied", "Kopiert");
                 }
             });
-            Field(T("Key", "Schlüssel"), T("Your program only needs it when it runs by itself", "Dein Programm braucht ihn nur, wenn es von selbst läuft"),
-                Look.Side(copy, Look.Quiet("NewKey", T("New key", "Neuer Schlüssel"), () => change(c with { Key = Exporter.NewKey() }), "Dim").Say(T("The old key stops working", "Der alte Schlüssel gilt dann nicht mehr"))));
+            Button fresh = null!;
+            var sure = false;
+            fresh = Look.Quiet("NewKey", T("New key", "Neuer Schlüssel"), () =>
+            {
+                if (sure)
+                {
+                    _state.NewKey = true;
+                    change(c with { Key = Exporter.NewKey() });
+                    return;
+                }
+                sure = true; // the old key can't be brought back, so it asks once more
+                fresh.Content = Look.Label(T("Replace the old key?", "Alten Schlüssel ersetzen?"), color: "Hot");
+                fresh.Say(T("Replace the old key? It stops working.", "Alten Schlüssel ersetzen? Er gilt dann nicht mehr."));
+            }, "Dim").Say(T("New key. The old one stops working.", "Neuer Schlüssel. Der alte gilt dann nicht mehr."));
+            Field(T("Key", "Schlüssel"), _state.NewKey ? T("There is a new key. Copy it into your program.", "Es gibt einen neuen Schlüssel. Kopier ihn in dein Programm.") : T("Your program only needs it when it runs by itself", "Dein Programm braucht ihn nur, wenn es von selbst läuft"),
+                Look.Side(copy, fresh));
             Field(T("Guide", "Anleitung"), T("How a program reads your hours, with an example", "Wie ein Programm deine Stunden liest, mit einem Beispiel (Englisch)"), Look.Button("ExportGuide", T("Open", "Öffnen"), () => _ = TopLevel.GetTopLevel(this)?.Launcher.LaunchUriAsync(new(Guide))));
         }
         else

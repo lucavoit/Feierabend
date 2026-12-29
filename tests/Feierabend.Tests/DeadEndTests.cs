@@ -1,5 +1,5 @@
-using System.Diagnostics;
 using Avalonia.Controls;
+using Avalonia.VisualTree;
 using Feierabend.Core;
 using Microsoft.Data.Sqlite;
 
@@ -154,5 +154,51 @@ public sealed class DeadEndTests
         first.Dispose();
         using var next = Program.Lock(t.Folder);
         Assert.NotNull(next);
+    }
+
+    [Fact]
+    public Task A_correction_before_counting_began_is_refused_with_the_first_day() => On(t =>
+    {
+        t.Tracker.SetStart(new(TestTracker.Thursday.AddDays(-3), 0, 25));
+        var w = WindowTests.OpenWindow(t);
+        w.Go("Month");
+        WindowTests.Click(Button(w, "Correct"));
+        T In<T>(string name) where T : Control => ((Control)BalanceView.Current!.Content!).GetVisualDescendants().OfType<T>().First(c => c.Name == name);
+        WindowTests.Settle();
+        In<TextBox>("CorrectionHours").Text = "2";
+        In<CalendarDatePicker>("CorrectionDate").SelectedDate = new(2027, 1, 10);
+        WindowTests.Click(In<Button>("CorrectionSave"));
+        Assert.Equal("Your balance counts from 11 Jan 2027. Choose that day or a later one.", In<TextBlock>("CorrectionError").Text);
+        Assert.Empty(t.Tracker.Corrections);
+        In<CalendarDatePicker>("CorrectionDate").SelectedDate = new(2027, 1, 11);
+        WindowTests.Click(In<Button>("CorrectionSave"));
+        Assert.Single(t.Tracker.Corrections);
+        w.Close();
+    });
+
+    [Fact]
+    public Task All_corrections_can_be_shown() => On(t =>
+    {
+        t.Tracker.SetStart(new(TestTracker.Thursday.AddDays(-3), 0, 25));
+        for (var i = 0; i < 10; i++)
+            t.Tracker.AddCorrection(TestTracker.Thursday, 10 + i, "");
+        var w = WindowTests.OpenWindow(t);
+        w.Go("Month");
+        int Shown() => w.GetVisualDescendants().OfType<Button>().Count(b => b.Name?.StartsWith("RemoveCorrection_") == true);
+        WindowTests.Settle();
+        Assert.Equal(8, Shown());
+        WindowTests.Click(Button(w, "AllCorrections"));
+        Assert.Equal(10, Shown());
+        WindowTests.Shot(w, "corrections");
+        WindowTests.Click(Button(w, "AllCorrections"));
+        Assert.Equal(8, Shown());
+        w.Close();
+    });
+
+    [Fact]
+    public void The_week_bar_has_no_marks_without_room()
+    {
+        foreach (var width in new[] { 0, 1, 3.9 })
+            Assert.Equal((null, null), new WeekBar([("#111111", 60)], 480, 460).Marks(width));
     }
 }

@@ -27,6 +27,8 @@ internal sealed class BalanceView : UserControl
     private static bool _pickedHalf;
     private static DateOnly? _anchor;
     private static Drag? _drag;
+    private const int FewCorrections = 8;
+    private static bool _allCorrections;
 
     /// <summary>A selection while the mouse is held down: what was picked before, and whether the days in between are added or taken away.</summary>
     private sealed record Drag(DateOnly From, bool Add, IReadOnlySet<DateOnly> Before, bool Again);
@@ -42,7 +44,7 @@ internal sealed class BalanceView : UserControl
     internal static void Reset()
     {
         Picked.Clear();
-        (_anchor, _drag, _pickedKind, _pickedHalf) = (null, null, AbsenceKind.Vacation, false);
+        (_anchor, _drag, _pickedKind, _pickedHalf, _allCorrections) = (null, null, AbsenceKind.Vacation, false, false);
     }
 
     /// <summary>The popup that is open. The page isn't built anew while something is typed there.</summary>
@@ -125,13 +127,19 @@ internal sealed class BalanceView : UserControl
         if (Picking)
             aside.Children.Add(PickPanel(preview, absenceNow));
         aside.Children.Add(VacationBox(year, preview));
-        var corrections = tracker.Corrections.Where(c => c.Date >= start.Date).Reverse().Take(8).ToList();
+        var corrections = tracker.Corrections.Where(c => c.Date >= start.Date).Reverse().ToList();
         Button correct = null!;
         correct = Look.Button("Correct", T("Correct balance", "Saldo korrigieren"), () => AddCorrection(correct));
         correct.HorizontalAlignment = HorizontalAlignment.Stretch;
         if (corrections.Count > 0)
-            aside.Children.Add(Look.Stack(2, [Look.Label(T("Corrections", "Korrekturen"), 14, color: "Dim"), .. corrections.Select(c =>
+            aside.Children.Add(Look.Stack(2, [Look.Label(T("Corrections", "Korrekturen"), 14, color: "Dim"), .. corrections.Take(_allCorrections ? int.MaxValue : FewCorrections).Select(c =>
                 (Control)Look.Line(Look.Label(T($"{Signed(c.Minutes)} on {Date(c.Date)}{(c.Note.Length > 0 ? ", " + c.Note : "")}", $"{Signed(c.Minutes)} am {Date(c.Date)}{(c.Note.Length > 0 ? ", " + c.Note : "")}"), 14), Remove(c)))]));
+        if (corrections.Count > FewCorrections)
+            aside.Children.Add(Look.Quiet("AllCorrections", _allCorrections ? T("Show fewer", "Weniger zeigen") : T($"Show all {corrections.Count}", $"Alle {corrections.Count} zeigen"), () =>
+            {
+                _allCorrections = !_allCorrections;
+                FillAside();
+            }));
         if (!Picking)
             aside.Children.Add(correct);
     }
@@ -370,17 +378,25 @@ internal sealed class BalanceView : UserControl
         var date = Picker("CorrectionDate", _tracker.Today);
         var hours = new TextBox { Name = "CorrectionHours", PlaceholderText = T("-5 or 2:30", "-5 oder 2:30"), MaxLength = 8 }.Say(T("Hours to add, or to take away with a minus", "Stunden dazu, oder mit Minus weg"));
         var note = new TextBox { Name = "CorrectionNote", PlaceholderText = T("Overtime paid out", "Überstunden ausbezahlt"), MaxLength = 80 }.Say(T("Reason", "Grund"));
-        var error = Look.Label(T("Type hours like -5 or 2:30.", "Gib Stunden ein wie -5 oder 2:30."), 14, FontWeight.Medium, "Hot");
+        var error = Look.Label("", 14, FontWeight.Medium, "Hot");
+        error.Name = "CorrectionError";
         error.IsVisible = false;
         void Save()
         {
             if (ParseBalance(hours.Text) is not { } minutes || minutes == 0 || date.SelectedDate is not { } day)
             {
-                error.IsVisible = true;
+                (error.Text, error.IsVisible) = (T("Type hours like -5 or 2:30.", "Gib Stunden ein wie -5 oder 2:30."), true);
+                return;
+            }
+            var on = DateOnly.FromDateTime(day);
+            var first = _tracker.StartingPoint.Date;
+            if (on < first) // what was before is in the balance you started with
+            {
+                (error.Text, error.IsVisible) = (T($"Your balance counts from {Date(first)}. Choose that day or a later one.", $"Dein Saldo zählt ab {Date(first)}. Nimm diesen Tag oder einen späteren."), true);
                 return;
             }
             flyout.Hide();
-            _tracker.AddCorrection(DateOnly.FromDateTime(day), minutes, note.Text?.Trim() ?? "");
+            _tracker.AddCorrection(on, minutes, note.Text?.Trim() ?? "");
         }
         var body = Look.Stack(10, Field(T("Hours, with a minus to take away", "Stunden, mit Minus zum Abziehen"), hours), Field(T("Reason", "Grund"), note), Field(T("On", "Am"), date), error, Look.Button("CorrectionSave", T("Correct balance", "Saldo korrigieren"), Save, true));
         body.KeyDown += (_, e) => { if (e.Key == Key.Enter && e.Source is TextBox) Save(); };
