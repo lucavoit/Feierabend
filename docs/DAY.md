@@ -53,6 +53,10 @@ corner of the screen, each answer says when your Feierabend would be, and no tim
 switched off under **Settings, Reminders**. Feierabend keeps the time you left and the first time you were
 there today, only on your computer. It doesn't see what you do or which apps you use.
 
+## Pensum knows when you start
+
+While Feierabend runs, it tells [Pensum](https://github.com/otterwerk/Pensum) on the same computer whether you are clocked in, so Calmilla can ask about your day when you clock in. It is one small file that only your account can read, and it goes when Feierabend ends. Switch the question off in Pensum.
+
 ## Try out a week
 
 *What if* is a copy of your week that you can draw in, also on days that are still to come. Next to it

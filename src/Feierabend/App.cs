@@ -16,6 +16,7 @@ namespace Feierabend;
 internal sealed class App : Application
 {
     private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly OtterKit.App.ClockSignal _atWork = new();
     private Store _store = null!;
     private Tracker _tracker = null!;
     private Exporter _exporter = null!;
@@ -154,7 +155,7 @@ internal sealed class App : Application
         // Linux ends apps with this signal when someone signs out. Then too the time is kept.
         if (OperatingSystem.IsLinux())
             _signedOut = PosixSignalRegistration.Create(PosixSignal.SIGTERM, signal => { signal.Cancel = true; Dispatcher.UIThread.Post(() => desktop.Shutdown()); });
-        desktop.Exit += (_, _) => { _signedOut?.Dispose(); _ends.Cancel(); _presence.Leave(); _lock.Dispose(); _linuxTray?.Dispose(); _deck.Dispose(); _api.Dispose(); _store.Dispose(); };
+        desktop.Exit += (_, _) => { _signedOut?.Dispose(); _ends.Cancel(); _presence.Leave(); _lock.Dispose(); _atWork.Remove(); _linuxTray?.Dispose(); _deck.Dispose(); _api.Dispose(); _store.Dispose(); };
         // The installer starts only the tray icon, but whoever updated from the window gets it back.
         if (_updates.OpensWindow() || desktop.Args?.Contains(Program.TrayOnly) != true)
             ShowWindow();
@@ -290,6 +291,7 @@ internal sealed class App : Application
 
     private void Refresh()
     {
+        _atWork.Write(_tracker.Signal(DateTimeOffset.Now));
         _minute = _tracker.Now;
         RequestedThemeVariant = _tracker.Preferences.Theme switch { Theme.Light => ThemeVariant.Light, Theme.Dark => ThemeVariant.Dark, _ => ThemeVariant.Default };
         var atWork = _tracker.Status is Status.Working or Status.OnBreak;

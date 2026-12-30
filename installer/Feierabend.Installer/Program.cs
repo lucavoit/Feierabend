@@ -33,4 +33,6 @@ return InstallerHost.Run(args, plan =>
             .WithFlatpakPermission("--talk-name=org.gnome.ScreenSaver")
             .WithFlatpakPermission("--talk-name=org.freedesktop.ScreenSaver")
             // Starting with the desktop is an entry in ~/.config/autostart, which is outside the sandbox.
-            .WithFlatpakPermission("--filesystem=xdg-config/autostart:create"))));
+            .WithFlatpakPermission("--filesystem=xdg-config/autostart:create")
+            // Where Pensum reads whether you are clocked in.
+            .WithFlatpakPermission("--filesystem=xdg-run/otterwerk:create"))));

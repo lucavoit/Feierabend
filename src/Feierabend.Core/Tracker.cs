@@ -128,6 +128,9 @@ public sealed partial class Tracker
     public int ContractReached => ReachedAt(ContractOn(Today));
     private int ReachedAt(int goal) => Goals.ReachedAt(goal, Worked(Today), Breaks(Today), Now);
 
+    /// <summary>What the other Otterwerk apps may know: whether you are at work right now.</summary>
+    public OtterKit.App.Clock Signal(DateTimeOffset at) => new(at, Today, Status is Status.Working or Status.OnBreak, Status == Status.OnBreak);
+
     public void ClockIn()
     {
         if (Status is Status.NotIn or Status.Done)
