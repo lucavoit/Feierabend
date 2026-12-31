@@ -19,6 +19,19 @@ public sealed class TrackerTests : IDisposable
     public void Dispose() => _t.Dispose();
 
     [Fact]
+    public void Other_apps_hear_whether_you_are_at_work()
+    {
+        var now = DateTimeOffset.Now;
+        Assert.Equal(new(now, Today, In: false), T.Signal(now));
+        T.ClockIn();
+        Assert.Equal(new(now, Today, In: true), T.Signal(now));
+        _t.At("12:00"); T.StartBreak();
+        Assert.Equal(new(now, Today, In: true, OnBreak: true), T.Signal(now));
+        _t.At("17:00"); T.EndBreak(); T.ClockOut();
+        Assert.Equal(new(now, Today, In: false), T.Signal(now));
+    }
+
+    [Fact]
     public void A_whole_day_from_coming_to_going()
     {
         T.ClockIn();
